@@ -1,0 +1,37 @@
+using System.ComponentModel.DataAnnotations;
+using Reservations.Domain.Entities;
+
+namespace Reservations.Api.Contracts;
+
+/// <summary>Body for creating a reservation.</summary>
+/// <param name="CustomerId">The customer making the booking.</param>
+/// <param name="TableId">The table to book; the restaurant is taken from it.</param>
+/// <param name="StartsAt">Start time in Europe/Kyiv local time, e.g. <c>2026-12-05T19:00:00</c>.
+/// A value with a UTC offset is converted to Kyiv time.</param>
+/// <param name="DurationMinutes">Length of the visit in minutes, 30–360. Defaults to 120.</param>
+/// <param name="GuestCount">Number of guests, from 1 up to the table's seats.</param>
+public sealed record CreateReservationRequest(
+    [Required, Range(1, int.MaxValue)] int? CustomerId,
+    [Required, Range(1, int.MaxValue)] int? TableId,
+    [Required] DateTime? StartsAt,
+    [Range(30, 360)] int? DurationMinutes,
+    [Required] int? GuestCount);
+
+/// <summary>A reservation as returned by the API.</summary>
+/// <param name="Id">Reservation id.</param>
+/// <param name="CustomerId">The customer.</param>
+/// <param name="TableId">The booked table.</param>
+/// <param name="RestaurantId">The table's restaurant.</param>
+/// <param name="StartsAt">Start, Europe/Kyiv local time.</param>
+/// <param name="EndsAt">End, Europe/Kyiv local time.</param>
+/// <param name="DurationMinutes">Length of the visit in minutes.</param>
+/// <param name="GuestCount">Number of guests.</param>
+/// <param name="Status">Created, Confirmed, Completed, Cancelled or NoShow.</param>
+public sealed record ReservationResponse(
+    int Id, int CustomerId, int TableId, int RestaurantId,
+    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, int GuestCount, ReservationStatus Status)
+{
+    public static ReservationResponse From(Reservation r) => new(
+        r.Id, r.CustomerId, r.TableId, r.RestaurantId,
+        r.StartsAt, r.EndsAt, (int)r.Duration.TotalMinutes, r.GuestCount, r.Status);
+}

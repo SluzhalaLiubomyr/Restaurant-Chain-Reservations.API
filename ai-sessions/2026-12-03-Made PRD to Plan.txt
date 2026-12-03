@@ -1,0 +1,175 @@
+ ▐▛███▛█   Claude Code v2.1.336
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ /prd-to-plan @plans\prd-restaurant-chain-reservations-api.md                  
+  ⎿  Read plans\prd-restaurant-chain-reservations-api.md (300 lines)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I read the PRD and the existing PLAN.md. The project folder has no code yet,
+  so there are no existing patterns to follow, and PLAN.md already settles the
+  routes and schema. Here is my proposed breakdown into thin vertical slices.
+  Each phase takes one feature through the domain, the schema and migration, the
+  API, tests and Swagger, and can be checked on its own with docker compose up 
+  --build.
+
+  Proposed phases
+
+  1. Walking skeleton + Restaurants CRUD. Sets up the solution, the 3 projects
+     and the test project. Docker Compose runs the database and the API,
+     migrations apply at startup, and Swagger and ProblemDetails error handling
+     work. Restaurant CRUD is the first slice through all of it, including
+     overnight opening hours and the 409 on delete.
+     Stories: 1–5, 70, 71, 76, 77
+  2. Tables (nested under restaurant). CRUD, table numbers unique within a
+     restaurant, 409 when deleting a table that has reservations.
+     Stories: 6–10
+  3. Customers and employees. Top-level CRUD, unique phone numbers, and the 409
+     guards on delete.
+     Stories: 11, 12, 18–22
+  4. Menu items (nested under restaurant). CRUD, money as numeric(12,2), an
+     availability flag, and refusing to delete a dish that appears in orders.
+     Stories: 13–17
+  5. Create and get a reservation (rules 1, 2, 4). Create in the Created status
+     with a default 2 h duration, limited to 30 min–6 h. Checks opening hours
+     (including overnight), the seat count and the booking window. Unit tests
+     cover the boundaries.
+     Stories: 27–30, 32, 43
+  6. Overlap and buffer (rule 3) + concurrency backstop. The application checks
+     for conflicts first. The database adds btree_gist and an exclusion
+     constraint, and a violation maps to 409.
+     Stories: 31, 33
+  7. Reservation status transitions (rule 5). Confirm, cancel, no-show and
+     complete endpoints, with the timing rules. Cancelled and no-show
+     reservations stop blocking the table.
+     Stories: 34–41
+  8. Edit and delete a reservation. PUT re-checks every rule while ignoring the
+     reservation's own slot. Edits are allowed only while Created or Confirmed
+     and before the start. DELETE is allowed only when there is no order.
+     Stories: 42
+  9. Availability search. GET /restaurants/{id}/available-tables, reusing the
+     rule 1–3 logic.
+     Stories: 23–26
+  10. Paged reservation list. Filters, totalCount, customer name and table
+      number in each row, no-tracking projection, and the indexes.
+      Stories: 44–46 (the speed is checked properly once the seed exists)
+  11. Open an order + loyalty discount (rules 6, 10). POST 
+      /reservations/{id}/order and GET /orders/{id}, with the same-day and
+      confirmed checks, the waiter check, one order per reservation, and the
+      discount stored when the order is created.
+      Stories: 47–50, 57 (with no lines yet), 58, 59
+  12. Order lines + price lock (rules 7, 8). Add, PATCH the quantity, and remove
+      lines, merging repeat dishes on one line, with money rounded to kopecks.
+      Stories: 51–57, 64
+  13. Close an order + immutability + optimistic concurrency (rule 9). The close
+      action marks the reservation Completed, every change to a closed order is
+      rejected, xmin returns 409 on concurrent edits, and order PUT and DELETE
+      are guarded.
+      Stories: 60–63
+  14. Seed script + seed service. seed.sql and seed.sh, and the compose seed
+      service. The seed is idempotent, atomic and deterministic. Includes the
+      SQL data checks and a timing check on the reservation list.
+      Stories: 72–75 (plus checking 46)
+  15. Owner reports. Revenue, average check by waiter and top 10 dishes, all
+      based on closed-at, checked against the seeded data for speed.
+      Stories: 65–69
+
+  Ordering choices you may want to change:
+  - I put the seed (14) before the reports, so the reports can be checked on
+    real volumes.
+  - The seed is one phase because it depends on the whole schema. It could
+    instead grow slice by slice, but then the script would have to be rewritten
+    in every phase.
+
+  Questions:
+  1. Does the granularity feel right? 15 phases is on the fine side. Phases 2–4
+     could merge into "remaining master data", and phases 7 and 8 could merge
+     into one.
+  2. Should any phase be merged or split further? For example, phase 6 could be
+     split so the exclusion constraint stands alone, or the unit tests for rules
+     1–4 could be pulled into their own phase.
+
+  Once you approve or adjust the list, I'll write it to
+  ./plans/restaurant-chain-reservations-api.md.
+
+✻ Cogitated for 24s · done 10:26 PM
+
+※ recap: We're turning your reservations API requirements document into a phased implementation plan, and I've proposed 15 thin phases. Next, tell me whether that's the right level of detail or which phases to merge or split, and I'll write the plan file. (turn off recaps in /config)
+
+❯ /export                                                                       
+  ⎿  Conversation exported to C:\Programs\study\Restaurant Chain
+     Reservations.API\2026-12-03-PRD to Plan.txt
+
+※ recap: I'm turning your reservations API PRD into a phased build plan, and I've proposed 15 thin phases. Next, you tell me whether to merge or split any phases, and then I'll write the plan file. (turn off recaps in /config)
+
+❯ /context 
+  ⎿  Context usage
+     ⛀ ⛁ ⛁ ⛁ ⛀ ⛁ ⛀ ⛀ ⛁ ⛁ ⛁ ⛁ ⛁ ⛀ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   59k/1m tokens (6%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ 
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 2.9k (0.3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 17.7k (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP tools: 7.9k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP server instructions: 1.5k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛁ Skills: 6.4k (0.6%)
+                                               ⛁ Messages: 22.6k (2%)
+                                               ⛶ Free space: 908k (91%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+
+     Auto-compact window:  1m tokens
+
+     55 MCP tools (loaded on-demand) · 34 skills
+     /context all to expand
+
+❯ 1.merge phases                                                                
+
+● Write(plans\restaurant-chain-reservations-api.md)
+  ⎿  Wrote 252 lines to plans\restaurant-chain-reservations-api.md
+       1 # Plan: Restaurant Chain Reservations API
+       2 
+       3 > Source PRD: `plans/prd-restaurant-chain-reservations-api.md` (
+         the detailed design reference is `PLAN.md` in the repo root)
+       4 
+       5 ## Architectural decisions
+       6 
+       7 Durable decisions that apply across all phases:
+       8 
+       9 - **Stack**: .NET 10, ASP.NET Core Web API with controllers, EF
+     … +244 lines (~16 KB) (ctrl+o to expand)
+
+● I merged the phases as you asked and wrote the plan to
+  plans/restaurant-chain-reservations-api.md. It now has 12 phases instead of
+  15:
+
+  1. Walking skeleton + Restaurants CRUD (stories 1–5, 70, 71, 76, 77)
+  2. Remaining master data: tables, customers, employees and menu items (6–22,
+     merging the old phases 2–4)
+  3. Create and view a reservation: opening hours, seat count, booking window
+     (27–30, 32, 43)
+  4. No overlap with the 15-minute buffer, plus the database exclusion
+     constraint (31, 33)
+  5. Reservation lifecycle: status changes, edit and delete (34–42, merging the
+     old phases 7 and 8)
+  6. Availability search (23–26)
+  7. Paged reservation list (44–46)
+  8. Open an order + loyalty discount (47–50, 57–59)
+  9. Order lines + price lock (51–57, 64)
+  10. Close an order, block changes to closed orders, optimistic concurrency
+      (60–63)
+  11. Seed script + seed service (72–75, plus checking the list speed)
+  12. Owner reports (65–69)
+
+  The file starts with the decisions that apply to every phase: routes, schema
+  conventions, models, the time and money rules, and the error codes. Each phase
+  then has a "What to build" section and a checklist of acceptance criteria,
+  including the boundary unit tests from the PRD.
+
+  Some checks can only pass in a later phase. For example, the 409 on deleting a
+  restaurant can't be tested until tables exist, and the list speed can't be
+  tested until the seed exists. Those items say where they get checked.
+
+✻ Baked for 56s · done 11:17 PM

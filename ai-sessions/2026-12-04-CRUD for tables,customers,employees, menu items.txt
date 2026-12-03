@@ -1,0 +1,1384 @@
+ ▐▛███▛█   Claude Code v2.1.336
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd\restaurant-chain-reservations-api.md Do phase 2                          
+  ⎿  Read prd\restaurant-chain-reservations-api.md (252 lines)
+
+● I'll start by looking at what phase 1 built so phase 2 follows the same
+  patterns.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the design reference in PLAN.md for the phase 2 entities.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Phase 1 patterns are clear. Next I'll check which tools are available
+  (dotnet-ef, Docker) so I can generate the migration and test against a real
+  database.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Docker is up with the phase 1 stack, so I can test end to end. I'll write the
+  domain first: a shared guard helper (moved out of Restaurant), then the four
+  entities.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/src/Reservations.Domain" && mkdir -p Common && cat >
+      Common/Guard.cs <<'EOF'
+      using Reservations.Domain.E…)
+  ⎿  Python was not found; run without arguments to install from the Micros
+     oft Store, or disable this shortcut from Settings > Apps > Advanced ap
+     p settings > App execution aliases.
+     … +17 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Domain\Common\Guard.cs +36
+       1 +using Reservations.Domain.Exceptions;                          
+       2 +                                                               
+       3 +namespace Reservations.Domain.Common;                          
+       4 +                                                               
+       5 +/// <summary>Argument checks shared by the entities. Every fail
+         +ure is a <see cref="BusinessRuleException"/>.</summary>        
+       6 +internal static class Guard                                    
+       7 +{                                                              
+       8 +    /// <summary>Requires non-blank text of at most <paramref n
+         +ame="maxLength"/> characters and returns it trimmed.</summary> 
+       9 +    public static string Text(string? value, string field, int 
+         +maxLength)                                                     
+      10 +    {                                                          
+      11 +        if (string.IsNullOrWhiteSpace(value))                  
+      12 +            throw new BusinessRuleException($"{field} is requir
+         +ed.");                                                         
+      13 +                                                               
+      14 +        var trimmed = value.Trim();                            
+      15 +        if (trimmed.Length > maxLength)                        
+      16 +            throw new BusinessRuleException($"{field} must be a
+         +t most {maxLength} characters.");                              
+      17 +                                                               
+      18 +        return trimmed;                                        
+      19 +    }                                                          
+      20 +                                                               
+      21 +    /// <summary>Requires <paramref name="value"/> to be within
+         + [<paramref name="min"/>, <paramref name="max"/>].</summary>   
+      22 +    public static int InRange(int value, string field, int min,
+         + int max)                                                      
+      23 +    {                                                          
+      24 +        if (value < min || value > max)                        
+      25 +            throw new BusinessRuleException($"{field} must be b
+         +etween {min} and {max}.");                                     
+      26 +        return value;                                          
+      27 +    }                                                          
+      28 +                                                               
+      29 +    /// <summary>Requires a positive id of a referenced entity.
+         +</summary>                                                     
+      30 +    public static int Id(int value, string field)              
+      31 +    {                                                          
+      32 +        if (value <= 0)                                        
+      33 +            throw new BusinessRuleException($"{field} must be a
+         + positive id.");                                               
+      34 +        return value;                                          
+      35 +    }                                                          
+      36 +}                                                              
+
+● No Python here; I'll make the edit directly.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(src\Reservations.Domain\Entities\Restaurant.cs)
+  ⎿  Added 2 lines, removed 14 lines
+      37 
+      38      public void Update(string name, string address, TimeOnly op
+          enTime, TimeOnly closeTime)
+      39      {
+      40 -        Name = RequireText(name, nameof(Name), NameMaxLength); 
+      41 -        Address = RequireText(address, nameof(Address), Address
+         -MaxLength);                                                    
+      40 +        Name = Guard.Text(name, nameof(Name), NameMaxLength);  
+      41 +        Address = Guard.Text(address, nameof(Address), AddressM
+         +axLength);                                                     
+      42          OpenTime = openTime;
+      43          CloseTime = closeTime;
+      44      }
+      45 -                                                               
+      46 -    private static string RequireText(string value, string fiel
+         -d, int maxLength)                                              
+      47 -    {                                                          
+      48 -        if (string.IsNullOrWhiteSpace(value))                  
+      49 -            throw new BusinessRuleException($"{field} is requir
+         -ed.");                                                         
+      50 -                                                               
+      51 -        var trimmed = value.Trim();                            
+      52 -        if (trimmed.Length > maxLength)                        
+      53 -            throw new BusinessRuleException($"{field} must be a
+         -t most {maxLength} characters.");                              
+      54 -                                                               
+      55 -        return trimmed;                                        
+      56 -    }                                                          
+      45  }
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/src/Reservations.Domain" && sed -i 's/^using
+      Reservations.Domain.Exceptions;$/using Reservations.Domain.…)
+  ⎿  using Reservations.Domain.Common;
+
+     namespace Reservations.Domain.Entities;
+  ⎿  Updated src\Reservations.Domain\Entities\Restaurant.cs +1 -1
+      1 -using Reservations.Domain.Exceptions;                           
+      1 +using Reservations.Domain.Common;                               
+      2 
+      3  namespace Reservations.Domain.Entities;
+      4 
+
+● Now the four entities and the position enum.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/src/Reservations.Domain/Entities" && cat > Table.cs
+      <<'EOF'
+      using Reservations.Domain.Common;…)
+  ⎿      0 Error(s)
+
+     Time Elapsed 00:00:01.84
+  ⎿  Created src\Reservations.Domain\Entities\Customer.cs +49
+       1 +using System.Text.RegularExpressions;                          
+       2 +using Reservations.Domain.Common;                              
+       3 +using Reservations.Domain.Exceptions;                          
+       4 +                                                               
+       5 +namespace Reservations.Domain.Entities;                        
+       6 +                                                               
+       7 +/// <summary>                                                  
+       8 +/// A guest of the chain. <see cref="Phone"/> identifies the cu
+         +stomer and is unique                                           
+       9 +/// (enforced by a database index). It is stored in E.164 form,
+         + e.g. "+380501234567".                                         
+      10 +/// </summary>                                                 
+      11 +public partial class Customer                                  
+      12 +{                                                              
+      13 +    public const int NameMaxLength = 200;                      
+      14 +    public const int PhoneMaxLength = 16;                      
+      15 +                                                               
+      16 +    /// <summary>E.164: a plus sign followed by 7–15 digits, th
+         +e first of which is not zero.</summary>                        
+      17 +    public const string PhonePattern = @"^\+[1-9][0-9]{6,14}$";
+      18 +                                                               
+      19 +    public int Id { get; private set; }                        
+      20 +    public string Name { get; private set; } = null!;          
+      21 +    public string Phone { get; private set; } = null!;         
+      22 +                                                               
+      23 +    private Customer() { } // EF Core                          
+      24 +                                                               
+      25 +    public static Customer Create(string name, string phone)   
+      26 +    {                                                          
+      27 +        var customer = new Customer();                         
+      28 +        customer.Update(name, phone);                          
+      29 +        return customer;                                       
+      30 +    }                                                          
+      31 +                                                               
+      32 +    public void Update(string name, string phone)              
+      33 +    {                                                          
+      34 +        Name = Guard.Text(name, nameof(Name), NameMaxLength);  
+      35 +        Phone = NormalizePhone(phone);                         
+      36 +    }                                                          
+      37 +                                                               
+      38 +    /// <summary>Trims the phone and checks it is in E.164 form
+         +.</summary>                                                    
+      39 +    public static string NormalizePhone(string? phone)         
+      40 +    {                                                          
+     … +9 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Domain\Entities\Employee.cs +34
+       1 +using Reservations.Domain.Common;                              
+       2 +using Reservations.Domain.Exceptions;                          
+       3 +                                                               
+       4 +namespace Reservations.Domain.Entities;                        
+       5 +                                                               
+       6 +/// <summary>A member of staff who works at one restaurant as a
+         + waiter or a manager.</summary>                                
+       7 +public class Employee                                          
+       8 +{                                                              
+       9 +    public const int NameMaxLength = 200;                      
+      10 +                                                               
+      11 +    public int Id { get; private set; }                        
+      12 +    public string Name { get; private set; } = null!;          
+      13 +    public int RestaurantId { get; private set; }              
+      14 +    public EmployeePosition Position { get; private set; }     
+      15 +                                                               
+      16 +    private Employee() { } // EF Core                          
+      17 +                                                               
+      18 +    public static Employee Create(string name, int restaurantId
+         +, EmployeePosition position)                                   
+      19 +    {                                                          
+      20 +        var employee = new Employee();                         
+      21 +        employee.Update(name, restaurantId, position);         
+      22 +        return employee;                                       
+      23 +    }                                                          
+      24 +                                                               
+      25 +    public void Update(string name, int restaurantId, EmployeeP
+         +osition position)                                              
+      26 +    {                                                          
+      27 +        if (!Enum.IsDefined(position))                         
+      28 +            throw new BusinessRuleException($"Position '{positi
+         +on}' is not valid.");                                          
+      29 +                                                               
+      30 +        Name = Guard.Text(name, nameof(Name), NameMaxLength);  
+      31 +        RestaurantId = Guard.Id(restaurantId, nameof(Restaurant
+         +Id));                                                          
+      32 +        Position = position;                                   
+      33 +    }                                                          
+      34 +}                                                              
+  ⎿  Created src\Reservations.Domain\Entities\EmployeePosition.cs +8
+      1 +namespace Reservations.Domain.Entities;                         
+      2 +                                                                
+      3 +/// <summary>The role of an employee. Only waiters can serve ord
+        +ers.</summary>                                                  
+      4 +public enum EmployeePosition                                    
+      5 +{                                                               
+      6 +    Waiter,                                                     
+      7 +    Manager,                                                    
+      8 +}                                                               
+  ⎿  Created src\Reservations.Domain\Entities\MenuItem.cs +58
+       1 +using Reservations.Domain.Common;                              
+       2 +using Reservations.Domain.Exceptions;                          
+       3 +                                                               
+       4 +namespace Reservations.Domain.Entities;                        
+       5 +                                                               
+       6 +/// <summary>                                                  
+       7 +/// A dish or drink on a restaurant's menu. <see cref="Price"/>
+         + is in UAH with two decimals.                                  
+       8 +/// An unavailable item stays on the menu but cannot be added t
+         +o new orders.                                                  
+       9 +/// A menu item never moves to another restaurant.             
+      10 +/// </summary>                                                 
+      11 +public class MenuItem                                          
+      12 +{                                                              
+      13 +    public const int NameMaxLength = 200;                      
+      14 +    public const int CategoryMaxLength = 100;                  
+      15 +                                                               
+      16 +    /// <summary>Largest price that fits the numeric(12,2) colu
+         +mn.</summary>                                                  
+      17 +    public const decimal MaxPrice = 9_999_999_999.99m;         
+      18 +                                                               
+      19 +    public int Id { get; private set; }                        
+      20 +    public int RestaurantId { get; private set; }              
+      21 +    public string Name { get; private set; } = null!;          
+      22 +    public string Category { get; private set; } = null!;      
+      23 +    public decimal Price { get; private set; }                 
+      24 +    public bool IsAvailable { get; private set; }              
+      25 +                                                               
+      26 +    private MenuItem() { } // EF Core                          
+      27 +                                                               
+      28 +    public static MenuItem Create(int restaurantId, string name
+         +, string category, decimal price, bool isAvailable = true)     
+      29 +    {                                                          
+      30 +        var item = new MenuItem { RestaurantId = Guard.Id(resta
+         +urantId, nameof(RestaurantId)) };                              
+      31 +        item.Update(name, category, price, isAvailable);       
+      32 +        return item;                                           
+      33 +    }                                                          
+      34 +                                                               
+      35 +    public void Update(string name, string category, decimal pr
+         +ice, bool isAvailable)                                         
+      36 +    {                                                          
+      37 +        Name = Guard.Text(name, nameof(Name), NameMaxLength);  
+      38 +        Category = Guard.Text(category, nameof(Category), Categ
+         +oryMaxLength);                                                 
+      39 +        Price = ValidatePrice(price);                          
+      40 +        IsAvailable = isAvailable;                             
+     … +18 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Domain\Entities\Table.cs +34
+       1 +using Reservations.Domain.Common;                              
+       2 +                                                               
+       3 +namespace Reservations.Domain.Entities;                        
+       4 +                                                               
+       5 +/// <summary>                                                  
+       6 +/// A table in a restaurant. <see cref="Number"/> is unique wit
+         +hin the restaurant                                             
+       7 +/// (enforced by a database index), and <see cref="Seats"/> cap
+         +s the guest count of a reservation.                            
+       8 +/// A table never moves to another restaurant.                 
+       9 +/// </summary>                                                 
+      10 +public class Table                                             
+      11 +{                                                              
+      12 +    public const int MaxNumber = 10_000;                       
+      13 +    public const int MaxSeats = 50;                            
+      14 +                                                               
+      15 +    public int Id { get; private set; }                        
+      16 +    public int RestaurantId { get; private set; }              
+      17 +    public int Number { get; private set; }                    
+      18 +    public int Seats { get; private set; }                     
+      19 +                                                               
+      20 +    private Table() { } // EF Core                             
+      21 +                                                               
+      22 +    public static Table Create(int restaurantId, int number, in
+         +t seats)                                                       
+      23 +    {                                                          
+      24 +        var table = new Table { RestaurantId = Guard.Id(restaur
+         +antId, nameof(RestaurantId)) };                                
+      25 +        table.Update(number, seats);                           
+      26 +        return table;                                          
+      27 +    }                                                          
+      28 +                                                               
+      29 +    public void Update(int number, int seats)                  
+      30 +    {                                                          
+      31 +        Number = Guard.InRange(number, nameof(Number), 1, MaxNu
+         +mber);                                                         
+      32 +        Seats = Guard.InRange(seats, nameof(Seats), 1, MaxSeats
+         +);                                                             
+      33 +    }                                                          
+      34 +}                                                              
+
+● Domain builds. Now the EF configurations: unique indexes on (restaurant,
+  number) and phone, FKs to restaurants, and DbSets.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/src/Reservations.Infrastructure/Persistence" && cat >
+      Configurations/TableConfiguration.cs <<'EOF'
+      using…)
+  ⎿  Build succeeded.
+     The Entity Framework tools version '10.0.7' is older than that of the
+     runtime '10.0.15'. Update the tools for the latest features and bug fi
+     … +106 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Infrastructure\Persistence\AppDbContext.cs +4
+       6  public class AppDbContext(DbContextOptions<AppDbContext> option
+          s) : DbContext(options)
+       7  {
+       8      public DbSet<Restaurant> Restaurants => Set<Restaurant>();
+       9 +    public DbSet<Table> Tables => Set<Table>();                
+      10 +    public DbSet<Customer> Customers => Set<Customer>();       
+      11 +    public DbSet<Employee> Employees => Set<Employee>();       
+      12 +    public DbSet<MenuItem> MenuItems => Set<MenuItem>();       
+      13 
+      14      protected override void OnModelCreating(ModelBuilder modelB
+          uilder)
+      15      {
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Configurations\Cus
+     tomerConfiguration.cs +18
+       1 +using Microsoft.EntityFrameworkCore;                           
+       2 +using Microsoft.EntityFrameworkCore.Metadata.Builders;         
+       3 +using Reservations.Domain.Entities;                            
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Configuration
+         +s;                                                             
+       6 +                                                               
+       7 +internal sealed class CustomerConfiguration : IEntityTypeConfig
+         +uration<Customer>                                              
+       8 +{                                                              
+       9 +    public void Configure(EntityTypeBuilder<Customer> builder) 
+      10 +    {                                                          
+      11 +        builder.HasKey(c => c.Id);                             
+      12 +                                                               
+      13 +        builder.Property(c => c.Name).HasMaxLength(Customer.Nam
+         +eMaxLength).IsRequired();                                      
+      14 +        builder.Property(c => c.Phone).HasMaxLength(Customer.Ph
+         +oneMaxLength).IsRequired();                                    
+      15 +                                                               
+      16 +        builder.HasIndex(c => c.Phone).IsUnique().HasDatabaseNa
+         +me(ConstraintNames.CustomersPhone);                            
+      17 +    }                                                          
+      18 +}                                                              
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Configurations\Emp
+     loyeeConfiguration.cs +17
+       1 +using Microsoft.EntityFrameworkCore;                           
+       2 +using Microsoft.EntityFrameworkCore.Metadata.Builders;         
+       3 +using Reservations.Domain.Entities;                            
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Configuration
+         +s;                                                             
+       6 +                                                               
+       7 +internal sealed class EmployeeConfiguration : IEntityTypeConfig
+         +uration<Employee>                                              
+       8 +{                                                              
+       9 +    public void Configure(EntityTypeBuilder<Employee> builder) 
+      10 +    {                                                          
+      11 +        builder.HasKey(e => e.Id);                             
+      12 +                                                               
+      13 +        builder.Property(e => e.Name).HasMaxLength(Employee.Nam
+         +eMaxLength).IsRequired();                                      
+      14 +                                                               
+      15 +        builder.HasOne<Restaurant>().WithMany().HasForeignKey(e
+         + => e.RestaurantId);                                           
+      16 +    }                                                          
+      17 +}                                                              
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Configurations\Men
+     uItemConfiguration.cs +19
+       1 +using Microsoft.EntityFrameworkCore;                           
+       2 +using Microsoft.EntityFrameworkCore.Metadata.Builders;         
+       3 +using Reservations.Domain.Entities;                            
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Configuration
+         +s;                                                             
+       6 +                                                               
+       7 +internal sealed class MenuItemConfiguration : IEntityTypeConfig
+         +uration<MenuItem>                                              
+       8 +{                                                              
+       9 +    public void Configure(EntityTypeBuilder<MenuItem> builder) 
+      10 +    {                                                          
+      11 +        builder.HasKey(m => m.Id);                             
+      12 +                                                               
+      13 +        builder.Property(m => m.Name).HasMaxLength(MenuItem.Nam
+         +eMaxLength).IsRequired();                                      
+      14 +        builder.Property(m => m.Category).HasMaxLength(MenuItem
+         +.CategoryMaxLength).IsRequired();                              
+      15 +        // Price is numeric(12,2) through the decimal conventio
+         +n in AppDbContext.                                             
+      16 +                                                               
+      17 +        builder.HasOne<Restaurant>().WithMany().HasForeignKey(m
+         + => m.RestaurantId);                                           
+      18 +    }                                                          
+      19 +}                                                              
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Configurations\Tab
+     leConfiguration.cs +20
+       1 +using Microsoft.EntityFrameworkCore;                           
+       2 +using Microsoft.EntityFrameworkCore.Metadata.Builders;         
+       3 +using Reservations.Domain.Entities;                            
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Configuration
+         +s;                                                             
+       6 +                                                               
+       7 +internal sealed class TableConfiguration : IEntityTypeConfigura
+         +tion<Table>                                                    
+       8 +{                                                              
+       9 +    public void Configure(EntityTypeBuilder<Table> builder)    
+      10 +    {                                                          
+      11 +        builder.HasKey(t => t.Id);                             
+      12 +                                                               
+      13 +        builder.HasOne<Restaurant>().WithMany().HasForeignKey(t
+         + => t.RestaurantId);                                           
+      14 +                                                               
+      15 +        // A table number is unique within its restaurant; the 
+         +same number may repeat across restaurants.                     
+      16 +        builder.HasIndex(t => new { t.RestaurantId, t.Number })
+      17 +            .IsUnique()                                        
+      18 +            .HasDatabaseName(ConstraintNames.TablesRestaurantNu
+         +mber);                                                         
+      19 +    }                                                          
+      20 +}                                                              
+  ⎿  … +4 files changed
+     src\Reservations.Infrastructure\Persistence\ConstraintNames.cs
+     src\Reservations.Infrastructure\Persistence\Migrations\20261203214546_
+     MasterData.Designer.cs
+     src\Reservations.Infrastructure\Persistence\Migrations\20261203214546_
+     MasterData.cs
+     +1 more
+
+● The migration matches the schema rules: Restrict FKs, numeric(12,2) price, and
+  the two unique indexes. Next the API layer: contracts, a shared paging
+  contract, and the controllers.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/src/Reservations.Api" && cat >
+      Contracts/PagingContracts.cs <<'EOF'
+      using System.ComponentModel.DataAnno…)
+  ⎿  ok
+  ⎿  Created src\Reservations.Api\Contracts\CustomerContracts.cs +29
+       1 +using System.ComponentModel.DataAnnotations;                   
+       2 +using Reservations.Domain.Entities;                            
+       3 +                                                               
+       4 +namespace Reservations.Api.Contracts;                          
+       5 +                                                               
+       6 +/// <summary>Body for creating or updating a customer.</summary
+         +>                                                              
+       7 +/// <param name="Name">Full name.</param>                      
+       8 +/// <param name="Phone">Phone in international (E.164) format, 
+         +e.g. "+380501234567". Unique.</param>                          
+       9 +public sealed record CustomerRequest(                          
+      10 +    [Required, StringLength(Customer.NameMaxLength, MinimumLeng
+         +th = 1)] string Name,                                          
+      11 +    [Required, RegularExpression(Customer.PhonePattern, ErrorMe
+         +ssage = "Phone must be in international format, e.g. +380501234
+         +567.")]                                                        
+      12 +    string Phone);                                             
+      13 +                                                               
+      14 +/// <summary>A customer as returned by the API.</summary>      
+      15 +/// <param name="Id">Customer id.</param>                      
+      16 +/// <param name="Name">Full name.</param>                      
+      17 +/// <param name="Phone">Phone in E.164 format.</param>         
+      18 +public sealed record CustomerResponse(int Id, string Name, stri
+         +ng Phone)                                                      
+      19 +{                                                              
+      20 +    public static CustomerResponse From(Customer c) => new(c.Id
+         +, c.Name, c.Phone);                                            
+      21 +}                                                              
+      22 +                                                               
+      23 +/// <summary>Filter and page for the customer list.</summary>  
+      24 +public sealed class CustomerListQuery : PageQuery              
+      25 +{                                                              
+      26 +    /// <summary>Optional text: matches a name containing it (c
+         +ase-insensitive) or a phone starting with it.</summary>        
+      27 +    [StringLength(Customer.NameMaxLength)]                     
+      28 +    public string? Search { get; init; }                       
+      29 +}                                                              
+  ⎿  Created src\Reservations.Api\Contracts\EmployeeContracts.cs +23
+       1 +using System.ComponentModel.DataAnnotations;                   
+       2 +using Reservations.Domain.Entities;                            
+       3 +                                                               
+       4 +namespace Reservations.Api.Contracts;                          
+       5 +                                                               
+       6 +/// <summary>Body for creating or updating an employee.</summar
+         +y>                                                             
+       7 +/// <param name="Name">Full name.</param>                      
+       8 +/// <param name="RestaurantId">Restaurant the employee works at
+         +.</param>                                                      
+       9 +/// <param name="Position">Waiter or Manager. Only waiters can 
+         +serve orders.</param>                                          
+      10 +public sealed record EmployeeRequest(                          
+      11 +    [Required, StringLength(Employee.NameMaxLength, MinimumLeng
+         +th = 1)] string Name,                                          
+      12 +    [Required, Range(1, int.MaxValue)] int? RestaurantId,      
+      13 +    [Required] EmployeePosition? Position);                    
+      14 +                                                               
+      15 +/// <summary>An employee as returned by the API.</summary>     
+      16 +/// <param name="Id">Employee id.</param>                      
+      17 +/// <param name="Name">Full name.</param>                      
+      18 +/// <param name="RestaurantId">Restaurant the employee works at
+         +.</param>                                                      
+      19 +/// <param name="Position">Waiter or Manager.</param>          
+      20 +public sealed record EmployeeResponse(int Id, string Name, int 
+         +RestaurantId, EmployeePosition Position)                       
+      21 +{                                                              
+      22 +    public static EmployeeResponse From(Employee e) => new(e.Id
+         +, e.Name, e.RestaurantId, e.Position);                         
+      23 +}                                                              
+  ⎿  Created src\Reservations.Api\Contracts\MenuItemContracts.cs +31
+       1 +using System.ComponentModel.DataAnnotations;                   
+       2 +using Reservations.Domain.Entities;                            
+       3 +                                                               
+       4 +namespace Reservations.Api.Contracts;                          
+       5 +                                                               
+       6 +/// <summary>Body for creating or updating a menu item.</summar
+         +y>                                                             
+       7 +/// <param name="Name">Dish name.</param>                      
+       8 +/// <param name="Category">Menu section, e.g. "Soups".</param> 
+       9 +/// <param name="Price">Price in UAH with at most two decimals,
+         + e.g. 185.50.</param>                                          
+      10 +/// <param name="IsAvailable">                                 
+      11 +/// Whether the dish can be added to orders. Defaults to true. 
+         +Changing the price later                                       
+      12 +/// does not change orders that already contain the dish.      
+      13 +/// </param>                                                   
+      14 +public sealed record MenuItemRequest(                          
+      15 +    [Required, StringLength(MenuItem.NameMaxLength, MinimumLeng
+         +th = 1)] string Name,                                          
+      16 +    [Required, StringLength(MenuItem.CategoryMaxLength, Minimum
+         +Length = 1)] string Category,                                  
+      17 +    [Required, Range(typeof(decimal), "0.01", "9999999999.99")]
+         + decimal? Price,                                               
+      18 +    bool IsAvailable = true);                                  
+      19 +                                                               
+      20 +/// <summary>A menu item as returned by the API.</summary>     
+      21 +/// <param name="Id">Menu item id.</param>                     
+      22 +/// <param name="RestaurantId">Restaurant whose menu it is on.<
+         +/param>                                                        
+      23 +/// <param name="Name">Dish name.</param>                      
+      24 +/// <param name="Category">Menu section.</param>               
+      25 +/// <param name="Price">Price in UAH, two decimals.</param>    
+      26 +/// <param name="IsAvailable">Whether the dish can be added to 
+         +orders.</param>                                                
+      27 +public sealed record MenuItemResponse(int Id, int RestaurantId,
+         + string Name, string Category, decimal Price, bool IsAvailable)
+      28 +{                                                              
+      29 +    public static MenuItemResponse From(MenuItem m) =>         
+      30 +        new(m.Id, m.RestaurantId, m.Name, m.Category, m.Price, 
+         +m.IsAvailable);                                                
+      31 +}                                                              
+  ⎿  Created src\Reservations.Api\Contracts\PagingContracts.cs +26
+       1 +using System.ComponentModel.DataAnnotations;                   
+       2 +                                                               
+       3 +namespace Reservations.Api.Contracts;                          
+       4 +                                                               
+       5 +/// <summary>Page selection for list endpoints that can return 
+         +many rows.</summary>                                           
+       6 +public class PageQuery                                         
+       7 +{                                                              
+       8 +    public const int MaxPageSize = 100;                        
+       9 +                                                               
+      10 +    /// <summary>1-based page number.</summary>                
+      11 +    [Range(1, int.MaxValue)]                                   
+      12 +    public int Page { get; init; } = 1;                        
+      13 +                                                               
+      14 +    /// <summary>Rows per page, 1–100.</summary>               
+      15 +    [Range(1, MaxPageSize)]                                    
+      16 +    public int PageSize { get; init; } = 20;                   
+      17 +                                                               
+      18 +    public int Skip => (Page - 1) * PageSize;                  
+      19 +}                                                              
+      20 +                                                               
+      21 +/// <summary>One page of results.</summary>                    
+      22 +/// <param name="Items">The rows on this page.</param>         
+      23 +/// <param name="Page">1-based page number.</param>            
+      24 +/// <param name="PageSize">Requested rows per page.</param>    
+      25 +/// <param name="TotalCount">Number of rows matching the filter
+         + across all pages.</param>                                     
+      26 +public sealed record PagedResponse<T>(IReadOnlyList<T> Items, i
+         +nt Page, int PageSize, int TotalCount);                        
+  ⎿  Created src\Reservations.Api\Contracts\TableContracts.cs +21
+       1 +using System.ComponentModel.DataAnnotations;                   
+       2 +using Reservations.Domain.Entities;                            
+       3 +                                                               
+       4 +namespace Reservations.Api.Contracts;                          
+       5 +                                                               
+       6 +/// <summary>Body for creating or updating a table.</summary>  
+       7 +/// <param name="Number">Table number, unique within the restau
+         +rant.</param>                                                  
+       8 +/// <param name="Seats">Number of seats; a reservation's guest 
+         +count cannot exceed it.</param>                                
+       9 +public sealed record TableRequest(                             
+      10 +    [Required, Range(1, Table.MaxNumber)] int? Number,         
+      11 +    [Required, Range(1, Table.MaxSeats)] int? Seats);          
+      12 +                                                               
+      13 +/// <summary>A table as returned by the API.</summary>         
+      14 +/// <param name="Id">Table id.</param>                         
+      15 +/// <param name="RestaurantId">Restaurant the table belongs to.
+         +</param>                                                       
+      16 +/// <param name="Number">Table number within the restaurant.</p
+         +aram>                                                          
+      17 +/// <param name="Seats">Number of seats.</param>               
+      18 +public sealed record TableResponse(int Id, int RestaurantId, in
+         +t Number, int Seats)                                           
+      19 +{                                                              
+      20 +    public static TableResponse From(Table t) => new(t.Id, t.Re
+         +staurantId, t.Number, t.Seats);                                
+      21 +}                                                              
+  ⎿  … +1 file changed
+     src\Reservations.Api\Persistence\AppDbContextExtensions.cs
+
+● Now the four controllers.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/src/Reservations.Api/Controllers" && cat >
+      TablesController.cs <<'EOF'
+      using Microsoft.AspNetCore.Mvc;…)
+  ⎿  ok
+  ⎿  Created src\Reservations.Api\Controllers\CustomersController.cs +115
+        1 +using Microsoft.AspNetCore.Mvc;                               
+        2 +using Microsoft.EntityFrameworkCore;                          
+        3 +using Reservations.Api.Contracts;                             
+        4 +using Reservations.Domain.Entities;                           
+        5 +using Reservations.Domain.Exceptions;                         
+        6 +using Reservations.Infrastructure.Persistence;                
+        7 +                                                              
+        8 +namespace Reservations.Api.Controllers;                       
+        9 +                                                              
+       10 +/// <summary>Customers of the chain, identified by phone.</sum
+          +mary>                                                         
+       11 +[ApiController]                                               
+       12 +[Route("customers")]                                          
+       13 +[Produces("application/json")]                                
+       14 +public sealed class CustomersController(AppDbContext db) : Con
+          +trollerBase                                                   
+       15 +{                                                             
+       16 +    /// <summary>Lists customers page by page, ordered by id.<
+          +/summary>                                                     
+       17 +    /// <param name="query">Optional search text, page and pag
+          +e size (at most 100).</param>                                 
+       18 +    /// <param name="ct">Cancellation token.</param>          
+       19 +    [HttpGet]                                                 
+       20 +    [ProducesResponseType<PagedResponse<CustomerResponse>>(Sta
+          +tusCodes.Status200OK)]                                        
+       21 +    [ProducesResponseType<ValidationProblemDetails>(StatusCode
+          +s.Status400BadRequest)]                                       
+       22 +    public async Task<PagedResponse<CustomerResponse>> List([F
+          +romQuery] CustomerListQuery query, CancellationToken ct)      
+       23 +    {                                                         
+       24 +        var customers = db.Customers.AsNoTracking();          
+       25 +                                                              
+       26 +        if (!string.IsNullOrWhiteSpace(query.Search))         
+       27 +        {                                                     
+       28 +            var text = EscapeLike(query.Search.Trim());       
+       29 +            customers = customers.Where(c =>                  
+       30 +                EF.Functions.ILike(c.Name, "%" + text + "%") |
+          +| EF.Functions.Like(c.Phone, text + "%"));                    
+       31 +        }                                                     
+       32 +                                                              
+       33 +        var total = await customers.CountAsync(ct);           
+       34 +        var items = await customers                           
+       35 +            .OrderBy(c => c.Id)                               
+       36 +            .Skip(query.Skip)                                 
+       37 +            .Take(query.PageSize)                             
+       38 +            .Select(c => new CustomerResponse(c.Id, c.Name, c.
+          +Phone))                                                       
+       39 +            .ToListAsync(ct);                                 
+       40 +                                                              
+     … +75 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Api\Controllers\EmployeesController.cs +110
+        1 +using Microsoft.AspNetCore.Mvc;                               
+        2 +using Microsoft.EntityFrameworkCore;                          
+        3 +using Reservations.Api.Contracts;                             
+        4 +using Reservations.Api.Persistence;                           
+        5 +using Reservations.Domain.Entities;                           
+        6 +using Reservations.Domain.Exceptions;                         
+        7 +using Reservations.Infrastructure.Persistence;                
+        8 +                                                              
+        9 +namespace Reservations.Api.Controllers;                       
+       10 +                                                              
+       11 +/// <summary>Staff of the chain: waiters and managers, each at
+          + one restaurant.</summary>                                    
+       12 +[ApiController]                                               
+       13 +[Route("employees")]                                          
+       14 +[Produces("application/json")]                                
+       15 +public sealed class EmployeesController(AppDbContext db) : Con
+          +trollerBase                                                   
+       16 +{                                                             
+       17 +    /// <summary>Lists employees, optionally for one restauran
+          +t and/or position, ordered by id.</summary>                   
+       18 +    /// <param name="restaurantId">Optional restaurant filter;
+          + an unknown restaurant returns 404.</param>                   
+       19 +    /// <param name="position">Optional position filter: Waite
+          +r or Manager.</param>                                         
+       20 +    /// <param name="ct">Cancellation token.</param>          
+       21 +    [HttpGet]                                                 
+       22 +    [ProducesResponseType<IReadOnlyList<EmployeeResponse>>(Sta
+          +tusCodes.Status200OK)]                                        
+       23 +    [ProducesResponseType<ValidationProblemDetails>(StatusCode
+          +s.Status400BadRequest)]                                       
+       24 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+       25 +    public async Task<IReadOnlyList<EmployeeResponse>> List(in
+          +t? restaurantId, EmployeePosition? position, CancellationToken
+          + ct)                                                          
+       26 +    {                                                         
+       27 +        var query = db.Employees.AsNoTracking();              
+       28 +                                                              
+       29 +        if (restaurantId is not null)                         
+       30 +        {                                                     
+       31 +            await db.EnsureRestaurantExistsAsync(restaurantId.
+          +Value, ct);                                                   
+       32 +            query = query.Where(e => e.RestaurantId == restaur
+          +antId);                                                       
+       33 +        }                                                     
+       34 +        if (position is not null)                             
+       35 +            query = query.Where(e => e.Position == position); 
+       36 +                                                              
+       37 +        var employees = await query.OrderBy(e => e.Id).ToListA
+          +sync(ct);                                                     
+       38 +        return employees.Select(EmployeeResponse.From).ToList(
+          +);                                                            
+       39 +    }                                                         
+       40 +                                                              
+     … +70 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Api\Controllers\MenuItemsController.cs +109
+        1 +using Microsoft.AspNetCore.Mvc;                               
+        2 +using Microsoft.EntityFrameworkCore;                          
+        3 +using Reservations.Api.Contracts;                             
+        4 +using Reservations.Api.Persistence;                           
+        5 +using Reservations.Domain.Entities;                           
+        6 +using Reservations.Domain.Exceptions;                         
+        7 +using Reservations.Infrastructure.Persistence;                
+        8 +                                                              
+        9 +namespace Reservations.Api.Controllers;                       
+       10 +                                                              
+       11 +/// <summary>The menu of a restaurant.</summary>              
+       12 +[ApiController]                                               
+       13 +[Route("restaurants/{restaurantId:int}/menu-items")]          
+       14 +[Produces("application/json")]                                
+       15 +public sealed class MenuItemsController(AppDbContext db) : Con
+          +trollerBase                                                   
+       16 +{                                                             
+       17 +    /// <summary>Lists the restaurant's menu, ordered by categ
+          +ory and name.</summary>                                       
+       18 +    /// <param name="restaurantId">Restaurant id.</param>     
+       19 +    /// <param name="isAvailable">Optional: only available (tr
+          +ue) or only unavailable (false) dishes.</param>               
+       20 +    /// <param name="ct">Cancellation token.</param>          
+       21 +    [HttpGet]                                                 
+       22 +    [ProducesResponseType<IReadOnlyList<MenuItemResponse>>(Sta
+          +tusCodes.Status200OK)]                                        
+       23 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+       24 +    public async Task<IReadOnlyList<MenuItemResponse>> List(in
+          +t restaurantId, bool? isAvailable, CancellationToken ct)      
+       25 +    {                                                         
+       26 +        await db.EnsureRestaurantExistsAsync(restaurantId, ct)
+          +;                                                             
+       27 +                                                              
+       28 +        var query = db.MenuItems.AsNoTracking().Where(m => m.R
+          +estaurantId == restaurantId);                                 
+       29 +        if (isAvailable is not null)                          
+       30 +            query = query.Where(m => m.IsAvailable == isAvaila
+          +ble);                                                         
+       31 +                                                              
+       32 +        var items = await query.OrderBy(m => m.Category).ThenB
+          +y(m => m.Name).ThenBy(m => m.Id).ToListAsync(ct);             
+       33 +        return items.Select(MenuItemResponse.From).ToList();  
+       34 +    }                                                         
+       35 +                                                              
+       36 +    /// <summary>Gets one menu item of the restaurant.</summar
+          +y>                                                            
+       37 +    /// <param name="restaurantId">Restaurant id.</param>     
+       38 +    /// <param name="id">Menu item id.</param>                
+       39 +    /// <param name="ct">Cancellation token.</param>          
+       40 +    [HttpGet("{id:int}", Name = nameof(GetMenuItem))]         
+     … +69 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Api\Controllers\TablesController.cs +108
+        1 +using Microsoft.AspNetCore.Mvc;                               
+        2 +using Microsoft.EntityFrameworkCore;                          
+        3 +using Reservations.Api.Contracts;                             
+        4 +using Reservations.Api.Persistence;                           
+        5 +using Reservations.Domain.Entities;                           
+        6 +using Reservations.Domain.Exceptions;                         
+        7 +using Reservations.Infrastructure.Persistence;                
+        8 +                                                              
+        9 +namespace Reservations.Api.Controllers;                       
+       10 +                                                              
+       11 +/// <summary>Tables of a restaurant.</summary>                
+       12 +[ApiController]                                               
+       13 +[Route("restaurants/{restaurantId:int}/tables")]              
+       14 +[Produces("application/json")]                                
+       15 +public sealed class TablesController(AppDbContext db) : Contro
+          +llerBase                                                      
+       16 +{                                                             
+       17 +    /// <summary>Lists the restaurant's tables, ordered by num
+          +ber.</summary>                                                
+       18 +    /// <param name="restaurantId">Restaurant id.</param>     
+       19 +    /// <param name="ct">Cancellation token.</param>          
+       20 +    [HttpGet]                                                 
+       21 +    [ProducesResponseType<IReadOnlyList<TableResponse>>(Status
+          +Codes.Status200OK)]                                           
+       22 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+       23 +    public async Task<IReadOnlyList<TableResponse>> List(int r
+          +estaurantId, CancellationToken ct)                            
+       24 +    {                                                         
+       25 +        await db.EnsureRestaurantExistsAsync(restaurantId, ct)
+          +;                                                             
+       26 +        var tables = await db.Tables.AsNoTracking()           
+       27 +            .Where(t => t.RestaurantId == restaurantId)       
+       28 +            .OrderBy(t => t.Number)                           
+       29 +            .ToListAsync(ct);                                 
+       30 +        return tables.Select(TableResponse.From).ToList();    
+       31 +    }                                                         
+       32 +                                                              
+       33 +    /// <summary>Gets one table of the restaurant.</summary>  
+       34 +    /// <param name="restaurantId">Restaurant id.</param>     
+       35 +    /// <param name="id">Table id.</param>                    
+       36 +    /// <param name="ct">Cancellation token.</param>          
+       37 +    [HttpGet("{id:int}", Name = nameof(GetTable))]            
+       38 +    [ProducesResponseType<TableResponse>(StatusCodes.Status200
+          +OK)]                                                          
+       39 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+       40 +    public async Task<TableResponse> GetTable(int restaurantId
+          +, int id, CancellationToken ct) =>                            
+     … +68 lines (ctrl+o to expand)
+
+● Two wiring changes remain. Enums should serialize as names ("Waiter") with
+  integers rejected, and the 409 for a duplicate should say what was duplicated.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/src/Reservations.Api" && sed -i
+      's/^builder.Services.AddControllers();$/builder.Services.AddControllers(…)
+  ⎿  using System.Reflection;
+     using System.Text.Json.Nodes;
+     using System.Text.Json.Serialization;
+     … +22 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Api\Program.cs +4 -1
+      1  using System.Reflection;
+      2  using System.Text.Json.Nodes;
+      3 +using System.Text.Json.Serialization;                           
+      4  using Microsoft.EntityFrameworkCore;
+      5  using Microsoft.OpenApi;
+      6  using Reservations.Api.ErrorHandling;
+     ...
+      15  builder.Services.AddInfrastructure(connectionString);
+      16  builder.Services.AddSingleton(TimeProvider.System);
+      17 
+      17 -builder.Services.AddControllers();                             
+      18 +builder.Services.AddControllers()                              
+      19 +    .AddJsonOptions(options =>                                 
+      20 +        options.JsonSerializerOptions.Converters.Add(new JsonSt
+         +ringEnumConverter(allowIntegerValues: false)));                
+      21  builder.Services.AddProblemDetails(options =>
+      22      options.CustomizeProblemDetails = ctx =>
+      23          ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpCont
+          ext.TraceIdentifier);
+
+● Update(src\Reservations.Api\ErrorHandling\GlobalExceptionHandler.cs)
+  ⎿  Added 2 lines, removed 1 line
+      47      private static ProblemDetails MapPostgres(PostgresException
+           pg) => pg.SqlState switch
+      48      {
+      49          PostgresErrorCodes.UniqueViolation => Problem(StatusCod
+          es.Status409Conflict, "Duplicate value",
+      50 -            $"A record with the same unique value already exist
+         -s ({pg.ConstraintName})."),                                    
+      50 +            UniqueViolationMessages.GetValueOrDefault(pg.Constr
+         +aintName ?? "",                                                
+      51 +                $"A record with the same unique value already e
+         +xists ({pg.ConstraintName}).")),                               
+      52          PostgresErrorCodes.ForeignKeyViolation => Problem(Statu
+          sCodes.Status409Conflict, "Referenced data conflict",
+      53              $"The operation conflicts with related data ({pg.Co
+          nstraintName}). " +
+      54              "A record that is still referenced cannot be delete
+          d."),
+
+● Update(src\Reservations.Api\ErrorHandling\GlobalExceptionHandler.cs)
+  ⎿  Added 6 lines
+      57          _ => Problem(StatusCodes.Status500InternalServerError,
+          "Server error", "An unexpected database error occurred."),
+      58      };
+      59 
+      60 +    private static readonly Dictionary<string, string> UniqueVi
+         +olationMessages = new()                                        
+      61 +    {                                                          
+      62 +        [ConstraintNames.TablesRestaurantNumber] = "This restau
+         +rant already has a table with that number.",                   
+      63 +        [ConstraintNames.CustomersPhone] = "A customer with tha
+         +t phone number already exists.",                               
+      64 +    };                                                         
+      65 +                                                               
+      66      private static ProblemDetails Problem(int status, string ti
+          tle, string detail) =>
+      67          new() { Status = status, Title = title, Detail = detail
+           };
+      68  }
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && sed -i
+      's/^using Reservations.Domain.Exceptions;$/using
+      Reservations.Domain.Exceptions;\nusing Reser…)
+  ⎿      0 Error(s)
+         0 Warning(s)
+  ⎿  Updated src\Reservations.Api\ErrorHandling\GlobalExceptionHandler.cs
+     +1
+      3  using Microsoft.EntityFrameworkCore;
+      4  using Npgsql;
+      5  using Reservations.Domain.Exceptions;
+      6 +using Reservations.Infrastructure.Persistence;                  
+      7 
+      8  namespace Reservations.Api.ErrorHandling;
+      9 
+● Clean build. Now domain unit tests for the new entities.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/tests/Reservations.Domain.Tests" && cat > TableTests.cs
+      <<'EOF'
+      using Reservations.Domain.Entities;…)
+  ⎿    Reservations.Domain.Tests -> C:\Programs\study\Restaurant Chain Rese
+     rvations.API\tests\Reservations.Domain.Tests\bin\Debug\net10.0\Reserva
+     tions.Domain.Tests.dll
+     … +7 lines (ctrl+o to expand)
+  ⎿  Created tests\Reservations.Domain.Tests\CustomerTests.cs +34
+       1 +using Reservations.Domain.Entities;                            
+       2 +using Reservations.Domain.Exceptions;                          
+       3 +                                                               
+       4 +namespace Reservations.Domain.Tests;                           
+       5 +                                                               
+       6 +public class CustomerTests                                     
+       7 +{                                                              
+       8 +    [Fact]                                                     
+       9 +    public void Create_TrimsNameAndPhone()                     
+      10 +    {                                                          
+      11 +        var customer = Customer.Create("  Olena Koval ", " +380
+         +501234567 ");                                                  
+      12 +                                                               
+      13 +        Assert.Equal("Olena Koval", customer.Name);            
+      14 +        Assert.Equal("+380501234567", customer.Phone);         
+      15 +    }                                                          
+      16 +                                                               
+      17 +    [Theory]                                                   
+      18 +    [InlineData("0501234567")]       // no country code        
+      19 +    [InlineData("+380 50 123 4567")] // spaces                 
+      20 +    [InlineData("+0501234567")]      // leading zero after +   
+      21 +    [InlineData("+12345")]           // too short              
+      22 +    [InlineData("+1234567890123456")] // too long              
+      23 +    [InlineData("")]                                           
+      24 +    public void Create_InvalidPhone_Throws(string phone)       
+      25 +    {                                                          
+      26 +        Assert.Throws<BusinessRuleException>(() => Customer.Cre
+         +ate("Olena", phone));                                          
+      27 +    }                                                          
+      28 +                                                               
+      29 +    [Fact]                                                     
+      30 +    public void Create_BlankName_Throws()                      
+      31 +    {                                                          
+      32 +        Assert.Throws<BusinessRuleException>(() => Customer.Cre
+         +ate(" ", "+380501234567"));                                    
+      33 +    }                                                          
+      34 +}                                                              
+  ⎿  Created tests\Reservations.Domain.Tests\EmployeeTests.cs +40
+       1 +using Reservations.Domain.Entities;                            
+       2 +using Reservations.Domain.Exceptions;                          
+       3 +                                                               
+       4 +namespace Reservations.Domain.Tests;                           
+       5 +                                                               
+       6 +public class EmployeeTests                                     
+       7 +{                                                              
+       8 +    [Fact]                                                     
+       9 +    public void Create_StoresPositionAndRestaurant()           
+      10 +    {                                                          
+      11 +        var employee = Employee.Create("Ivan Petrenko", 2, Empl
+         +oyeePosition.Waiter);                                          
+      12 +                                                               
+      13 +        Assert.Equal("Ivan Petrenko", employee.Name);          
+      14 +        Assert.Equal(2, employee.RestaurantId);                
+      15 +        Assert.Equal(EmployeePosition.Waiter, employee.Position
+         +);                                                             
+      16 +    }                                                          
+      17 +                                                               
+      18 +    [Fact]                                                     
+      19 +    public void Update_CanMoveToAnotherRestaurantAndChangePosit
+         +ion()                                                          
+      20 +    {                                                          
+      21 +        var employee = Employee.Create("Ivan Petrenko", 2, Empl
+         +oyeePosition.Waiter);                                          
+      22 +                                                               
+      23 +        employee.Update("Ivan Petrenko", 5, EmployeePosition.Ma
+         +nager);                                                        
+      24 +                                                               
+      25 +        Assert.Equal(5, employee.RestaurantId);                
+      26 +        Assert.Equal(EmployeePosition.Manager, employee.Positio
+         +n);                                                            
+      27 +    }                                                          
+      28 +                                                               
+      29 +    [Fact]                                                     
+      30 +    public void Create_UndefinedPosition_Throws()              
+      31 +    {                                                          
+      32 +        Assert.Throws<BusinessRuleException>(() => Employee.Cre
+         +ate("Ivan", 1, (EmployeePosition)42));                         
+      33 +    }                                                          
+      34 +                                                               
+      35 +    [Fact]                                                     
+      36 +    public void Create_WithoutRestaurant_Throws()              
+      37 +    {                                                          
+      38 +        Assert.Throws<BusinessRuleException>(() => Employee.Cre
+         +ate("Ivan", 0, EmployeePosition.Waiter));                      
+      39 +    }                                                          
+      40 +}                                                              
+  ⎿  Created tests\Reservations.Domain.Tests\MenuItemTests.cs +55
+       1 +using Reservations.Domain.Entities;                            
+       2 +using Reservations.Domain.Exceptions;                          
+       3 +                                                               
+       4 +namespace Reservations.Domain.Tests;                           
+       5 +                                                               
+       6 +public class MenuItemTests                                     
+       7 +{                                                              
+       8 +    [Fact]                                                     
+       9 +    public void Create_IsAvailableByDefault_AndPriceHasTwoDecim
+         +als()                                                          
+      10 +    {                                                          
+      11 +        var item = MenuItem.Create(1, "Borscht", "Soups", 120.5
+         +m);                                                            
+      12 +                                                               
+      13 +        Assert.True(item.IsAvailable);                         
+      14 +        Assert.Equal(120.50m, item.Price);                     
+      15 +        Assert.Equal("120.50", item.Price.ToString(System.Globa
+         +lization.CultureInfo.InvariantCulture));                       
+      16 +    }                                                          
+      17 +                                                               
+      18 +    [Theory]                                                   
+      19 +    [InlineData("0")]                                          
+      20 +    [InlineData("-1")]                                         
+      21 +    [InlineData("10.005")]                                     
+      22 +    [InlineData("10000000000.00")]                             
+      23 +    public void Create_InvalidPrice_Throws(string price)       
+      24 +    {                                                          
+      25 +        var value = decimal.Parse(price, System.Globalization.C
+         +ultureInfo.InvariantCulture);                                  
+      26 +                                                               
+      27 +        Assert.Throws<BusinessRuleException>(() => MenuItem.Cre
+         +ate(1, "Borscht", "Soups", value));                            
+      28 +    }                                                          
+      29 +                                                               
+      30 +    [Fact]                                                     
+      31 +    public void SetAvailability_TogglesFlag()                  
+      32 +    {                                                          
+      33 +        var item = MenuItem.Create(1, "Borscht", "Soups", 120m)
+         +;                                                              
+      34 +                                                               
+      35 +        item.SetAvailability(false);                           
+      36 +        Assert.False(item.IsAvailable);                        
+      37 +                                                               
+      38 +        item.SetAvailability(true);                            
+      39 +        Assert.True(item.IsAvailable);                         
+      40 +    }                                                          
+     … +15 lines (ctrl+o to expand)
+  ⎿  Created tests\Reservations.Domain.Tests\TableTests.cs +44
+       1 +using Reservations.Domain.Entities;                            
+       2 +using Reservations.Domain.Exceptions;                          
+       3 +                                                               
+       4 +namespace Reservations.Domain.Tests;                           
+       5 +                                                               
+       6 +public class TableTests                                        
+       7 +{                                                              
+       8 +    [Fact]                                                     
+       9 +    public void Create_ValidValues_StoresThem()                
+      10 +    {                                                          
+      11 +        var table = Table.Create(restaurantId: 3, number: 12, s
+         +eats: 4);                                                      
+      12 +                                                               
+      13 +        Assert.Equal(3, table.RestaurantId);                   
+      14 +        Assert.Equal(12, table.Number);                        
+      15 +        Assert.Equal(4, table.Seats);                          
+      16 +    }                                                          
+      17 +                                                               
+      18 +    [Theory]                                                   
+      19 +    [InlineData(0, 4)]                                         
+      20 +    [InlineData(-1, 4)]                                        
+      21 +    [InlineData(1, 0)]                                         
+      22 +    [InlineData(1, Table.MaxSeats + 1)]                        
+      23 +    public void Create_OutOfRangeNumberOrSeats_Throws(int numbe
+         +r, int seats)                                                  
+      24 +    {                                                          
+      25 +        Assert.Throws<BusinessRuleException>(() => Table.Create
+         +(1, number, seats));                                           
+      26 +    }                                                          
+      27 +                                                               
+      28 +    [Fact]                                                     
+      29 +    public void Create_WithoutRestaurant_Throws()              
+      30 +    {                                                          
+      31 +        Assert.Throws<BusinessRuleException>(() => Table.Create
+         +(0, 1, 4));                                                    
+      32 +    }                                                          
+      33 +                                                               
+      34 +    [Fact]                                                     
+      35 +    public void Update_ChangesSeatCountAndKeepsRestaurant()    
+      36 +    {                                                          
+      37 +        var table = Table.Create(3, 12, 4);                    
+      38 +                                                               
+      39 +        table.Update(12, 6);                                   
+      40 +                                                               
+     … +4 lines (ctrl+o to expand)
+
+● All 34 tests pass. Now I'll rebuild the container and run the acceptance
+  criteria against the real API.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The migration applied. The libgssapi_krb5 line is Npgsql's harmless probe for
+  Kerberos support in the base image, not a failure. Now the acceptance checks:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Everything behaves as intended. One more check: delete a restaurant whose only
+  dependents are tables, then confirm it goes through once the table is gone.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All checks pass. Last step: tick the boxes in the plan and check whether the
+  README needs to list the new endpoints.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The README has no endpoint list, so it stays as is. Updating the plan's
+  checkboxes:
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/prd" &&
+      f=restaurant-chain-reservations-api.md && sed -i \
+       -e 's/^- \[ \] Deleting a restaurant that ha…)
+  ⎿  - [x] `docker compose up --build` on a clean machine starts `db` and `
+     api` with no manual steps, and Swagger UI loads at `http://localhost:8
+     080/swagger`
+     … +41 lines (ctrl+o to expand)
+  ⎿  Updated prd\restaurant-chain-reservations-api.md +7 -7
+      41  - [x] Restaurants can be created, listed, read, updated and del
+          eted through Swagger
+      42  - [x] Opening hours such as 18:00–02:00 are accepted and stored
+      43  - [x] Invalid input returns 400 ProblemDetails, an unknown id r
+          eturns 404
+      44 -- [ ] Deleting a restaurant that has dependent rows returns 409
+         - (checked once tables exist in phase 2)                        
+      44 +- [x] Deleting a restaurant that has dependent rows returns 409
+         + (checked once tables exist in phase 2)                        
+      45  - [x] `dotnet test` runs, with at least one domain test passing
+      46 
+      47  ---
+     ...
+      56 
+      57  ### Acceptance criteria
+      58 
+      59 -- [ ] Tables: CRUD under `/restaurants/{id}/tables`, a duplicat
+         -e number in the same restaurant returns 409, the same number in
+         - another restaurant is allowed, the seat count can be changed  
+      60 -- [ ] Customers: CRUD, a duplicate phone returns 409           
+      61 -- [ ] Employees: CRUD with a position of Waiter or Manager and 
+         -a restaurant                                                   
+      62 -- [ ] Menu items: CRUD under `/restaurants/{id}/menu-items`, th
+         -e price is stored as `numeric(12,2)`, availability can be toggl
+         -ed                                                             
+      63 -- [ ] A reference to a non-existent restaurant returns 404     
+      64 -- [ ] Deleting a restaurant that has tables now returns 409    
+      59 +- [x] Tables: CRUD under `/restaurants/{id}/tables`, a duplicat
+         +e number in the same restaurant returns 409, the same number in
+         + another restaurant is allowed, the seat count can be changed  
+      60 +- [x] Customers: CRUD, a duplicate phone returns 409           
+      61 +- [x] Employees: CRUD with a position of Waiter or Manager and 
+         +a restaurant                                                   
+      62 +- [x] Menu items: CRUD under `/restaurants/{id}/menu-items`, th
+         +e price is stored as `numeric(12,2)`, availability can be toggl
+         +ed                                                             
+      63 +- [x] A reference to a non-existent restaurant returns 404     
+      64 +- [x] Deleting a restaurant that has tables now returns 409    
+      65  - [ ] The 409 delete guards for tables with reservations, custo
+          mers with reservations, waiters with orders and dishes in order
+          s are wired through the foreign keys, and are checked again onc
+          e those rows exist
+      66 
+      67  ---
+
+● Phase 2 is done. Tables, customers, employees and menu items each have full
+  CRUD. I rebuilt the Docker stack, the new migration applied at startup, and I
+  checked each acceptance criterion with real requests against the running API.
+  dotnet test passes 34 domain tests.
+
+  What the live API checks showed:
+  - Tables (/restaurants/{id}/tables): a duplicate number in the same restaurant
+    returns 409 ("This restaurant already has a table with that number."). The
+    same number in another restaurant is allowed, and the seat count can be
+    changed. Asking for a table through the wrong restaurant's URL returns 404.
+  - Customers: a duplicate phone returns 409. The list is paged with an optional
+    search (part of the name, or the start of the phone), since the seed will
+    create 50,000 customers. A page size over 100 returns 400.
+  - Employees: the position is accepted only as "Waiter" or "Manager"; a number
+    or any other value returns 400. The list can be filtered by restaurant and
+    position, and an employee can be moved to another restaurant.
+  - Menu items (/restaurants/{id}/menu-items): 120.5 is stored as numeric(12,2)
+    and returned as 120.50. Availability is changed through PUT, and the list
+    can be filtered with ?isAvailable=.
+  - Missing restaurant: any reference to one returns 404.
+  - Deleting a restaurant: a restaurant that has only a table returns 409. Once
+    the table is removed, the delete returns 204. All three new foreign keys are
+    confirmed as ON DELETE RESTRICT in the database.
+
+  Behaviour you might not expect:
+  - Phone format: phones must be in international format, e.g. +380501234567,
+    with no spaces. This matches the format the seed will use.
+  - Prices with more than two decimals (e.g. 10.005) are rejected with 422
+    rather than silently rounded. Easy to switch to rounding if you prefer.
+  - Table limits: table numbers go from 1 to 10,000 and seats from 1 to 50. I
+    picked these limits myself.
+  - Messy 400 for a bad position: the error also includes a stray "The request
+    field is required." entry. It's the framework's default output when the JSON
+    can't be read; the status code is correct.
+  - Startup log line: a libgssapi_krb5.so.2 message appears in the API log. It's
+    Npgsql checking for Kerberos support in the container and does no harm.
+
+  Other changes:
+  - The text check that was private to Restaurant is now shared by all entities
+    (src/Reservations.Domain/Common/Guard.cs).
+  - Enums appear as names in JSON.
+  - I ticked the phase 2 boxes in the plan, plus phase 1's restaurant-delete
+    item, which was waiting on tables.
+
+  The last phase 2 item stays unticked: deleting a table, customer, waiter or
+  dish that is still in use. Those guards rely on reservations and orders, which
+  arrive in phases 3 and 8, so they can only be tested then.
+
+  The test restaurants, table, employee and menu item I created (restaurant id
+  4) are still in your local database. Nothing is committed yet.
+
+✻ Sautéed for 4m 57s · done Thursday 11:49 PM
+
+※ recap: Phase 2 of the restaurant reservations API is done and working: tables, customers, employees and menu items now have full CRUD, with tests passing and the plan updated. Next, commit it or start phase 3 (creating reservations). (turn off recaps in /config)
+
+❯ tell me about Table limits, for what this numbers?                            
+
+● I picked both numbers myself; neither comes from the PRD or PLAN.md. They're
+  upper bounds that stop obviously wrong input from being saved. Both are
+  defined in src/Reservations.Domain/Entities/Table.cs, and the request contract
+  reuses them, so a value outside the range returns 400.
+
+  Number: 1 to 10,000
+  - Lower bound of 1: rejects 0 and negative numbers, which can't be a real
+    table number.
+  - Upper bound of 10,000: has no business meaning. It only blocks absurd input
+    like a mistyped 100000. The seed numbers tables 1 to 25 per restaurant, so
+    the limit is far above anything real.
+  - Uniqueness within a restaurant comes from the database index, not this
+    range.
+
+  Seats: 1 to 50
+  This one matters more because of rule 2: a reservation's guest count can't be
+  more than the table's seats. Seats is the only thing that caps how many guests
+  one booking can hold.
+  - Lower bound of 1: a table with 0 seats could never be booked.
+  - Upper bound of 50: a typo like 400 instead of 4 would let someone book 400
+    guests at one table. That would make search results and bookings look valid
+    when they're nonsense. 50 is a generous "banquet table" guess. The seed uses
+    2 to 8 seats.
+
+  Your options, depending on what you prefer:
+  1. Keep them as they are. They're generous enough that no realistic restaurant
+     hits them.
+  2. Lower the seat limit to something like 20, if large group bookings are
+     meant to use several tables.
+  3. Drop the upper limits and keep only "at least 1", if you think any cap is
+     an arbitrary business decision the API shouldn't make.
+
+  I'd keep the seat limit because of rule 2. The number limit is just a sanity
+  check, and I'm happy to remove it if you'd rather not have it. Tell me which
+  option you want and I'll change it.
+
+✻ Cooked for 9s · done 12:15 AM
+
+❯ when rejecting with 422 is there any massage whats wrong?                     
+
+● Yes. Every 422 returns a ProblemDetails body, and its detail field says what's
+  wrong. This is a real response from my test run (price 10.005):
+
+  {
+    "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
+    "title": "Business rule violated",
+    "status": 422,
+    "detail": "Price must have at most two decimal places (whole kopecks).",
+    "traceId": "0HNQHGSGU91BC:00000001"
+  }
+
+  The domain entities write the message when they throw BusinessRuleException,
+  and GlobalExceptionHandler copies it into detail. Other examples:
+  - "Name is required."
+  - "Seats must be between 1 and 50."
+  - "Phone must be in international format, e.g. +380501234567."
+
+  The difference from 400:
+  - 400 comes from request validation before any code runs. It lists the errors
+    per field in an errors object, e.g. "errors": {"Seats": ["The field Seats 
+    must be between 1 and 50."]}.
+  - 422 comes from a domain rule. It has one detail sentence and no errors
+    object. The field name is written inside the sentence instead.
+
+  In phase 2 most bad input is already caught as 400, so a 422 only shows up in
+  a few cases. A price with three decimals is one. A name made only of spaces is
+  another: it passes the length check, then the domain trims it and rejects it
+  as empty. From phase 3 on, 422 becomes the main error, with messages like "the
+  reservation ends after closing time".
+
+  If you want 422 to have the same per-field errors shape as 400, I can add a
+  field name to BusinessRuleException.
+
+✻ Crunched for 7s · done 12:20 AM
+
+※ recap: Phase 2 of the Reservations API is done: tables, customers, employees and menu items, with 34 domain tests passing and every check verified against the running API, but nothing committed yet. Next, decide whether to keep the table limits. (turn off recaps in /config)
+
+❯ 1. Keep them as they are                                                      
+
+● The table limits stay at 1–10,000 for the number and 1–50 for seats, so
+  there's nothing to change in the code.
+
+  Phase 3 is next: creating and viewing reservations. That's where the seat
+  limit starts to matter, because the booking check compares the guest count
+  against the table's seats. Tell me when you want to start it.
+
+✻ Crunched for 5s · done 12:25 AM
+
+❯ run swager                                                                    
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The stack is already running from the last build, so I'll just open Swagger in
+  your browser.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Swagger is open in your default browser at http://localhost:8080/swagger. The
+  db and api containers were already running the phase 2 build, so nothing
+  needed restarting.
+
+  You'll see the four new sections (Tables, Customers, Employees, MenuItems)
+  next to Restaurants. Restaurant id 4 from my test run already has a table, a
+  waiter and a menu item if you want data to try with.
+
+  If the page didn't open, paste the URL into your browser. If you ever need to
+  start the stack from scratch, run docker compose up --build in the repo root.
+
+✻ Crunched for 9s · done 12:27 AM
+
+※ recap: You're building the restaurant reservations API, and phase 2 (tables, customers, employees, menu items) is done, tested, and open in Swagger. Next is phase 3, creating and viewing reservations, whenever you want to start. (turn off recaps in /config)

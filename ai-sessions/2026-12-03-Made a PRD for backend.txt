@@ -1,0 +1,152 @@
+ ▐▛███▛█   Claude Code v2.1.335
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ /write-a-prd What we're building                                              
+A Web API for a restaurant chain: tables, reservations, guest orders, and       
+reports for the owner.                                                          
+Entities                                                                        
+• Restaurant — name, address, opening hours.                                    
+• Table — restaurant, number, number of seats.                                  
+• Customer — name, phone.                                                       
+• Employee — name, restaurant, position (waiter or manager).                    
+• Reservation — customer, table, start date and time, duration, number of       
+guests, status.                                                                 
+• Menu item — restaurant, name, category, price, whether it is currently        
+available.                                                                      
+• Order — reservation, waiter, dishes with quantities, status.                  
+What the API must do                                                            
+• Create, update, delete, and view all entities.                                
+• Search for available tables in a restaurant for a given date, time, and       
+number of guests.                                                               
+• Create, confirm, and cancel reservations; mark a reservation as "no-show".    
+• Create an order for a reservation, add and remove dishes, close the order.    
+• List reservations filtered by restaurant, date, and status, with pagination.  
+The list shows the customer's name and the table number.                        
+• Reports: restaurant revenue for a period; average check per waiter; top 10    
+dishes by number of sales for a month.                                          
+Business rules                                                                  
+1.  A reservation must fit entirely within the restaurant's opening hours.      
+2.  The number of guests cannot exceed the number of seats at the table.        
+3.  Reservations for the same table cannot overlap in time. There must be at    
+least 15 minutes between them for cleaning.                                     
+4.  Reservations cannot be made for a time in the past or more than 30 days in  
+advance.                                                                        
+5.  Reservation statuses: created, confirmed, completed, cancelled, no-show. A  
+reservation can be cancelled only before it starts; it can be marked "no-show"  
+only after it starts.                                                           
+6.  An order can be created only for a confirmed reservation and only on the    
+day of the visit.                                                               
+7.  Only an available dish from the menu of the same restaurant can be added to 
+an order.                                                                       
+8.  A dish's price is locked in at the moment it is added to the order. If the  
+menu price changes later, the order total does not change.                      
+9.  A closed order cannot be modified.                                          
+10.  A customer with 5 or more completed reservations at this restaurant gets a 
+10% discount on orders. Amounts are in hryvnias with kopecks (UAH, two decimal  
+places).                                                                        
+Data                                                                            
+A script that seeds the database with test data: 20 restaurants, 500 tables,    
+50,000 customers, 300,000 reservations. Each completed reservation has an order 
+with several dishes.                                                            
+Out of scope                                                                    
+Payments and authentication.                                                    
+Stack                                                                           
+.NET (LTS), ASP.NET Core Web API, PostgreSQL, EF Core, Swagger. Runs with a     
+single command via Docker Compose. Unit tests for the business rules.           
+
+  Searched for 1 pattern, read 2 files (ctrl+o to expand)
+
+● Three questions from the last session are still open and a few spec points are
+  ambiguous, so I'll settle those before drafting the PRD. · summary
+
+● Answered Claude's questions:
+  ⎿  · Project structure: the plan splits the code into Domain, Infrastructure 
+     and Api projects, plus a test project. Keep that split, or use a single API
+     project? → 3 projects + tests (Recommended)
+     · When is the 10% discount (5+ completed reservations at this restaurant) 
+     decided? → At order creation (Recommended)
+     · Tests beyond the required unit tests for business rules? → Unit tests 
+     only (Recommended)
+     · What moves a reservation to 'Completed'? The spec lists the status but 
+     not the trigger. → Closing order + manual endpoint (Recommended)
+
+● Answered Claude's questions:
+  ⎿  · Which statuses can a reservation be marked 'no-show' from, once its start
+     time has passed? → Created or Confirmed (Recommended)
+     · Revenue and average-check reports: which date puts an order in a period? 
+     → Order closed_at (Recommended)
+     · Scope of the 'top 10 dishes for a month' and 'average check per waiter' 
+     reports? → Per restaurant, required (Recommended)
+     · Deleting entities that other data references (e.g. a customer with 
+     reservations, a menu item used in orders): how? → Hard delete, 409 if 
+     referenced (Recommended)
+
+● Answered Claude's questions:
+  ⎿  · Removing a dish from an open order: what does DELETE do? → Remove line; 
+     PATCH for quantity (Recommended)
+     · Who can be the waiter on an order? → Waiter from same restaurant 
+     (Recommended)
+     · Reservation duration: any limits? → 30 min–6 h, default 2 h (Recommended)
+     · API style for endpoints? → Controllers (Recommended)
+
+● That settles everything that changes the design. I'll fill the remaining small
+  gaps with defaults, list them in the PRD under Further Notes, and write the
+  PRD now.
+
+● Write(plans\prd-restaurant-chain-reservations-api.md)
+  ⎿  Wrote 300 lines to plans\prd-restaurant-chain-reservations-api.md
+      1 # PRD: Restaurant Chain Reservations API
+      2 
+      3 ## Problem Statement
+      4 
+      5 A restaurant chain runs its tables, bookings, guest orders and re
+        porting by hand, or with tools that don't share data. Staff can't
+         reliably tell which tables are free for a given time and party s
+        ize. Bookings get double-booked or squeezed together with no time
+         to clean the table. Orders aren't tied to the visit they belong
+        to. Menu price changes can silently change bills that are already
+     … +296 lines (~24 KB) (ctrl+o to expand)
+
+● I wrote the PRD to plans/prd-restaurant-chain-reservations-api.md. It has 78
+  user stories, the implementation decisions, test cases for every rule, and the
+  out-of-scope list.
+
+  Your decisions from this session:
+  - Structure: three projects (Domain, Infrastructure, Api) plus a Domain test
+    project, using controllers.
+  - Tests: unit tests only, with a fake clock.
+  - Discount: decided once when the order is created, then stored on the order.
+  - Completed status: closing the order completes the reservation. There is also
+    a manual /complete endpoint.
+  - No-show: allowed from Created or Confirmed, once the start time has passed.
+  - Reports: a restaurant id is required, only Closed orders count, and the
+    period is based on the date the order was closed.
+  - Deleting: a hard delete that returns 409 if other data refers to the entity.
+    Dishes are retired by marking them unavailable.
+  - Order lines: DELETE removes a whole line and a separate PATCH changes the
+    quantity. Adding the same dish again increases its quantity at the price
+    locked when it was first added.
+  - Waiter: must be a Waiter at the reservation's restaurant.
+  - Duration: 30 minutes to 6 hours, 2 hours if left out.
+
+  Defaults I picked myself (listed under Further Notes in the PRD, easy to
+  change):
+  - A reservation can be confirmed only before it starts.
+  - An empty order can't be closed.
+  - A quantity of zero or less is rejected.
+  - A reservation can be edited only while it is Created or Confirmed and before
+    it starts.
+  - A reservation can be deleted only if it has no order.
+
+  PLAN.md doesn't yet include several of these decisions: no-show from Created,
+  the waiter check, the quantity PATCH, the duration limits, the required
+  restaurant id on reports, and reporting by closing date. I can update it, or
+  turn the PRD into a phased plan with /prd-to-plan. I can also publish the PRD
+  as a private page if you want something to share.
+
+✻ Baked for 1m 53s · done 10:18 PM
+
+❯ /export                                                                       
+  ⎿  Conversation copied to clipboard
