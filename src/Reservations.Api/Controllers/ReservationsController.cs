@@ -15,6 +15,65 @@ namespace Reservations.Api.Controllers;
 [Produces("application/json")]
 public sealed class ReservationsController(AppDbContext db, TimeProvider clock) : ControllerBase
 {
+    /// <summary>Lists reservations page by page, ordered by start time, with the customer's name and the table number.</summary>
+    /// <remarks>
+    /// Filters are optional and combine: restaurant, day of the start (Europe/Kyiv) and status.
+    /// <c>totalCount</c> is the number of reservations matching the filters across all pages.
+    /// Returns 404 for an unknown restaurant and 400 for invalid filters or paging (pageSize is at most 100).
+    /// </remarks>
+    /// <param name="query">Optional restaurant, date and status filters, page and page size.</param>
+    /// <param name="ct">Cancellation token.</param>
+    [HttpGet]
+    [ProducesResponseType<PagedResponse<ReservationListItem>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<PagedResponse<ReservationListItem>> List([FromQuery] ReservationListQuery query, CancellationToken ct)
+    {
+        var reservations = db.Reservations.AsNoTracking();
+
+        if (query.RestaurantId is { } restaurantId)
+        {
+            if (!await db.Restaurants.AnyAsync(r => r.Id == restaurantId, ct))
+                throw new NotFoundException(nameof(Restaurant), restaurantId);
+            reservations = reservations.Where(r => r.RestaurantId == restaurantId);
+        }
+
+        if (query.Date is { } date)
+        {
+            // A half-open range rather than a date cast, so the (restaurant_id, starts_at) index is usable.
+            var dayStart = date.ToDateTime(TimeOnly.MinValue);
+            var nextDayStart = dayStart.AddDays(1);
+            reservations = reservations.Where(r => r.StartsAt >= dayStart && r.StartsAt < nextDayStart);
+        }
+
+        if (query.Status is { } status)
+            reservations = reservations.Where(r => r.Status == status);
+
+        var total = await reservations.CountAsync(ct);
+
+        var rows = await (
+                from r in reservations
+                join c in db.Customers on r.CustomerId equals c.Id
+                join t in db.Tables on r.TableId equals t.Id
+                orderby r.StartsAt, r.Id
+                select new
+                {
+                    r.Id, r.RestaurantId, r.CustomerId, CustomerName = c.Name, r.TableId, TableNumber = t.Number,
+                    r.StartsAt, r.Duration, r.GuestCount, r.Status,
+                })
+            .Skip(query.Skip)
+            .Take(query.PageSize)
+            .ToListAsync(ct);
+
+        var items = rows
+            .Select(x => new ReservationListItem(
+                x.Id, x.RestaurantId, x.CustomerId, x.CustomerName, x.TableId, x.TableNumber,
+                x.StartsAt, x.StartsAt + x.Duration, (int)x.Duration.TotalMinutes, x.GuestCount, x.Status))
+            .ToList();
+
+        return new PagedResponse<ReservationListItem>(items, query.Page, query.PageSize, total);
+    }
+
     /// <summary>Gets one reservation with its status.</summary>
     /// <param name="id">Reservation id.</param>
     /// <param name="ct">Cancellation token.</param>

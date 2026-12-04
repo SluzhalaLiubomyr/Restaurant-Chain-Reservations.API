@@ -173,14 +173,14 @@ namespace Reservations.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_reservations");
 
-                    b.HasIndex("CustomerId")
-                        .HasDatabaseName("ix_reservations_customer_id");
+                    b.HasIndex("RestaurantId", "StartsAt")
+                        .HasDatabaseName("ix_reservations_restaurant_id_starts_at");
 
-                    b.HasIndex("RestaurantId")
-                        .HasDatabaseName("ix_reservations_restaurant_id");
+                    b.HasIndex("TableId", "StartsAt")
+                        .HasDatabaseName("ix_reservations_table_id_starts_at");
 
-                    b.HasIndex("TableId")
-                        .HasDatabaseName("ix_reservations_table_id");
+                    b.HasIndex("CustomerId", "RestaurantId", "Status")
+                        .HasDatabaseName("ix_reservations_customer_id_restaurant_id_status");
 
                     b.ToTable("reservations", (string)null);
                 });

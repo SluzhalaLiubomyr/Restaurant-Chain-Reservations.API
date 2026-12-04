@@ -19,5 +19,12 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
         builder.HasOne<Restaurant>().WithMany().HasForeignKey(r => r.RestaurantId);
 
         builder.Ignore(r => r.EndsAt);
+
+        // List filtered by restaurant and day, ordered by start.
+        builder.HasIndex(r => new { r.RestaurantId, r.StartsAt });
+        // Overlap check and availability search: a table's bookings around a time.
+        builder.HasIndex(r => new { r.TableId, r.StartsAt });
+        // Loyalty discount: a customer's Completed visits at one restaurant.
+        builder.HasIndex(r => new { r.CustomerId, r.RestaurantId, r.Status });
     }
 }

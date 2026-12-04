@@ -150,10 +150,10 @@ Action endpoints for confirm, cancel, no-show and complete. The domain enforces 
 
 ### Acceptance criteria
 
-- [ ] Each filter works alone and combined with the others, and `totalCount` matches the filter
-- [ ] Each row shows `customerName` and `tableNumber`
-- [ ] pageSize is limited to a sensible maximum, and invalid paging returns 400
-- [ ] The indexes exist in the migration
+- [x] Each filter works alone and combined with the others, and `totalCount` matches the filter
+- [x] Each row shows `customerName` and `tableNumber`
+- [x] pageSize is limited to a sensible maximum, and invalid paging returns 400
+- [x] The indexes exist in the migration
 - [ ] The response time of roughly 200 ms or less is checked on the seeded data in phase 11
 
 ---

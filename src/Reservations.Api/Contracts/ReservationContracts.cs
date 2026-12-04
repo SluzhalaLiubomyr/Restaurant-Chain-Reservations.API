@@ -47,3 +47,34 @@ public sealed record ReservationResponse(
         r.Id, r.CustomerId, r.TableId, r.RestaurantId,
         r.StartsAt, r.EndsAt, (int)r.Duration.TotalMinutes, r.GuestCount, r.Status);
 }
+
+/// <summary>Filters and page for the reservation list. Every filter is optional and they combine with AND.</summary>
+public sealed class ReservationListQuery : PageQuery
+{
+    /// <summary>Only reservations of this restaurant.</summary>
+    [Range(1, int.MaxValue)]
+    public int? RestaurantId { get; init; }
+
+    /// <summary>Only reservations starting on this day (Europe/Kyiv local time), e.g. <c>2026-12-05</c>.</summary>
+    public DateOnly? Date { get; init; }
+
+    /// <summary>Only reservations in this status: Created, Confirmed, Completed, Cancelled or NoShow.</summary>
+    [EnumDataType(typeof(ReservationStatus))]
+    public ReservationStatus? Status { get; init; }
+}
+
+/// <summary>One row of the reservation list.</summary>
+/// <param name="Id">Reservation id.</param>
+/// <param name="RestaurantId">The restaurant.</param>
+/// <param name="CustomerId">The customer.</param>
+/// <param name="CustomerName">The customer's name.</param>
+/// <param name="TableId">The booked table.</param>
+/// <param name="TableNumber">The table's number within its restaurant.</param>
+/// <param name="StartsAt">Start, Europe/Kyiv local time.</param>
+/// <param name="EndsAt">End, Europe/Kyiv local time.</param>
+/// <param name="DurationMinutes">Length of the visit in minutes.</param>
+/// <param name="GuestCount">Number of guests.</param>
+/// <param name="Status">Created, Confirmed, Completed, Cancelled or NoShow.</param>
+public sealed record ReservationListItem(
+    int Id, int RestaurantId, int CustomerId, string CustomerName, int TableId, int TableNumber,
+    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, int GuestCount, ReservationStatus Status);

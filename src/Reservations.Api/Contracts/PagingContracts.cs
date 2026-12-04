@@ -7,8 +7,11 @@ public class PageQuery
 {
     public const int MaxPageSize = 100;
 
+    /// <summary>Largest page number; keeps the row offset within <see cref="int"/>.</summary>
+    public const int MaxPage = int.MaxValue / MaxPageSize;
+
     /// <summary>1-based page number.</summary>
-    [Range(1, int.MaxValue)]
+    [Range(1, MaxPage)]
     public int Page { get; init; } = 1;
 
     /// <summary>Rows per page, 1–100.</summary>
