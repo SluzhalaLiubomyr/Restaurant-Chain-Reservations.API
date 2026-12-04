@@ -1,0 +1,679 @@
+ ▐▛███▛█   Claude Code v2.1.336
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd\restaurant-chain-reservations-api.md Do phase 5                          
+  ⎿  Read prd\restaurant-chain-reservations-api.md (252 lines)
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● Phase 4's work is still uncommitted in the tree; I'll build phase 5 on top of
+  it. Now writing the domain lifecycle.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && cat >
+      src/Reservations.Domain/Entities/Reservation.cs <<'EOF'
+      using Reservations.Domain.Common;…)
+  ⎿  85:    internal static string Format(DateTime value) =>
+  ⎿  Updated src\Reservations.Domain\Entities\Reservation.cs +108 -6
+      1  using Reservations.Domain.Common;
+      2 +using Reservations.Domain.Exceptions;                           
+      3  using Reservations.Domain.Rules;
+      4 
+      5  namespace Reservations.Domain.Entities;
+     ...
+       8  /// A booking of one table for a customer. <see cref="StartsAt"
+          /> is Kyiv local time.
+       9  /// <see cref="RestaurantId"/> is copied from the table so filt
+          ers and reports need no join.
+      10  /// </summary>
+      11 +/// <remarks>                                                  
+      12 +/// Lifecycle (rule 5):                                        
+      13 +/// Created → Confirmed (before the start),                    
+      14 +/// Created | Confirmed → Cancelled (before the start),        
+      15 +/// Created | Confirmed → NoShow (at or after the start),      
+      16 +/// Confirmed → Completed.                                     
+      17 +/// Completed, Cancelled and NoShow are final.                 
+      18 +/// </remarks>                                                 
+      19  public class Reservation
+      20  {
+      21      public int Id { get; private set; }
+     ...
+      54          IEnumerable<Reservation> tableBookings, TimeProvider cl
+          ock)
+      55      {
+      56          var start = ChainTime.ToLocal(startsAt);
+      48 -                                                               
+      49 -        ReservationRules.EnsureValidDuration(duration);        
+      50 -        ReservationRules.EnsureGuestsFitTable(guestCount, table
+         -);                                                             
+      51 -        ReservationRules.EnsureWithinOpeningHours(restaurant, s
+         -tart, duration);                                               
+      52 -        ReservationRules.EnsureWithinBookingWindow(start, Chain
+         -Time.Now(clock));                                              
+      53 -        ReservationRules.EnsureNoConflict(tableBookings, table.
+         -Id, start, duration);                                          
+      57 +        EnsureSlotIsValid(table, restaurant, start, duration, g
+         +uestCount, tableBookings, clock);                              
+      58 
+      59          return new Reservation
+      60          {
+     ...
+       67              Status = ReservationStatus.Created,
+       68          };
+       69      }
+       70 +                                                              
+       71 +    /// <summary>                                             
+       72 +    /// Changes the time, duration, table or guest count. Allo
+          +wed only while the reservation is Created or                  
+       73 +    /// Confirmed and has not started; the new table must belo
+          +ng to the same restaurant. Rules 1–4 are checked              
+       74 +    /// again, and the reservation's own current slot is ignor
+          +ed in the overlap check. The status is kept.                  
+     … +94 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Domain\Rules\ReservationRules.cs +1 -1
+      82                  $"Bookings of one table must be at least {Clean
+          ingBuffer.TotalMinutes:0} minutes apart.");
+      83      }
+      84 
+      85 -    private static string Format(DateTime value) =>            
+      85 +    internal static string Format(DateTime value) =>           
+      86          value.ToString("yyyy-MM-dd HH:mm", CultureInfo.Invarian
+          tCulture);
+      87  }
+
+● Now the API: request DTO, PUT, DELETE and the four action endpoints.
+
+  Read 2 files, ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Update(src\Reservations.Api\Contracts\ReservationContracts.cs)
+  ⎿  Added 12 lines
+      17      [Range(30, 360)] int? DurationMinutes,
+      18      [Required] int? GuestCount);
+      19 
+      20 +/// <summary>Body for editing a reservation. Every field is req
+         +uired: the values replace the current ones.</summary>          
+      21 +/// <param name="TableId">The table; it must belong to the rese
+         +rvation's restaurant.</param>                                  
+      22 +/// <param name="StartsAt">Start time in Europe/Kyiv local time
+         +, e.g. <c>2026-12-05T19:00:00</c>.                             
+      23 +/// A value with a UTC offset is converted to Kyiv time.</param
+         +>                                                              
+      24 +/// <param name="DurationMinutes">Length of the visit in minute
+         +s, 30–360.</param>                                             
+      25 +/// <param name="GuestCount">Number of guests, from 1 up to the
+         + table's seats.</param>                                        
+      26 +public sealed record UpdateReservationRequest(                 
+      27 +    [Required, Range(1, int.MaxValue)] int? TableId,           
+      28 +    [Required] DateTime? StartsAt,                             
+      29 +    [Required, Range(30, 360)] int? DurationMinutes,           
+      30 +    [Required] int? GuestCount);                               
+      31 +                                                               
+      32  /// <summary>A reservation as returned by the API.</summary>
+      33  /// <param name="Id">Reservation id.</param>
+      34  /// <param name="CustomerId">The customer.</param>
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 111 lines, removed 1 line
+       70          return CreatedAtRoute(nameof(GetReservation), new { id
+            = reservation.Id }, ReservationResponse.From(reservation));
+       71      }
+       72 
+       73 +    /// <summary>Changes a reservation's table, start, duratio
+          +n or guest count.</summary>                                   
+       74 +    /// <remarks>                                             
+       75 +    /// Allowed only while the reservation is Created or Confi
+          +rmed and has not started (422 otherwise).                     
+       76 +    /// The new table must belong to the same restaurant. All 
+          +booking rules are checked again, ignoring the                 
+       77 +    /// reservation's own current slot, so it can be shifted s
+          +lightly within it.                                            
+       78 +    /// Returns 409 when a concurrent request booked the same 
+          +slot first.                                                   
+       79 +    /// </remarks>                                            
+       80 +    /// <param name="id">Reservation id.</param>              
+       81 +    /// <param name="request">New table, start, duration and g
+          +uest count.</param>                                           
+       82 +    /// <param name="ct">Cancellation token.</param>          
+       83 +    [HttpPut("{id:int}")]                                     
+       84 +    [ProducesResponseType<ReservationResponse>(StatusCodes.Sta
+          +tus200OK)]                                                    
+       85 +    [ProducesResponseType<ValidationProblemDetails>(StatusCode
+          +s.Status400BadRequest)]                                       
+       86 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+       87 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+       88 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+       89 +    public async Task<ReservationResponse> Update(int id, Upda
+          +teReservationRequest request, CancellationToken ct)           
+       90 +    {                                                         
+       91 +        var reservation = await Find(id, ct);                 
+       92 +                                                              
+       93 +        var table = await db.Tables.AsNoTracking().FirstOrDefa
+          +ultAsync(t => t.Id == request.TableId, ct)                    
+       94 +                    ?? throw new NotFoundException(nameof(Tabl
+          +e), request.TableId!.Value);                                  
+       95 +        var restaurant = await db.Restaurants.AsNoTracking().F
+          +irstAsync(r => r.Id == reservation.RestaurantId, ct);         
+       96 +                                                              
+       97 +        var duration = TimeSpan.FromMinutes(request.DurationMi
+          +nutes!.Value);                                                
+       98 +        var startsAt = ChainTime.ToLocal(request.StartsAt!.Val
+          +ue);                                                          
+       99 +        var tableBookings = await LoadActiveBookingsNearAsync(
+          +table.Id, startsAt, duration, ct, excludeId: id);             
+      100 +                                                              
+      101 +        reservation.Update(table, restaurant, startsAt, durati
+          +on, request.GuestCount!.Value, tableBookings, clock);         
+      102 +        await db.SaveChangesAsync(ct);                        
+      103 +        return ReservationResponse.From(reservation);         
+      104 +    }                                                         
+      105 +                                                              
+      106 +    /// <summary>Deletes a reservation.</summary>             
+      107 +    /// <remarks>                                             
+      108 +    /// Returns 409 if an order has been opened for the reserv
+          +ation. To free a table without losing                         
+      109 +    /// history, cancel the reservation instead.              
+      110 +    /// </remarks>                                            
+      111 +    /// <param name="id">Reservation id.</param>              
+      112 +    /// <param name="ct">Cancellation token.</param>          
+      113 +    [HttpDelete("{id:int}")]                                  
+      114 +    [ProducesResponseType(StatusCodes.Status204NoContent)]    
+      115 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+      116 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+      117 +    public async Task<IActionResult> Delete(int id, Cancellati
+          +onToken ct)                                                   
+      118 +    {                                                         
+      119 +        var reservation = await Find(id, ct);                 
+      120 +        db.Reservations.Remove(reservation);                  
+      121 +        await db.SaveChangesAsync(ct);                        
+      122 +        return NoContent();                                   
+      123 +    }                                                         
+      124 +                                                              
+      125 +    /// <summary>Confirms a Created reservation. Allowed only 
+          +before the start.</summary>                                   
+      126 +    /// <param name="id">Reservation id.</param>              
+      127 +    /// <param name="ct">Cancellation token.</param>          
+      128 +    [HttpPost("{id:int}/confirm")]                            
+      129 +    [ProducesResponseType<ReservationResponse>(StatusCodes.Sta
+          +tus200OK)]                                                    
+      130 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+      131 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+      132 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+      133 +    public Task<ReservationResponse> Confirm(int id, Cancellat
+          +ionToken ct) =>                                               
+      134 +        Transition(id, r => r.Confirm(clock), ct);            
+      135 +                                                              
+      136 +    /// <summary>Cancels a Created or Confirmed reservation. A
+          +llowed only before the start; frees the table.</summary>      
+      137 +    /// <param name="id">Reservation id.</param>              
+      138 +    /// <param name="ct">Cancellation token.</param>          
+      139 +    [HttpPost("{id:int}/cancel")]                             
+      140 +    [ProducesResponseType<ReservationResponse>(StatusCodes.Sta
+          +tus200OK)]                                                    
+      141 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+      142 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+      143 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+      144 +    public Task<ReservationResponse> Cancel(int id, Cancellati
+          +onToken ct) =>                                                
+      145 +        Transition(id, r => r.Cancel(clock), ct);             
+      146 +                                                              
+      147 +    /// <summary>Marks a Created or Confirmed reservation as a
+          + no-show. Allowed only at or after the start; frees the table.
+          +</summary>                                                    
+      148 +    /// <param name="id">Reservation id.</param>              
+      149 +    /// <param name="ct">Cancellation token.</param>          
+      150 +    [HttpPost("{id:int}/no-show")]                            
+      151 +    [ProducesResponseType<ReservationResponse>(StatusCodes.Sta
+          +tus200OK)]                                                    
+      152 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+      153 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+      154 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+      155 +    public Task<ReservationResponse> MarkNoShow(int id, Cancel
+          +lationToken ct) =>                                            
+      156 +        Transition(id, r => r.MarkNoShow(clock), ct);         
+      157 +                                                              
+      158 +    /// <summary>Marks a Confirmed reservation as completed, e
+          +.g. a visit without an order.</summary>                       
+      159 +    /// <param name="id">Reservation id.</param>              
+      160 +    /// <param name="ct">Cancellation token.</param>          
+      161 +    [HttpPost("{id:int}/complete")]                           
+      162 +    [ProducesResponseType<ReservationResponse>(StatusCodes.Sta
+          +tus200OK)]                                                    
+      163 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+      164 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+      165 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+      166 +    public Task<ReservationResponse> Complete(int id, Cancella
+          +tionToken ct) =>                                              
+      167 +        Transition(id, r => r.Complete(), ct);                
+      168 +                                                              
+      169 +    private async Task<ReservationResponse> Transition(int id,
+          + Action<Reservation> change, CancellationToken ct)            
+      170 +    {                                                         
+      171 +        var reservation = await Find(id, ct);                 
+      172 +        change(reservation);                                  
+      173 +        await db.SaveChangesAsync(ct);                        
+      174 +        return ReservationResponse.From(reservation);         
+      175 +    }                                                         
+      176 +                                                              
+      177 +    private async Task<Reservation> Find(int id, CancellationT
+          +oken ct) =>                                                   
+      178 +        await db.Reservations.FirstOrDefaultAsync(r => r.Id ==
+          + id, ct)                                                      
+      179 +        ?? throw new NotFoundException(nameof(Reservation), id
+          +);                                                            
+      180 +                                                              
+      181      /// <summary>
+      182      /// Loads the table's active reservations that could confl
+           ict with the slot. The SQL filter is a coarse
+      183      /// window (no booking is longer than the maximum duration
+           ); the domain rule makes the exact decision.
+      184      /// </summary>
+      185 +    /// <param name="excludeId">A reservation to leave out, e.
+          +g. the one being edited.</param>                              
+      186      private Task<List<Reservation>> LoadActiveBookingsNearAsyn
+           c(
+       78 -        int tableId, DateTime startsAt, TimeSpan duration, Can
+          -cellationToken ct)                                            
+      187 +        int tableId, DateTime startsAt, TimeSpan duration, Can
+          +cellationToken ct, int? excludeId = null)                     
+      188      {
+      189          var windowStart = startsAt - ReservationRules.MaxDurat
+           ion - ReservationRules.CleaningBuffer;
+      190          var windowEnd = startsAt + duration + ReservationRules
+           .CleaningBuffer;
+      191          return db.Reservations.AsNoTracking()
+      192              .Where(r => r.TableId == tableId
+      193 +                        && r.Id != excludeId                  
+      194                          && (r.Status == ReservationStatus.Crea
+           ted || r.Status == ReservationStatus.Confirmed)
+      195                          && r.StartsAt > windowStart && r.Start
+           sAt < windowEnd)
+      196              .ToListAsync(ct);
+
+● Simplify the nullable exclusion to avoid relying on null-compensation in SQL:
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" &&
+      f=src/Reservations.Api/Controllers/ReservationsController.cs && sed -i
+      's/CancellationToken ct, int?…)
+  ⎿  99:        var tableBookings = await LoadActiveBookingsNearAsync(table
+     .Id, startsAt, duration, ct, excludeId: id);
+     185:    /// <param name="excludeId">A reservation to leave out, e.g. t
+     … +4 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Api\Controllers\ReservationsController.cs +2
+     -2
+      182      /// Loads the table's active reservations that could confl
+           ict with the slot. The SQL filter is a coarse
+      183      /// window (no booking is longer than the maximum duration
+           ); the domain rule makes the exact decision.
+      184      /// </summary>
+      185 -    /// <param name="excludeId">A reservation to leave out, e.
+          -g. the one being edited.</param>                              
+      185 +    /// <param name="excludeId">A reservation to leave out, e.
+          +g. the one being edited; 0 leaves none out.</param>           
+      186      private Task<List<Reservation>> LoadActiveBookingsNearAsyn
+           c(
+      187 -        int tableId, DateTime startsAt, TimeSpan duration, Can
+          -cellationToken ct, int? excludeId = null)                     
+      187 +        int tableId, DateTime startsAt, TimeSpan duration, Can
+          +cellationToken ct, int excludeId = 0)                         
+      188      {
+      189          var windowStart = startsAt - ReservationRules.MaxDurat
+           ion - ReservationRules.CleaningBuffer;
+      190          var windowEnd = startsAt + duration + ReservationRules
+           .CleaningBuffer;
+
+● Now the domain tests for transitions and edits.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/tests/Reservations.Domain.Tests" && cat >
+      ReservationLifecycleTests.cs <<'EOF'
+      using Microsoft.Extension…)
+  ⎿  Created tests\Reservations.Domain.Tests\ReservationLifecycleTests.cs
+     +185
+        1 +using Microsoft.Extensions.Time.Testing;                      
+        2 +using Reservations.Domain.Entities;                           
+        3 +using Reservations.Domain.Exceptions;                         
+        4 +using static Reservations.Domain.Tests.ReservationTestData;   
+        5 +                                                              
+        6 +namespace Reservations.Domain.Tests;                          
+        7 +                                                              
+        8 +/// <summary>                                                 
+        9 +/// Rule 5: Created → Confirmed (before the start); Created | 
+          +Confirmed → Cancelled (before the start);                     
+       10 +/// Created | Confirmed → NoShow (at or after the start); Conf
+          +irmed → Completed. Everything else is refused.                
+       11 +/// </summary>                                                
+       12 +public class ReservationLifecycleTests                        
+       13 +{                                                             
+       14 +    public enum Action { Confirm, Cancel, NoShow, Complete }  
+       15 +                                                              
+       16 +    /// <summary>Every (action, from-status) pair and whether 
+          +the transition is allowed.</summary>                          
+       17 +    public static TheoryData<Action, ReservationStatus, bool> 
+          +Transitions()                                                 
+       18 +    {                                                         
+       19 +        var allowed = new Dictionary<Action, ReservationStatus
+          +[]>                                                           
+       20 +        {                                                     
+       21 +            [Action.Confirm] = [ReservationStatus.Created],   
+       22 +            [Action.Cancel] = [ReservationStatus.Created, Rese
+          +rvationStatus.Confirmed],                                     
+       23 +            [Action.NoShow] = [ReservationStatus.Created, Rese
+          +rvationStatus.Confirmed],                                     
+       24 +            [Action.Complete] = [ReservationStatus.Confirmed],
+       25 +        };                                                    
+       26 +        var data = new TheoryData<Action, ReservationStatus, b
+          +ool>();                                                       
+       27 +        foreach (var action in Enum.GetValues<Action>())      
+       28 +        foreach (var status in Enum.GetValues<ReservationStatu
+          +s>())                                                         
+       29 +            data.Add(action, status, allowed[action].Contains(
+          +status));                                                     
+       30 +        return data;                                          
+       31 +    }                                                         
+       32 +                                                              
+       33 +    [Theory]                                                  
+       34 +    [MemberData(nameof(Transitions))]                         
+       35 +    public void Transition_IsAllowedOnlyFromItsSourceStatuses(
+          +Action action, ReservationStatus from, bool allowed)          
+       36 +    {                                                         
+       37 +        var clock = Clock();                                  
+       38 +        var reservation = Book(Tomorrow(19), clock: clock).Wit
+          +hStatus(from);                                                
+       39 +        if (action == Action.NoShow)                          
+       40 +            clock.SetUtcNow(clock.GetUtcNow().AddDays(2)); // 
+          +well after the start; timing is not under test                
+     … +145 lines (ctrl+o to expand)
+  ⎿  Created tests\Reservations.Domain.Tests\ReservationUpdateTests.cs +169
+        1 +using Reservations.Domain.Entities;                           
+        2 +using Reservations.Domain.Exceptions;                         
+        3 +using static Reservations.Domain.Tests.ReservationTestData;   
+        4 +                                                              
+        5 +namespace Reservations.Domain.Tests;                          
+        6 +                                                              
+        7 +/// <summary>                                                 
+        8 +/// Editing a reservation: only while Created or Confirmed and
+          + before the start, within the same restaurant,                
+        9 +/// with rules 1–4 checked again and the reservation's own cur
+          +rent slot ignored.                                            
+       10 +/// </summary>                                                
+       11 +public class ReservationUpdateTests                           
+       12 +{                                                             
+       13 +    private static readonly TimeSpan TwoHours = TimeSpan.FromH
+          +ours(2);                                                      
+       14 +                                                              
+       15 +    [Fact]                                                    
+       16 +    public void ShiftWithinOwnSlot_Succeeds()                 
+       17 +    {                                                         
+       18 +        var table = Table();                                  
+       19 +        var reservation = Book(Tomorrow(12), table: table); //
+          + 12:00–14:00                                                  
+       20 +                                                              
+       21 +        reservation.Update(table, AlwaysOpen(), Tomorrow(12, 3
+          +0), TwoHours, 3, [reservation], Clock());                     
+       22 +                                                              
+       23 +        Assert.Equal(Tomorrow(12, 30), reservation.StartsAt); 
+       24 +        Assert.Equal(3, reservation.GuestCount);              
+       25 +    }                                                         
+       26 +                                                              
+       27 +    [Fact]                                                    
+       28 +    public void OwnSlotLoadedAsAnotherInstance_IsIgnoredBySave
+          +dId()                                                         
+       29 +    {                                                         
+       30 +        var table = Table();                                  
+       31 +        var reservation = Book(Tomorrow(12), table: table).Wit
+          +hId(5);                                                       
+       32 +        var sameRowLoadedAgain = Book(Tomorrow(12), table: tab
+          +le).WithId(5);                                                
+       33 +                                                              
+       34 +        reservation.Update(table, AlwaysOpen(), Tomorrow(12, 3
+          +0), TwoHours, 2, [sameRowLoadedAgain], Clock());              
+       35 +                                                              
+       36 +        Assert.Equal(Tomorrow(12, 30), reservation.StartsAt); 
+       37 +    }                                                         
+       38 +                                                              
+       39 +    [Fact]                                                    
+       40 +    public void IntoAnotherBookingsBuffer_IsRefused()         
+     … +129 lines (ctrl+o to expand)
+
+● Add WithId helpers to the test data and refresh the WithStatus note.
+
+● Update(tests\Reservations.Domain.Tests\ReservationTestData.cs)
+  ⎿  Added 16 lines, removed 2 lines
+      28              startsAt, duration ?? ReservationRules.DefaultDurat
+          ion, guests, existing ?? [], clock ?? Clock());
+      29 
+      30      /// <summary>
+      31 -    /// Forces a status for tests of rule 3. Status transitions
+         - arrive in phase 5; until then                                 
+      32 -    /// the private setter is the only way to get a Cancelled o
+         -r NoShow reservation.                                          
+      31 +    /// Forces a status without going through the transitions, 
+         +so a test can start from any status                            
+      32 +    /// regardless of the clock (e.g. a future reservation that
+         + is already NoShow).                                           
+      33      /// </summary>
+      34      public static Reservation WithStatus(this Reservation reser
+          vation, ReservationStatus status)
+      35      {
+     ...
+      37          return reservation;
+      38      }
+      39 
+      40 +    /// <summary>Gives a reservation the id the database would 
+         +assign.</summary>                                              
+      41 +    public static Reservation WithId(this Reservation reservati
+         +on, int id)                                                    
+      42 +    {                                                          
+      43 +        typeof(Reservation).GetProperty(nameof(Reservation.Id))
+         +!.SetValue(reservation, id);                                   
+      44 +        return reservation;                                    
+      45 +    }                                                          
+      46 +                                                               
+      47 +    /// <summary>Gives a table the id the database would assign
+         +.</summary>                                                    
+      48 +    public static Table WithId(this Table table, int id)       
+      49 +    {                                                          
+      50 +        typeof(Table).GetProperty(nameof(Entities.Table.Id))!.S
+         +etValue(table, id);                                            
+      51 +        return table;                                          
+      52 +    }                                                          
+      53 +                                                               
+      54      /// <summary>Tomorrow (relative to the fake clock) at the g
+          iven local time.</summary>
+      55      public static DateTime Tomorrow(int hour, int minute = 0) =
+          >
+      56          ChainTime.Now(Clock()).Date.AddDays(1).AddHours(hour).A
+          ddMinutes(minute);
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Warnings are errors here; I'll move the excludeId note into the summary
+  instead of a lone param tag.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" &&
+      f=src/Reservations.Api/Controllers/ReservationsController.cs && sed -i
+      '/<param name="excludeId">A r…)
+  ⎿      /// <summary>
+         /// Loads the table's active reservations that could conflict with
+      the slot. The SQL filter is a coarse
+     … +17 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Api\Controllers\ReservationsController.cs +1
+     -1
+      181      /// <summary>
+      182      /// Loads the table's active reservations that could confl
+           ict with the slot. The SQL filter is a coarse
+      183      /// window (no booking is longer than the maximum duration
+           ); the domain rule makes the exact decision.
+      184 +    /// A non-zero <c>excludeId</c> leaves that reservation ou
+          +t, e.g. the one being edited.                                 
+      185      /// </summary>
+      185 -    /// <param name="excludeId">A reservation to leave out, e.
+          -g. the one being edited; 0 leaves none out.</param>           
+      186      private Task<List<Reservation>> LoadActiveBookingsNearAsyn
+           c(
+      187          int tableId, DateTime startsAt, TimeSpan duration, Can
+           cellationToken ct, int excludeId = 0)
+      188      {
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Domain builds clean and all 133 tests pass. Now an end-to-end check against
+  the running Docker stack.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The API wasn't answering yet (status 000; the body shown is a stale file).
+  Checking the container:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The API crashes on startup because the uncommitted phase 4 migration can't add
+  its exclusion constraint, since the dev database already has overlapping
+  active reservations. I'm looking into where those rows came from. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Two leftover phase-3 test rows (ids 1 and 2 in table 6) clash, so I'm marking
+  the later one Cancelled to free the constraint, then restarting the API. 
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The API is up and the exclusion constraint now exists. Rerunning the smoke
+  test:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Customer DTO uses a different field name; checking it and rerunning:
+
+  Ran 2 shell commands (ctrl+o to expand)
+● Every endpoint behaves as specified. Now ticking off phase 5 in the plan:
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" &&
+      f=prd/restaurant-chain-reservations-api.md && sed -i \
+       -e 's/^- \[ \] Each action endpoint performs…)
+  ⎿  - [x] Each action endpoint performs its allowed transition and returns
+      the new status
+     - [x] Forbidden transitions (e.g. confirming a cancelled reservation)
+     … +22 lines (ctrl+o to expand)
+  ⎿  Updated prd\restaurant-chain-reservations-api.md +6 -6
+      113 
+      114  ### Acceptance criteria
+      115 
+      116 -- [ ] Each action endpoint performs its allowed transition and
+          - returns the new status                                       
+      117 -- [ ] Forbidden transitions (e.g. confirming a cancelled reser
+          -vation) return 422 with a reason                              
+      118 -- [ ] After a cancel or a no-show, the same slot can be booked
+          - again                                                        
+      119 -- [ ] An edit that moves a reservation slightly within its own
+          - slot succeeds, and an edit into another booking's buffer retu
+          -rns 422                                                       
+      120 -- [ ] Editing a reservation after its start, or one that is no
+          -t Created or Confirmed, returns 422                           
+      121 -- [ ] Unit tests: every allowed and forbidden transition, canc
+          -el just before vs. just after the start, no-show just before v
+          -s. just after the start, no-show from Created, the own slot ig
+          -nored on update                                               
+      116 +- [x] Each action endpoint performs its allowed transition and
+          + returns the new status                                       
+      117 +- [x] Forbidden transitions (e.g. confirming a cancelled reser
+          +vation) return 422 with a reason                              
+      118 +- [x] After a cancel or a no-show, the same slot can be booked
+          + again                                                        
+      119 +- [x] An edit that moves a reservation slightly within its own
+          + slot succeeds, and an edit into another booking's buffer retu
+          +rns 422                                                       
+      120 +- [x] Editing a reservation after its start, or one that is no
+          +t Created or Confirmed, returns 422                           
+      121 +- [x] Unit tests: every allowed and forbidden transition, canc
+          +el just before vs. just after the start, no-show just before v
+          +s. just after the start, no-show from Created, the own slot ig
+          +nored on update                                               
+      122 
+      123  ---
+      124 
+
+● Phase 5 is done. The solution builds with no warnings, all 133 domain tests
+  pass, and I ran every endpoint against the rebuilt Docker API.
+
+  Domain (src/Reservations.Domain/Entities/Reservation.cs)
+  - Confirm: only from Created, and only before the start.
+  - Cancel: from Created or Confirmed, and only before the start.
+  - MarkNoShow: from Created or Confirmed, and only at or after the start.
+  - Complete: only from Confirmed, with no time check, so closing an order in
+    phase 10 can call it.
+  - Update: works only on a Created or Confirmed reservation that hasn't
+    started, and checks the duration and rules 1–4 again. It skips the
+    reservation's own current slot, whether it gets the same object or a fresh
+    copy with the same id. The status stays the same.
+  - Create and Update share one set of rule checks. Every refusal gives a 422
+    with a reason, e.g. "Cannot confirm a reservation that is Cancelled; allowed
+    only from Created."
+
+  API (ReservationsController.cs)
+  - POST /reservations/{id}/confirm, /cancel, /no-show and /complete return 200
+    with the new status.
+  - PUT /reservations/{id} takes a new UpdateReservationRequest. The database
+    query also leaves the reservation's own row out of the overlap check.
+  - DELETE /reservations/{id} returns 204.
+
+  Tests: I added ReservationLifecycleTests.cs, which covers every action from
+  every status plus the timing boundaries, and ReservationUpdateTests.cs.
+
+  Live check: the API gave 200 for confirm, for moving a reservation by 30
+  minutes within its own slot, and for complete. It gave 422 for confirming
+  twice, a no-show before the start, an edit into another booking's 15-minute
+  buffer, completing from Created, editing a completed reservation and
+  confirming a cancelled one. After a cancel, the same slot could be booked
+  again; delete returned 204 and a read afterwards returned 404. The after-start
+  cases are covered only by the unit tests, because they need a controllable
+  clock.
+
+  Choices I made that the plan doesn't specify:
+  - Same restaurant only: an edit can only move a reservation to a table in the
+    same restaurant (otherwise 422), so later order and waiter checks don't
+    break.
+  - PUT needs every field, including durationMinutes: the new values replace the
+    old ones, with no hidden 2-hour default.
+  - DELETE has no order check yet: the Order table arrives in phase 8. Its
+    foreign key, set to Restrict, will turn deleting a reservation that has an
+    order into a 409.
+
+  Problem from phase 4 that you need to know about: the API container wouldn't
+  start. The phase 4 migration (still uncommitted) failed while adding its
+  exclusion constraint because two leftover phase 3 test reservations overlapped
+  (ids 1 and 2, table 6). I set reservation 2 to Cancelled in your local
+  database, and after that the migration ran and the constraint now exists. The
+  migration will still fail the same way on any database that already has
+  overlapping active bookings. If that matters, it could cancel such rows before
+  adding the constraint.
+
+  The smoke test also left a test restaurant, table, customer and a few
+  reservations in the dev database. Nothing is committed, and phases 4 and 5 are
+  both in the working tree.
+
+✻ Churned for 5m 51s · done 7:39 PM
+
+※ recap: You're building the restaurant reservations API, and phase 5 (reservation status changes, edit and delete) is finished with all tests and live checks passing. Next, review and commit phases 4 and 5, which are both still uncommitted. (turn off recaps in /config)
+
+❯ /export                                                                       
+  ⎿  Export cancelled

@@ -8,4 +8,10 @@ public static class ConstraintNames
 {
     public const string TablesRestaurantNumber = "ix_tables_restaurant_id_number";
     public const string CustomersPhone = "ix_customers_phone";
+
+    /// <summary>
+    /// Exclusion constraint: no two active (Created / Confirmed) reservations of one table may have
+    /// overlapping [starts_at, starts_at + duration + 15 min) ranges. Not modelled in EF; created in a migration.
+    /// </summary>
+    public const string ReservationsNoOverlap = "ex_reservations_table_id_no_overlap";
 }

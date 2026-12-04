@@ -96,10 +96,10 @@ Creating a reservation also checks the table's active (Created or Confirmed) res
 
 ### Acceptance criteria
 
-- [ ] A booking that overlaps, or falls within 15 minutes of, an active booking on the same table returns 422
-- [ ] Two simultaneous requests for the same slot result in exactly one success and one 409 (or 422), checked by hand
-- [ ] The exclusion constraint exists in the database and ignores Cancelled and NoShow rows
-- [ ] Unit tests: a 14-minute gap conflicts, a 15-minute gap is OK, full overlap conflicts, Cancelled and NoShow don't block, a different table never conflicts
+- [x] A booking that overlaps, or falls within 15 minutes of, an active booking on the same table returns 422
+- [x] Two simultaneous requests for the same slot result in exactly one success and one 409 (or 422), checked by hand
+- [x] The exclusion constraint exists in the database and ignores Cancelled and NoShow rows
+- [x] Unit tests: a 14-minute gap conflicts, a 15-minute gap is OK, full overlap conflicts, Cancelled and NoShow don't block, a different table never conflicts
 
 ---
 
@@ -113,12 +113,12 @@ Action endpoints for confirm, cancel, no-show and complete. The domain enforces 
 
 ### Acceptance criteria
 
-- [ ] Each action endpoint performs its allowed transition and returns the new status
-- [ ] Forbidden transitions (e.g. confirming a cancelled reservation) return 422 with a reason
-- [ ] After a cancel or a no-show, the same slot can be booked again
-- [ ] An edit that moves a reservation slightly within its own slot succeeds, and an edit into another booking's buffer returns 422
-- [ ] Editing a reservation after its start, or one that is not Created or Confirmed, returns 422
-- [ ] Unit tests: every allowed and forbidden transition, cancel just before vs. just after the start, no-show just before vs. just after the start, no-show from Created, the own slot ignored on update
+- [x] Each action endpoint performs its allowed transition and returns the new status
+- [x] Forbidden transitions (e.g. confirming a cancelled reservation) return 422 with a reason
+- [x] After a cancel or a no-show, the same slot can be booked again
+- [x] An edit that moves a reservation slightly within its own slot succeeds, and an edit into another booking's buffer returns 422
+- [x] Editing a reservation after its start, or one that is not Created or Confirmed, returns 422
+- [x] Unit tests: every allowed and forbidden transition, cancel just before vs. just after the start, no-show just before vs. just after the start, no-show from Created, the own slot ignored on update
 
 ---
 

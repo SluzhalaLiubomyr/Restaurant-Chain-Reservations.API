@@ -14,6 +14,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // btree_gist lets the reservation exclusion constraint combine table_id (=) with a time range (&&).
+        modelBuilder.HasPostgresExtension("btree_gist");
+
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
         // Deleting a parent row must never cascade into history: every FK is Restrict,

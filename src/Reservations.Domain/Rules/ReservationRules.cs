@@ -17,6 +17,9 @@ public static class ReservationRules
     /// <summary>How far ahead a reservation may start (rule 4).</summary>
     public static readonly TimeSpan MaxBookingHorizon = TimeSpan.FromDays(30);
 
+    /// <summary>Cleaning time a table needs after a visit before the next one may start (rule 3).</summary>
+    public static readonly TimeSpan CleaningBuffer = TimeSpan.FromMinutes(15);
+
     /// <summary>The duration must be between 30 minutes and 6 hours.</summary>
     public static void EnsureValidDuration(TimeSpan duration)
     {
@@ -54,6 +57,31 @@ public static class ReservationRules
                 $"The reservation can start at most {MaxBookingHorizon.TotalDays:0} days ahead (latest {Format(now + MaxBookingHorizon)}).");
     }
 
-    private static string Format(DateTime value) =>
+    /// <summary>
+    /// Rule 3: a candidate slot conflicts with an existing reservation when both are on the same table,
+    /// the existing one is active (Created or Confirmed), and each starts before the other's end plus
+    /// the 15-minute <see cref="CleaningBuffer"/>. This matches the database exclusion constraint exactly.
+    /// </summary>
+    public static bool Conflicts(Reservation existing, int tableId, DateTime startsAt, TimeSpan duration) =>
+        existing.TableId == tableId
+        && existing.IsActive
+        && existing.StartsAt < startsAt + duration + CleaningBuffer
+        && startsAt < existing.EndsAt + CleaningBuffer;
+
+    /// <summary>Rule 3: the slot may not overlap, or come within 15 minutes of, an active booking of the table.</summary>
+    public static void EnsureNoConflict(
+        IEnumerable<Reservation> existing, int tableId, DateTime startsAt, TimeSpan duration)
+    {
+        var conflict = existing
+            .Where(r => Conflicts(r, tableId, startsAt, duration))
+            .OrderBy(r => r.StartsAt)
+            .FirstOrDefault();
+        if (conflict is not null)
+            throw new BusinessRuleException(
+                $"The table is already booked {Format(conflict.StartsAt)}–{Format(conflict.EndsAt)}. " +
+                $"Bookings of one table must be at least {CleaningBuffer.TotalMinutes:0} minutes apart.");
+    }
+
+    internal static string Format(DateTime value) =>
         value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 }

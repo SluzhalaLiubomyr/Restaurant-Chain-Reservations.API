@@ -21,10 +21,35 @@ internal static class ReservationTestData
 
     public static Reservation Book(
         DateTime startsAt, Restaurant? restaurant = null, Table? table = null,
-        TimeSpan? duration = null, int guests = 2, TimeProvider? clock = null) =>
+        TimeSpan? duration = null, int guests = 2, TimeProvider? clock = null,
+        IEnumerable<Reservation>? existing = null) =>
         Reservation.Create(
             customerId: 1, table ?? Table(), restaurant ?? AlwaysOpen(),
-            startsAt, duration ?? ReservationRules.DefaultDuration, guests, clock ?? Clock());
+            startsAt, duration ?? ReservationRules.DefaultDuration, guests, existing ?? [], clock ?? Clock());
+
+    /// <summary>
+    /// Forces a status without going through the transitions, so a test can start from any status
+    /// regardless of the clock (e.g. a future reservation that is already NoShow).
+    /// </summary>
+    public static Reservation WithStatus(this Reservation reservation, ReservationStatus status)
+    {
+        typeof(Reservation).GetProperty(nameof(Reservation.Status))!.SetValue(reservation, status);
+        return reservation;
+    }
+
+    /// <summary>Gives a reservation the id the database would assign.</summary>
+    public static Reservation WithId(this Reservation reservation, int id)
+    {
+        typeof(Reservation).GetProperty(nameof(Reservation.Id))!.SetValue(reservation, id);
+        return reservation;
+    }
+
+    /// <summary>Gives a table the id the database would assign.</summary>
+    public static Table WithId(this Table table, int id)
+    {
+        typeof(Table).GetProperty(nameof(Entities.Table.Id))!.SetValue(table, id);
+        return table;
+    }
 
     /// <summary>Tomorrow (relative to the fake clock) at the given local time.</summary>
     public static DateTime Tomorrow(int hour, int minute = 0) =>

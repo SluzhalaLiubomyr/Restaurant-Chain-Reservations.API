@@ -56,6 +56,6 @@ public class ReservationCreateTests
     public void Create_WithoutCustomer_Throws()
     {
         Assert.Throws<BusinessRuleException>(() =>
-            Reservation.Create(0, Table(), AlwaysOpen(), Tomorrow(12), TimeSpan.FromHours(2), 2, Clock()));
+            Reservation.Create(0, Table(), AlwaysOpen(), Tomorrow(12), TimeSpan.FromHours(2), 2, [], Clock()));
     }
 }

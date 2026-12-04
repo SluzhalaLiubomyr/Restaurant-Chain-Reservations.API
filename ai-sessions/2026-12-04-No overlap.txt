@@ -1,0 +1,592 @@
+ ▐▛███▛█   Claude Code v2.1.336
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd\restaurant-chain-reservations-api.md Do phase 4                          
+  ⎿  Read prd\restaurant-chain-reservations-api.md (252 lines)
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Now the domain code.
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Update(src\Reservations.Domain\Rules\ReservationRules.cs)
+  ⎿  Added 3 lines
+      17      /// <summary>How far ahead a reservation may start (rule 4)
+          .</summary>
+      18      public static readonly TimeSpan MaxBookingHorizon = TimeSpa
+          n.FromDays(30);
+      19 
+      20 +    /// <summary>Cleaning time a table needs after a visit befo
+         +re the next one may start (rule 3).</summary>                  
+      21 +    public static readonly TimeSpan CleaningBuffer = TimeSpan.F
+         +romMinutes(15);                                                
+      22 +                                                               
+      23      /// <summary>The duration must be between 30 minutes and 6 
+          hours.</summary>
+      24      public static void EnsureValidDuration(TimeSpan duration)
+      25      {
+
+● Update(src\Reservations.Domain\Rules\ReservationRules.cs)
+  ⎿  Added 25 lines
+      57                  $"The reservation can start at most {MaxBooking
+          Horizon.TotalDays:0} days ahead (latest {Format(now + MaxBookin
+          gHorizon)}).");
+      58      }
+      59 
+      60 +    /// <summary>                                              
+      61 +    /// Rule 3: a candidate slot conflicts with an existing res
+         +ervation when both are on the same table,                      
+      62 +    /// the existing one is active (Created or Confirmed), and 
+         +each starts before the other's end plus                        
+      63 +    /// the 15-minute <see cref="CleaningBuffer"/>. This matche
+         +s the database exclusion constraint exactly.                   
+      64 +    /// </summary>                                             
+      65 +    public static bool Conflicts(Reservation existing, int tabl
+         +eId, DateTime startsAt, TimeSpan duration) =>                  
+      66 +        existing.TableId == tableId                            
+      67 +        && existing.IsActive                                   
+      68 +        && existing.StartsAt < startsAt + duration + CleaningBu
+         +ffer                                                           
+      69 +        && startsAt < existing.EndsAt + CleaningBuffer;        
+      70 +                                                               
+      71 +    /// <summary>Rule 3: the slot may not overlap, or come with
+         +in 15 minutes of, an active booking of the table.</summary>    
+      72 +    public static void EnsureNoConflict(                       
+      73 +        IEnumerable<Reservation> existing, int tableId, DateTim
+         +e startsAt, TimeSpan duration)                                 
+      74 +    {                                                          
+      75 +        var conflict = existing                                
+      76 +            .Where(r => Conflicts(r, tableId, startsAt, duratio
+         +n))                                                            
+      77 +            .OrderBy(r => r.StartsAt)                          
+      78 +            .FirstOrDefault();                                 
+      79 +        if (conflict is not null)                              
+      80 +            throw new BusinessRuleException(                   
+      81 +                $"The table is already booked {Format(conflict.
+         +StartsAt)}–{Format(conflict.EndsAt)}. " +                      
+      82 +                $"Bookings of one table must be at least {Clean
+         +ingBuffer.TotalMinutes:0} minutes apart.");                    
+      83 +    }                                                          
+      84 +                                                               
+      85      private static string Format(DateTime value) =>
+      86          value.ToString("yyyy-MM-dd HH:mm", CultureInfo.Invarian
+          tCulture);
+      87  }
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 3 lines
+      20 
+      21      public DateTime EndsAt => StartsAt + Duration;
+      22 
+      23 +    /// <summary>Created and Confirmed reservations occupy thei
+         +r table; the others don't.</summary>                           
+      24 +    public bool IsActive => Status is ReservationStatus.Created
+         + or ReservationStatus.Confirmed;                               
+      25 +                                                               
+      26      private Reservation() { } // EF Core
+      27 
+      28      /// <summary>
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 2 lines, removed 1 line
+      27 
+      28      /// <summary>
+      29      /// Creates a reservation in the <see cref="ReservationStat
+          us.Created"/> status after checking the duration,
+      30 -    /// rule 1 (opening hours), rule 2 (guests vs. seats) and r
+         -ule 4 (not in the past, at most 30 days ahead).                
+      30 +    /// rule 1 (opening hours), rule 2 (guests vs. seats), rule
+         + 3 (no overlap with the table's active bookings,               
+      31 +    /// 15-minute buffer) and rule 4 (not in the past, at most 
+         +30 days ahead).                                                
+      32      /// </summary>
+      33      /// <param name="customerId">The customer making the bookin
+          g.</param>
+      34      /// <param name="table">The booked table.</param>
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 4 lines, removed 1 line
+      36      /// <param name="startsAt">Start time; an unspecified kind 
+          is taken as Kyiv local time.</param>
+      37      /// <param name="duration">Length of the visit, 30 min – 6 
+          h.</param>
+      38      /// <param name="guestCount">Number of guests, 1 – the tabl
+          e's seats.</param>
+      39 +    /// <param name="tableBookings">Existing reservations of th
+         +e table around the requested slot;                             
+      40 +    /// inactive ones and ones on other tables are ignored.</pa
+         +ram>                                                           
+      41      /// <param name="clock">Source of "now".</param>
+      42      public static Reservation Create(
+      43          int customerId, Table table, Restaurant restaurant,
+      42 -        DateTime startsAt, TimeSpan duration, int guestCount, T
+         -imeProvider clock)                                             
+      44 +        DateTime startsAt, TimeSpan duration, int guestCount,  
+      45 +        IEnumerable<Reservation> tableBookings, TimeProvider cl
+         +ock)                                                           
+      46      {
+      47          var start = ChainTime.ToLocal(startsAt);
+      48 
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 1 line
+      50          ReservationRules.EnsureGuestsFitTable(guestCount, table
+          );
+      51          ReservationRules.EnsureWithinOpeningHours(restaurant, s
+          tart, duration);
+      52          ReservationRules.EnsureWithinBookingWindow(start, Chain
+          Time.Now(clock));
+      53 +        ReservationRules.EnsureNoConflict(tableBookings, table.
+         +Id, start, duration);                                          
+      54 
+      55          return new Reservation
+      56          {
+
+● Now the controller: load the table's active bookings near the slot and pass
+  them to the domain.
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 4 lines, removed 1 line
+      55              ? TimeSpan.FromMinutes(minutes)
+      56              : ReservationRules.DefaultDuration;
+      57 
+      58 +        var startsAt = ChainTime.ToLocal(request.StartsAt!.Valu
+         +e);                                                            
+      59 +        var tableBookings = await LoadActiveBookingsNearAsync(t
+         +able.Id, startsAt, duration, ct);                              
+      60 +                                                               
+      61          var reservation = Reservation.Create(
+      59 -            customerId, table, restaurant, request.StartsAt!.Va
+         -lue, duration, request.GuestCount!.Value, clock);              
+      62 +            customerId, table, restaurant, startsAt, duration, 
+         +request.GuestCount!.Value, tableBookings, clock);              
+      63          db.Reservations.Add(reservation);
+      64          await db.SaveChangesAsync(ct);
+      65 
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 16 lines
+      65 
+      66          return CreatedAtRoute(nameof(GetReservation), new { id
+          = reservation.Id }, ReservationResponse.From(reservation));
+      67      }
+      68 +                                                               
+      69 +    /// <summary>                                              
+      70 +    /// Loads the table's active reservations that could confli
+         +ct with the slot. The SQL filter is a coarse                   
+      71 +    /// window (no booking is longer than the maximum duration)
+         +; the domain rule makes the exact decision.                    
+      72 +    /// </summary>                                             
+      73 +    private Task<List<Reservation>> LoadActiveBookingsNearAsync
+         +(                                                              
+      74 +        int tableId, DateTime startsAt, TimeSpan duration, Canc
+         +ellationToken ct)                                              
+      75 +    {                                                          
+      76 +        var windowStart = startsAt - ReservationRules.MaxDurati
+         +on - ReservationRules.CleaningBuffer;                          
+      77 +        var windowEnd = startsAt + duration + ReservationRules.
+         +CleaningBuffer;                                                
+      78 +        return db.Reservations.AsNoTracking()                  
+      79 +            .Where(r => r.TableId == tableId                   
+      80 +                        && (r.Status == ReservationStatus.Creat
+         +ed || r.Status == ReservationStatus.Confirmed)                 
+      81 +                        && r.StartsAt > windowStart && r.Starts
+         +At < windowEnd)                                                
+      82 +            .ToListAsync(ct);                                  
+      83 +    }                                                          
+      84  }
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 3 lines, removed 1 line
+      32      /// Returns 422 when a business rule is broken:
+      33      /// the whole visit must fit inside the restaurant's openin
+          g hours (overnight hours included),
+      34      /// the guest count must be between 1 and the table's seats
+          ,
+      35 -    /// and the start may not be in the past nor more than 30 d
+         -ays ahead.                                                     
+      35 +    /// the start may not be in the past nor more than 30 days 
+         +ahead,                                                         
+      36 +    /// and the table may not have an active booking that overl
+         +aps or comes within 15 minutes of this one.                    
+      37 +    /// Returns 409 when a concurrent request booked the same s
+         +lot first.                                                     
+      38      /// </remarks>
+      39      /// <param name="request">Customer, table, start, optional 
+          duration (default 120 min) and guest count.</param>
+      40      /// <param name="ct">Cancellation token.</param>
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line
+      42      [ProducesResponseType<ReservationResponse>(StatusCodes.Stat
+          us201Created)]
+      43      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      44      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      45 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409
+         +Conflict)]                                                     
+      46      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      47      public async Task<ActionResult<ReservationResponse>> Create
+          (CreateReservationRequest request, CancellationToken ct)
+      48      {
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line
+      1  using Microsoft.AspNetCore.Mvc;
+      2  using Microsoft.EntityFrameworkCore;
+      3  using Reservations.Api.Contracts;
+      4 +using Reservations.Domain.Common;                               
+      5  using Reservations.Domain.Entities;
+      6  using Reservations.Domain.Exceptions;
+      7  using Reservations.Domain.Rules;
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the extension in the model, the constraint name, and the migration.
+
+● Update(src\Reservations.Infrastructure\Persistence\AppDbContext.cs)
+  ⎿  Added 3 lines
+      14 
+      15      protected override void OnModelCreating(ModelBuilder modelB
+          uilder)
+      16      {
+      17 +        // btree_gist lets the reservation exclusion constraint
+         + combine table_id (=) with a time range (&&).                  
+      18 +        modelBuilder.HasPostgresExtension("btree_gist");       
+      19 +                                                               
+      20          modelBuilder.ApplyConfigurationsFromAssembly(typeof(App
+          DbContext).Assembly);
+      21 
+      22          // Deleting a parent row must never cascade into histor
+          y: every FK is Restrict,
+
+● Update(src\Reservations.Infrastructure\Persistence\ConstraintNames.cs)
+  ⎿  Added 6 lines
+       8  {
+       9      public const string TablesRestaurantNumber = "ix_tables_res
+          taurant_id_number";
+      10      public const string CustomersPhone = "ix_customers_phone";
+      11 +                                                               
+      12 +    /// <summary>                                              
+      13 +    /// Exclusion constraint: no two active (Created / Confirme
+         +d) reservations of one table may have                          
+      14 +    /// overlapping [starts_at, starts_at + duration + 15 min) 
+         +ranges. Not modelled in EF; created in a migration.            
+      15 +    /// </summary>                                             
+      16 +    public const string ReservationsNoOverlap = "ex_reservation
+         +s_table_id_no_overlap";                                        
+      17  }
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && dotnet ef
+      migrations add ReservationNoOverlap -p src/Reservations.Infrastructure -s
+      src/Reservations…)
+  ⎿  Build started...
+     Build succeeded.
+     The Entity Framework tools version '10.0.7' is older than that of the
+     … +25 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Migrations\2026120
+     4165214_ReservationNoOverlap.Designer.cs +313
+        1 +// <auto-generated />                                         
+        2 +using System;                                                 
+        3 +using Microsoft.EntityFrameworkCore;                          
+        4 +using Microsoft.EntityFrameworkCore.Infrastructure;           
+        5 +using Microsoft.EntityFrameworkCore.Migrations;               
+        6 +using Microsoft.EntityFrameworkCore.Storage.ValueConversion;  
+        7 +using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;         
+        8 +using Reservations.Infrastructure.Persistence;                
+        9 +                                                              
+       10 +#nullable disable                                             
+       11 +                                                              
+       12 +namespace Reservations.Infrastructure.Persistence.Migrations  
+       13 +{                                                             
+       14 +    [DbContext(typeof(AppDbContext))]                         
+       15 +    [Migration("20261204165214_ReservationNoOverlap")]        
+       16 +    partial class ReservationNoOverlap                        
+       17 +    {                                                         
+       18 +        /// <inheritdoc />                                    
+       19 +        protected override void BuildTargetModel(ModelBuilder 
+          +modelBuilder)                                                 
+       20 +        {                                                     
+       21 +#pragma warning disable 612, 618                              
+       22 +            modelBuilder                                      
+       23 +                .HasAnnotation("ProductVersion", "10.0.15")   
+       24 +                .HasAnnotation("Relational:MaxIdentifierLength
+          +", 63);                                                       
+       25 +                                                              
+       26 +            NpgsqlModelBuilderExtensions.HasPostgresExtension(
+          +modelBuilder, "btree_gist");                                  
+       27 +            NpgsqlModelBuilderExtensions.UseIdentityByDefaultC
+          +olumns(modelBuilder);                                         
+       28 +                                                              
+       29 +            modelBuilder.Entity("Reservations.Domain.Entities.
+          +Customer", b =>                                               
+       30 +                {                                             
+       31 +                    b.Property<int>("Id")                     
+       32 +                        .ValueGeneratedOnAdd()                
+       33 +                        .HasColumnType("integer")             
+       34 +                        .HasColumnName("id");                 
+       35 +                                                              
+       36 +                    NpgsqlPropertyBuilderExtensions.UseIdentit
+          +yByDefaultColumn(b.Property<int>("Id"));                      
+       37 +                                                              
+       38 +                    b.Property<string>("Name")                
+       39 +                        .IsRequired()                         
+       40 +                        .HasMaxLength(200)                    
+     … +273 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Migrations\2026120
+     4165214_ReservationNoOverlap.cs +24
+       1 +using Microsoft.EntityFrameworkCore.Migrations;                
+       2 +                                                               
+       3 +#nullable disable                                              
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Migrations   
+       6 +{                                                              
+       7 +    /// <inheritdoc />                                         
+       8 +    public partial class ReservationNoOverlap : Migration      
+       9 +    {                                                          
+      10 +        /// <inheritdoc />                                     
+      11 +        protected override void Up(MigrationBuilder migrationBu
+         +ilder)                                                         
+      12 +        {                                                      
+      13 +            migrationBuilder.AlterDatabase()                   
+      14 +                .Annotation("Npgsql:PostgresExtension:btree_gis
+         +t", ",,");                                                     
+      15 +        }                                                      
+      16 +                                                               
+      17 +        /// <inheritdoc />                                     
+      18 +        protected override void Down(MigrationBuilder migration
+         +Builder)                                                       
+      19 +        {                                                      
+      20 +            migrationBuilder.AlterDatabase()                   
+      21 +                .OldAnnotation("Npgsql:PostgresExtension:btree_
+         +gist", ",,");                                                  
+      22 +        }                                                      
+      23 +    }                                                          
+      24 +}                                                              
+  ⎿  Updated src\Reservations.Infrastructure\Persistence\Migrations\AppDbCo
+     ntextModelSnapshot.cs +1
+      20                  .HasAnnotation("ProductVersion", "10.0.15")
+      21                  .HasAnnotation("Relational:MaxIdentifierLength"
+          , 63);
+      22 
+      23 +            NpgsqlModelBuilderExtensions.HasPostgresExtension(m
+         +odelBuilder, "btree_gist");                                    
+      24              NpgsqlModelBuilderExtensions.UseIdentityByDefaultCo
+          lumns(modelBuilder);
+      25 
+      26              modelBuilder.Entity("Reservations.Domain.Entities.C
+          ustomer", b =>
+  ⎿  (timeout 5m)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/src/Reservations.Infrastructure/Persistence/Migrations"
+      && f=$(ls *_ReservationNoOverlap.cs) && cat > "$…)
+  ⎿  ok
+  ⎿  Updated src\Reservations.Infrastructure\Persistence\Migrations\2026120
+     4165214_ReservationNoOverlap.cs +41 -24
+       1 -using Microsoft.EntityFrameworkCore.Migrations;                
+       2 -                                                               
+       3 -#nullable disable                                              
+       4 -                                                               
+       5 -namespace Reservations.Infrastructure.Persistence.Migrations   
+       6 -{                                                              
+       7 -    /// <inheritdoc />                                         
+       8 -    public partial class ReservationNoOverlap : Migration      
+       9 -    {                                                          
+      10 -        /// <inheritdoc />                                     
+      11 -        protected override void Up(MigrationBuilder migrationBu
+         -ilder)                                                         
+      12 -        {                                                      
+      13 -            migrationBuilder.AlterDatabase()                   
+      14 -                .Annotation("Npgsql:PostgresExtension:btree_gis
+         -t", ",,");                                                     
+      15 -        }                                                      
+      16 -                                                               
+      17 -        /// <inheritdoc />                                     
+      18 -        protected override void Down(MigrationBuilder migration
+         -Builder)                                                       
+      19 -        {                                                      
+      20 -            migrationBuilder.AlterDatabase()                   
+      21 -                .OldAnnotation("Npgsql:PostgresExtension:btree_
+         -gist", ",,");                                                  
+      22 -        }                                                      
+      23 -    }                                                          
+      24 -}                                                              
+       1 +using Microsoft.EntityFrameworkCore.Migrations;                
+       2 +                                                               
+       3 +#nullable disable                                              
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Migrations   
+       6 +{                                                              
+       7 +    /// <summary>                                              
+       8 +    /// Rule 3 backstop: enables btree_gist and adds an exclusi
+         +on constraint so that no two active                            
+       9 +    /// (Created / Confirmed) reservations of one table have ov
+         +erlapping [start, end + 15 min) ranges.                        
+      10 +    /// Two such ranges overlap exactly when each reservation s
+         +tarts before the other's end plus 15 minutes,                  
+      11 +    /// the same test the domain applies. Cancelled, NoShow and
+         + Completed rows are ignored.                                   
+      12 +    /// </summary>                                             
+      13 +    public partial class ReservationNoOverlap : Migration      
+      14 +    {                                                          
+      15 +        /// <inheritdoc />                                     
+      16 +        protected override void Up(MigrationBuilder migrationBu
+         +ilder)                                                         
+     … +25 lines (ctrl+o to expand)
+● Now the tests.
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(tests\Reservations.Domain.Tests\ReservationCreateTests.cs)
+  ⎿  Added 1 line, removed 1 line
+      56      public void Create_WithoutCustomer_Throws()
+      57      {
+      58          Assert.Throws<BusinessRuleException>(() =>
+      59 -            Reservation.Create(0, Table(), AlwaysOpen(), Tomorr
+         -ow(12), TimeSpan.FromHours(2), 2, Clock()));                   
+      59 +            Reservation.Create(0, Table(), AlwaysOpen(), Tomorr
+         +ow(12), TimeSpan.FromHours(2), 2, [], Clock()));               
+      60      }
+      61  }
+
+● Update(tests\Reservations.Domain.Tests\ReservationTestData.cs)
+  ⎿  Added 13 lines, removed 2 lines
+      21 
+      22      public static Reservation Book(
+      23          DateTime startsAt, Restaurant? restaurant = null, Table
+          ? table = null,
+      24 -        TimeSpan? duration = null, int guests = 2, TimeProvider
+         -? clock = null) =>                                             
+      24 +        TimeSpan? duration = null, int guests = 2, TimeProvider
+         +? clock = null,                                                
+      25 +        IEnumerable<Reservation>? existing = null) =>          
+      26          Reservation.Create(
+      27              customerId: 1, table ?? Table(), restaurant ?? Alwa
+          ysOpen(),
+      27 -            startsAt, duration ?? ReservationRules.DefaultDurat
+         -ion, guests, clock ?? Clock());                                
+      28 +            startsAt, duration ?? ReservationRules.DefaultDurat
+         +ion, guests, existing ?? [], clock ?? Clock());                
+      29 
+      30 +    /// <summary>                                              
+      31 +    /// Forces a status for tests of rule 3. Status transitions
+         + arrive in phase 5; until then                                 
+      32 +    /// the private setter is the only way to get a Cancelled o
+         +r NoShow reservation.                                          
+      33 +    /// </summary>                                             
+      34 +    public static Reservation WithStatus(this Reservation reser
+         +vation, ReservationStatus status)                              
+      35 +    {                                                          
+      36 +        typeof(Reservation).GetProperty(nameof(Reservation.Stat
+         +us))!.SetValue(reservation, status);                           
+      37 +        return reservation;                                    
+      38 +    }                                                          
+      39 +                                                               
+      40      /// <summary>Tomorrow (relative to the fake clock) at the g
+          iven local time.</summary>
+      41      public static DateTime Tomorrow(int hour, int minute = 0) =
+          >
+      42          ChainTime.Now(Clock()).Date.AddDays(1).AddHours(hour).A
+          ddMinutes(minute);
+
+● Write(tests\Reservations.Domain.Tests\NoOverlapRuleTests.cs)
+  ⎿  Wrote 104 lines to
+     tests\Reservations.Domain.Tests\NoOverlapRuleTests.cs
+       1 using Reservations.Domain.Entities;
+       2 using Reservations.Domain.Exceptions;
+       3 using Reservations.Domain.Rules;
+       4 using static Reservations.Domain.Tests.ReservationTestData;
+       5 
+       6 namespace Reservations.Domain.Tests;
+       7 
+       8 /// <summary>
+       9 /// Rule 3: an active (Created / Confirmed) booking blocks its t
+         able from its start until
+     … +95 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Unit tests pass. Now an end-to-end check against the real database.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Docker isn't running, but something is listening on 5432, so I'll run the API
+  locally per the README.
+
+  Ran 3 shell commands · 1 failed (ctrl+o to expand)
+
+● I'll tick only the item I actually verified in the plan.
+
+● Update(prd\restaurant-chain-reservations-api.md)
+  ⎿  Added 1 line, removed 1 line
+       99  - [ ] A booking that overlaps, or falls within 15 minutes of,
+           an active booking on the same table returns 422
+      100  - [ ] Two simultaneous requests for the same slot result in ex
+           actly one success and one 409 (or 422), checked by hand
+      101  - [ ] The exclusion constraint exists in the database and igno
+           res Cancelled and NoShow rows
+      102 -- [ ] Unit tests: a 14-minute gap conflicts, a 15-minute gap i
+          -s OK, full overlap conflicts, Cancelled and NoShow don't block
+          -, a different table never conflicts                           
+      102 +- [x] Unit tests: a 14-minute gap conflicts, a 15-minute gap i
+          +s OK, full overlap conflicts, Cancelled and NoShow don't block
+          +, a different table never conflicts                           
+      103 
+      104  ---
+      105 
+
+● Background command "Run the API locally against localhost Postgres" completed
+  (exit code 0)
+
+● I've added the no-overlap rule (rule 3) with the 15-minute buffer and the
+  database backstop for concurrent bookings. It builds and all 87 unit tests
+  pass. I haven't run it against a database yet: Docker Desktop isn't running,
+  and the Postgres already on port 5432 rejected the project's postgres/postgres
+  login. So the migration and the error codes haven't been seen working for
+  real.
+
+  What I added:
+  - Booking check: two bookings on the same table clash when each starts before
+    the other's end plus 15 minutes. Only Created and Confirmed bookings count;
+    Cancelled, NoShow and Completed ones are ignored. A clash returns 422 with a
+    message naming the time slot it collides with.
+  - Before creating a booking: POST /reservations loads that table's active
+    bookings near the requested time and passes them to the check.
+  - Database backstop: a new migration, ReservationNoOverlap, enables the
+    btree_gist extension and adds a constraint named
+    ex_reservations_table_id_no_overlap. It uses the same 15-minute test and
+    only applies to Created and Confirmed rows. If two requests book the same
+    slot at the same moment, the database rejects the second one, and the
+    existing error handler already turns that into 409.
+  - Tests (tests/Reservations.Domain.Tests/NoOverlapRuleTests.cs): a 14-minute
+    gap clashes and a 15-minute gap is fine, in both directions. They also cover
+    several kinds of overlap, each status blocking or not, and a different
+    table never clashing.
+  - Test shortcut: the tests need Cancelled and NoShow bookings, but status
+    changes don't exist until phase 5. For now a test helper sets the status
+    directly; swap it for the real methods once they exist.
+
+  In the plan I ticked only the unit-test item. These three stay open until
+  checked against a running database:
+  - An overlapping booking returns 422 through the API.
+  - Two simultaneous requests give one success and one 409.
+  - The constraint exists in the database and ignores Cancelled and NoShow rows.
+
+  To check them, start Docker Desktop and run docker compose up --build. The
+  compose file also uses port 5432, so you'll need to stop the local Postgres
+  first. Then:
+  - run \d reservations in psql to confirm the constraint is there;
+  - send two identical POST /reservations requests in parallel and expect one
+    201 and one 409 (or 422).
+
+  Nothing is committed.
+
+✻ Sautéed for 7m 0s · done 6:57 PM
+
+※ recap: Phase 4 (no double-booking with a 15-minute buffer, plus the database backstop) is built and unit-tested, but nothing has been checked against a real database yet. Next, stop your local Postgres, start Docker Desktop and run `docker compose up --build` to test overlapping and simultaneous bookings. (turn off recaps in /config)

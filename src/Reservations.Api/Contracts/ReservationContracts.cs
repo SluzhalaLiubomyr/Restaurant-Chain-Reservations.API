@@ -17,6 +17,18 @@ public sealed record CreateReservationRequest(
     [Range(30, 360)] int? DurationMinutes,
     [Required] int? GuestCount);
 
+/// <summary>Body for editing a reservation. Every field is required: the values replace the current ones.</summary>
+/// <param name="TableId">The table; it must belong to the reservation's restaurant.</param>
+/// <param name="StartsAt">Start time in Europe/Kyiv local time, e.g. <c>2026-12-05T19:00:00</c>.
+/// A value with a UTC offset is converted to Kyiv time.</param>
+/// <param name="DurationMinutes">Length of the visit in minutes, 30–360.</param>
+/// <param name="GuestCount">Number of guests, from 1 up to the table's seats.</param>
+public sealed record UpdateReservationRequest(
+    [Required, Range(1, int.MaxValue)] int? TableId,
+    [Required] DateTime? StartsAt,
+    [Required, Range(30, 360)] int? DurationMinutes,
+    [Required] int? GuestCount);
+
 /// <summary>A reservation as returned by the API.</summary>
 /// <param name="Id">Reservation id.</param>
 /// <param name="CustomerId">The customer.</param>
