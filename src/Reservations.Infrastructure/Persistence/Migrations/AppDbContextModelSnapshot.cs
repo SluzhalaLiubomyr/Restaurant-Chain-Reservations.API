@@ -229,8 +229,9 @@ namespace Reservations.Infrastructure.Persistence.Migrations
                     b.HasIndex("MenuItemId")
                         .HasDatabaseName("ix_order_items_menu_item_id");
 
-                    b.HasIndex("OrderId")
-                        .HasDatabaseName("ix_order_items_order_id");
+                    b.HasIndex("OrderId", "MenuItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_order_items_order_id_menu_item_id");
 
                     b.ToTable("order_items", (string)null);
                 });

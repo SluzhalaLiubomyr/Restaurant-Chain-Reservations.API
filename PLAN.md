@@ -41,7 +41,7 @@ docker-compose.yml, Dockerfile (api), .dockerignore, README.md
 - `Reservation` (CustomerId, TableId, StartsAt, Duration, GuestCount, Status). It keeps a denormalized `RestaurantId` to make filtering and reports fast. `EndsAt` is computed.
 - `MenuItem` (RestaurantId, Name, Category, Price, IsAvailable)
 - `Order` (ReservationId (unique), RestaurantId (copied from the reservation, like on `Reservation`), WaiterId, Status: Open|Closed, DiscountPercent, CreatedAt, ClosedAt, Subtotal, Total). It has a collection of `OrderItem`.
-- `OrderItem` (OrderId, MenuItemId, Quantity, UnitPrice). `UnitPrice` is copied from the menu item when the dish is added (rule 8).
+- `OrderItem` (OrderId, MenuItemId, Quantity, UnitPrice). `UnitPrice` is copied from the menu item when the dish is added (rule 8). An order has at most one line per dish, enforced by a unique index on `(order_id, menu_item_id)`.
 
 Business logic lives on the aggregates as methods, so it can be unit-tested without a database:
 - `ReservationRules` / `Reservation.Create(...)` checks:

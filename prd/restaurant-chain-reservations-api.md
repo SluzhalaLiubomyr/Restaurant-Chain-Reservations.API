@@ -187,12 +187,12 @@ Add a dish with a quantity, change a line's quantity with PATCH, and remove a li
 
 ### Acceptance criteria
 
-- [ ] Lines can be added, changed and removed, and the order totals update correctly
-- [ ] An unavailable dish, or a dish from another restaurant, returns 422
-- [ ] Changing the menu price after a dish is added leaves the order total unchanged
-- [ ] Adding the same dish again merges it into one line at the original price
-- [ ] A quantity of 0 or less returns 400 or 422
-- [ ] Unit tests: rule 7 (unavailable, other restaurant), rule 8 (price change after adding, repeat add keeps the locked price), rounding to kopecks at the midpoint
+- [x] Lines can be added, changed and removed, and the order totals update correctly
+- [x] An unavailable dish, or a dish from another restaurant, returns 422
+- [x] Changing the menu price after a dish is added leaves the order total unchanged
+- [x] Adding the same dish again merges it into one line at the original price
+- [x] A quantity of 0 or less returns 400 or 422
+- [x] Unit tests: rule 7 (unavailable, other restaurant), rule 8 (price change after adding, repeat add keeps the locked price), rounding to kopecks at the midpoint
 
 ---
 

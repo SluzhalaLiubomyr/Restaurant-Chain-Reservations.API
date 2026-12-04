@@ -63,6 +63,8 @@ public sealed class GlobalExceptionHandler(
         [ConstraintNames.TablesRestaurantNumber] = "This restaurant already has a table with that number.",
         [ConstraintNames.CustomersPhone] = "A customer with that phone number already exists.",
         [ConstraintNames.OrdersReservationId] = "This reservation already has an order.",
+        [ConstraintNames.OrderItemsOrderMenuItem] =
+            "This dish was just added to the order by another request. Reload the order and try again.",
     };
 
     private static ProblemDetails Problem(int status, string title, string detail) =>

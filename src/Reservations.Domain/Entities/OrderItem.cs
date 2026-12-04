@@ -24,4 +24,7 @@ public class OrderItem
         Quantity = quantity;
         UnitPrice = unitPrice;
     }
+
+    /// <summary>Only the order changes a line, after checking the quantity. The unit price never changes.</summary>
+    internal void SetQuantity(int quantity) => Quantity = quantity;
 }

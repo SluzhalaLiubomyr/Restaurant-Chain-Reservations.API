@@ -1,11 +1,23 @@
 using System.ComponentModel.DataAnnotations;
 using Reservations.Domain.Entities;
+using Reservations.Domain.Rules;
 
 namespace Reservations.Api.Contracts;
 
 /// <summary>Body for opening an order for a reservation.</summary>
 /// <param name="WaiterId">The waiter serving the table; must be a waiter of the reservation's restaurant.</param>
 public sealed record CreateOrderRequest([Required, Range(1, int.MaxValue)] int? WaiterId);
+
+/// <summary>Body for adding a dish to an order.</summary>
+/// <param name="MenuItemId">An available dish from the menu of the order's restaurant.</param>
+/// <param name="Quantity">Portions to add, 1–1000. If the dish is already in the order, they are added to its line.</param>
+public sealed record AddOrderItemRequest(
+    [Required, Range(1, int.MaxValue)] int? MenuItemId,
+    [Required, Range(1, OrderRules.MaxQuantity)] int? Quantity);
+
+/// <summary>Body for changing the quantity of an order line.</summary>
+/// <param name="Quantity">The line's new quantity, 1–1000. To drop the dish, delete the line instead.</param>
+public sealed record ChangeOrderItemRequest([Required, Range(1, OrderRules.MaxQuantity)] int? Quantity);
 
 /// <summary>One line of an order.</summary>
 /// <param name="Id">Order line id.</param>

@@ -6,7 +6,7 @@ using Reservations.Domain.Exceptions;
 namespace Reservations.Domain.Rules;
 
 /// <summary>
-/// Business rules for opening an order. Each Ensure* method throws <see cref="BusinessRuleException"/> (422).
+/// Business rules for orders and their lines. Each Ensure* method throws <see cref="BusinessRuleException"/> (422).
 /// </summary>
 public static class OrderRules
 {
@@ -57,4 +57,26 @@ public static class OrderRules
     /// <summary>Rule 10: 10% once the customer has at least 5 completed visits at the restaurant, otherwise 0%.</summary>
     public static decimal DiscountPercentFor(int completedVisits) =>
         completedVisits >= LoyaltyVisitThreshold ? LoyaltyDiscountPercent : 0.00m;
+
+    /// <summary>Most portions of one dish on one order line.</summary>
+    public const int MaxQuantity = 1000;
+
+    /// <summary>Rule 7: only an available dish from the order's own restaurant can be added.</summary>
+    public static void EnsureDishCanBeOrdered(MenuItem menuItem, int restaurantId)
+    {
+        if (menuItem.RestaurantId != restaurantId)
+            throw new BusinessRuleException(
+                $"Menu item {menuItem.Id} is on the menu of restaurant {menuItem.RestaurantId}, " +
+                $"not of the order's restaurant {restaurantId}.");
+        if (!menuItem.IsAvailable)
+            throw new BusinessRuleException($"Menu item {menuItem.Id} ({menuItem.Name}) is currently unavailable.");
+    }
+
+    /// <summary>A line holds a whole number of portions, from 1 to <see cref="MaxQuantity"/>.</summary>
+    public static int EnsureQuantity(int quantity)
+    {
+        if (quantity < 1 || quantity > MaxQuantity)
+            throw new BusinessRuleException($"Quantity must be between 1 and {MaxQuantity}; got {quantity}.");
+        return quantity;
+    }
 }

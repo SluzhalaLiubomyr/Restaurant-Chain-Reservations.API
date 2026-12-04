@@ -58,6 +58,20 @@ internal static class ReservationTestData
         return employee;
     }
 
+    /// <summary>Gives a menu item the id the database would assign.</summary>
+    public static MenuItem WithId(this MenuItem menuItem, int id)
+    {
+        typeof(MenuItem).GetProperty(nameof(MenuItem.Id))!.SetValue(menuItem, id);
+        return menuItem;
+    }
+
+    /// <summary>Gives an order line the id the database would assign.</summary>
+    public static OrderItem WithId(this OrderItem item, int id)
+    {
+        typeof(OrderItem).GetProperty(nameof(OrderItem.Id))!.SetValue(item, id);
+        return item;
+    }
+
     /// <summary>Tomorrow (relative to the fake clock) at the given local time.</summary>
     public static DateTime Tomorrow(int hour, int minute = 0) =>
         ChainTime.Now(Clock()).Date.AddDays(1).AddHours(hour).AddMinutes(minute);

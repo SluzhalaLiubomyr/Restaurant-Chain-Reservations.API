@@ -1,4 +1,5 @@
 using Reservations.Domain.Common;
+using Reservations.Domain.Exceptions;
 using Reservations.Domain.Rules;
 
 namespace Reservations.Domain.Entities;
@@ -65,6 +66,66 @@ public class Order
         };
         order.RecalculateTotals();
         return order;
+    }
+
+    /// <summary>
+    /// Adds a dish to the order. Rule 7: the dish must be available and on the menu of the order's restaurant.
+    /// Rule 8: a new line copies the menu price as it is now. When the dish is already in the order, its existing
+    /// line grows by <paramref name="quantity"/> and keeps the price it locked in when first added.
+    /// </summary>
+    /// <returns>The new or merged line.</returns>
+    public OrderItem AddItem(MenuItem menuItem, int quantity)
+    {
+        EnsureOpen();
+        OrderRules.EnsureQuantity(quantity);
+        OrderRules.EnsureDishCanBeOrdered(menuItem, RestaurantId);
+
+        var line = _items.FirstOrDefault(i => i.MenuItemId == menuItem.Id);
+        if (line is null)
+        {
+            line = new OrderItem(menuItem.Id, quantity, menuItem.Price);
+            _items.Add(line);
+        }
+        else
+        {
+            line.SetQuantity(OrderRules.EnsureQuantity(line.Quantity + quantity));
+        }
+
+        RecalculateTotals();
+        return line;
+    }
+
+    /// <summary>Sets a line's quantity; the line keeps its locked unit price (rule 8).</summary>
+    /// <exception cref="NotFoundException">The order has no line with <paramref name="itemId"/>.</exception>
+    public OrderItem ChangeItemQuantity(int itemId, int quantity)
+    {
+        EnsureOpen();
+        var line = FindItem(itemId);
+        line.SetQuantity(OrderRules.EnsureQuantity(quantity));
+        RecalculateTotals();
+        return line;
+    }
+
+    /// <summary>Removes a line from the order.</summary>
+    /// <returns>The removed line, so the caller can delete its row.</returns>
+    /// <exception cref="NotFoundException">The order has no line with <paramref name="itemId"/>.</exception>
+    public OrderItem RemoveItem(int itemId)
+    {
+        EnsureOpen();
+        var line = FindItem(itemId);
+        _items.Remove(line);
+        RecalculateTotals();
+        return line;
+    }
+
+    private OrderItem FindItem(int itemId) =>
+        _items.FirstOrDefault(i => i.Id == itemId) ?? throw new NotFoundException(nameof(OrderItem), itemId);
+
+    /// <summary>Rule 9: a closed order cannot change.</summary>
+    private void EnsureOpen()
+    {
+        if (Status != OrderStatus.Open)
+            throw new BusinessRuleException($"Order {Id} is {Status} and can no longer be changed.");
     }
 
     /// <summary>PostgreSQL timestamps keep microseconds; .NET ticks are 100 ns.</summary>
