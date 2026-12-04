@@ -131,7 +131,7 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
 
     /// <summary>Changes a reservation's table, start, duration or guest count.</summary>
     /// <remarks>
-    /// Allowed only while the reservation is Created or Confirmed and has not started (422 otherwise).
+    /// Allowed only while the reservation is Created or Confirmed, has not started and has no order (422 otherwise).
     /// The new table must belong to the same restaurant. All booking rules are checked again, ignoring the
     /// reservation's own current slot, so it can be shifted slightly within it.
     /// Returns 409 when a concurrent request booked the same slot first.
@@ -148,6 +148,7 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
     public async Task<ReservationResponse> Update(int id, UpdateReservationRequest request, CancellationToken ct)
     {
         var reservation = await Find(id, ct);
+        await EnsureNoOrderAsync(id, "edit", ct);
 
         var table = await db.Tables.AsNoTracking().FirstOrDefaultAsync(t => t.Id == request.TableId, ct)
                     ?? throw new NotFoundException(nameof(Table), request.TableId!.Value);
@@ -192,7 +193,7 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
     public Task<ReservationResponse> Confirm(int id, CancellationToken ct) =>
         Transition(id, r => r.Confirm(clock), ct);
 
-    /// <summary>Cancels a Created or Confirmed reservation. Allowed only before the start; frees the table.</summary>
+    /// <summary>Cancels a Created or Confirmed reservation. Allowed only before the start and without an order; frees the table.</summary>
     /// <param name="id">Reservation id.</param>
     /// <param name="ct">Cancellation token.</param>
     [HttpPost("{id:int}/cancel")]
@@ -201,9 +202,9 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public Task<ReservationResponse> Cancel(int id, CancellationToken ct) =>
-        Transition(id, r => r.Cancel(clock), ct);
+        Transition(id, r => r.Cancel(clock), ct, orderBlocks: "cancel");
 
-    /// <summary>Marks a Created or Confirmed reservation as a no-show. Allowed only at or after the start; frees the table.</summary>
+    /// <summary>Marks a Created or Confirmed reservation as a no-show. Allowed only at or after the start and without an order; frees the table.</summary>
     /// <param name="id">Reservation id.</param>
     /// <param name="ct">Cancellation token.</param>
     [HttpPost("{id:int}/no-show")]
@@ -212,9 +213,10 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public Task<ReservationResponse> MarkNoShow(int id, CancellationToken ct) =>
-        Transition(id, r => r.MarkNoShow(clock), ct);
+        Transition(id, r => r.MarkNoShow(clock), ct, orderBlocks: "mark as no-show");
 
-    /// <summary>Marks a Confirmed reservation as completed, e.g. a visit without an order.</summary>
+    /// <summary>Marks a Confirmed reservation that has no order as completed (a visit without an order).</summary>
+    /// <remarks>A reservation with an order is completed by closing the order; here it returns 422.</remarks>
     /// <param name="id">Reservation id.</param>
     /// <param name="ct">Cancellation token.</param>
     [HttpPost("{id:int}/complete")]
@@ -223,14 +225,36 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public Task<ReservationResponse> Complete(int id, CancellationToken ct) =>
-        Transition(id, r => r.Complete(), ct);
+        Transition(id, r => r.Complete(), ct, orderBlocks: "complete");
 
-    private async Task<ReservationResponse> Transition(int id, Action<Reservation> change, CancellationToken ct)
+    /// <param name="id">Reservation id.</param>
+    /// <param name="change">The domain transition.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <param name="orderBlocks">When set, the action's name: it is refused if the reservation has an order.</param>
+    private async Task<ReservationResponse> Transition(
+        int id, Action<Reservation> change, CancellationToken ct, string? orderBlocks = null)
     {
         var reservation = await Find(id, ct);
+        if (orderBlocks is not null)
+            await EnsureNoOrderAsync(id, orderBlocks, ct);
         change(reservation);
         await db.SaveChangesAsync(ct);
         return ReservationResponse.From(reservation);
+    }
+
+    /// <summary>
+    /// Once an order is open, the reservation is settled through the order: it can no longer be edited,
+    /// cancelled, marked as a no-show or completed by hand (closing the order completes it).
+    /// </summary>
+    private async Task EnsureNoOrderAsync(int reservationId, string action, CancellationToken ct)
+    {
+        var orderId = await db.Orders
+            .Where(o => o.ReservationId == reservationId)
+            .Select(o => (int?)o.Id)
+            .FirstOrDefaultAsync(ct);
+        if (orderId is not null)
+            throw new BusinessRuleException(
+                $"Cannot {action} reservation {reservationId}: it already has order {orderId}.");
     }
 
     private async Task<Reservation> Find(int id, CancellationToken ct) =>

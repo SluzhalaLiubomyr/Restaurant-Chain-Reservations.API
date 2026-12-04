@@ -51,6 +51,13 @@ internal static class ReservationTestData
         return table;
     }
 
+    /// <summary>Gives an employee the id the database would assign.</summary>
+    public static Employee WithId(this Employee employee, int id)
+    {
+        typeof(Employee).GetProperty(nameof(Employee.Id))!.SetValue(employee, id);
+        return employee;
+    }
+
     /// <summary>Tomorrow (relative to the fake clock) at the given local time.</summary>
     public static DateTime Tomorrow(int hour, int minute = 0) =>
         ChainTime.Now(Clock()).Date.AddDays(1).AddHours(hour).AddMinutes(minute);

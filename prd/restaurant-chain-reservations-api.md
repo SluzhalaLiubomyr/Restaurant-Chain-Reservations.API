@@ -168,12 +168,12 @@ Action endpoints for confirm, cancel, no-show and complete. The domain enforces 
 
 ### Acceptance criteria
 
-- [ ] An order is created for a confirmed reservation on the same day
-- [ ] A non-confirmed reservation, or a different day, returns 422
-- [ ] A manager, or a waiter from another restaurant, returns 422
-- [ ] A second order for the same reservation returns 409 or 422
-- [ ] A customer with 5 or more completed visits at that restaurant gets 10%, and visits at other restaurants don't count
-- [ ] Unit tests: rule 6 (not confirmed, previous day, next day, same day, wrong waiter) and rule 10 (4 gives no discount, 5 gives 10%, another restaurant doesn't count)
+- [x] An order is created for a confirmed reservation on the same day
+- [x] A non-confirmed reservation, or a different day, returns 422
+- [x] A manager, or a waiter from another restaurant, returns 422
+- [x] A second order for the same reservation returns 409 or 422
+- [x] A customer with 5 or more completed visits at that restaurant gets 10%, and visits at other restaurants don't count
+- [x] Unit tests: rule 6 (not confirmed, previous day, next day, same day, wrong waiter) and rule 10 (4 gives no discount, 5 gives 10%, another restaurant doesn't count)
 
 ---
 

@@ -1,0 +1,60 @@
+using System.Linq.Expressions;
+using Reservations.Domain.Common;
+using Reservations.Domain.Entities;
+using Reservations.Domain.Exceptions;
+
+namespace Reservations.Domain.Rules;
+
+/// <summary>
+/// Business rules for opening an order. Each Ensure* method throws <see cref="BusinessRuleException"/> (422).
+/// </summary>
+public static class OrderRules
+{
+    /// <summary>Completed visits at a restaurant a customer needs for the loyalty discount (rule 10).</summary>
+    public const int LoyaltyVisitThreshold = 5;
+
+    /// <summary>The loyalty discount, in percent (rule 10).</summary>
+    public const decimal LoyaltyDiscountPercent = 10.00m;
+
+    /// <summary>
+    /// Rule 6: an order can be opened only for a Confirmed reservation, and only on the day the reservation
+    /// starts (Europe/Kyiv, from <paramref name="clock"/>).
+    /// </summary>
+    public static void EnsureReservationCanBeServed(Reservation reservation, TimeProvider clock)
+    {
+        if (reservation.Status != ReservationStatus.Confirmed)
+            throw new BusinessRuleException(
+                $"An order can be opened only for a Confirmed reservation; this one is {reservation.Status}.");
+
+        var today = DateOnly.FromDateTime(ChainTime.Now(clock));
+        var visitDay = DateOnly.FromDateTime(reservation.StartsAt);
+        if (today != visitDay)
+            throw new BusinessRuleException(
+                $"An order can be opened only on the day of the reservation ({visitDay:yyyy-MM-dd}); today is {today:yyyy-MM-dd}.");
+    }
+
+    /// <summary>Rule 6: the order is served by a waiter (not a manager) of the reservation's restaurant.</summary>
+    public static void EnsureWaiterCanServe(Employee waiter, Reservation reservation)
+    {
+        if (waiter.Position != EmployeePosition.Waiter)
+            throw new BusinessRuleException(
+                $"Employee {waiter.Id} is a {waiter.Position}; only a waiter can serve an order.");
+        if (waiter.RestaurantId != reservation.RestaurantId)
+            throw new BusinessRuleException(
+                $"Waiter {waiter.Id} works at restaurant {waiter.RestaurantId}, " +
+                $"not at the reservation's restaurant {reservation.RestaurantId}.");
+    }
+
+    /// <summary>
+    /// Rule 10: the reservations that count as earlier visits for the loyalty discount: the customer's
+    /// Completed reservations at the given restaurant. Usable both in a database query and in memory.
+    /// </summary>
+    public static Expression<Func<Reservation, bool>> LoyaltyVisitsOf(int customerId, int restaurantId) =>
+        r => r.CustomerId == customerId
+             && r.RestaurantId == restaurantId
+             && r.Status == ReservationStatus.Completed;
+
+    /// <summary>Rule 10: 10% once the customer has at least 5 completed visits at the restaurant, otherwise 0%.</summary>
+    public static decimal DiscountPercentFor(int completedVisits) =>
+        completedVisits >= LoyaltyVisitThreshold ? LoyaltyDiscountPercent : 0.00m;
+}

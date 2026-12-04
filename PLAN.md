@@ -40,7 +40,7 @@ docker-compose.yml, Dockerfile (api), .dockerignore, README.md
 - `Employee` (Name, RestaurantId, Position: Waiter|Manager)
 - `Reservation` (CustomerId, TableId, StartsAt, Duration, GuestCount, Status). It keeps a denormalized `RestaurantId` to make filtering and reports fast. `EndsAt` is computed.
 - `MenuItem` (RestaurantId, Name, Category, Price, IsAvailable)
-- `Order` (ReservationId (unique), WaiterId, Status: Open|Closed, DiscountPercent, CreatedAt, ClosedAt, Subtotal, Total). It has a collection of `OrderItem`.
+- `Order` (ReservationId (unique), RestaurantId (copied from the reservation, like on `Reservation`), WaiterId, Status: Open|Closed, DiscountPercent, CreatedAt, ClosedAt, Subtotal, Total). It has a collection of `OrderItem`.
 - `OrderItem` (OrderId, MenuItemId, Quantity, UnitPrice). `UnitPrice` is copied from the menu item when the dish is added (rule 8).
 
 Business logic lives on the aggregates as methods, so it can be unit-tested without a database:
