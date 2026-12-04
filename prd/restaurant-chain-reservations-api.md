@@ -132,11 +132,11 @@ Action endpoints for confirm, cancel, no-show and complete. The domain enforces 
 
 ### Acceptance criteria
 
-- [ ] Only tables with seats ≥ guests are returned
-- [ ] A slot outside opening hours (including the overnight case) returns an empty list
-- [ ] A table with an active booking within 15 minutes of the slot is left out, and a table whose booking was cancelled is included
-- [ ] Every table the search returns can actually be booked for that slot
-- [ ] An unknown restaurant returns 404, and invalid parameters return 400
+- [x] Only tables with seats ≥ guests are returned
+- [x] A slot outside opening hours (including the overnight case) returns an empty list
+- [x] A table with an active booking within 15 minutes of the slot is left out, and a table whose booking was cancelled is included
+- [x] Every table the search returns can actually be booked for that slot
+- [x] An unknown restaurant returns 404, and invalid parameters return 400
 
 ---
 

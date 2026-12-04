@@ -1,4 +1,5 @@
 using System.Globalization;
+using Reservations.Domain.Common;
 using Reservations.Domain.Entities;
 using Reservations.Domain.Exceptions;
 
@@ -47,6 +48,10 @@ public static class ReservationRules
                 $"Table {table.Number} has {table.Seats} seats and cannot take {guestCount} guests.");
     }
 
+    /// <summary>Rule 4: true when the start is not before <paramref name="now"/> and at most 30 days after it.</summary>
+    public static bool IsWithinBookingWindow(DateTime startsAt, DateTime now) =>
+        startsAt >= now && startsAt <= now + MaxBookingHorizon;
+
     /// <summary>Rule 4: the start may not be in the past nor more than 30 days ahead of <paramref name="now"/>.</summary>
     public static void EnsureWithinBookingWindow(DateTime startsAt, DateTime now)
     {
@@ -80,6 +85,39 @@ public static class ReservationRules
             throw new BusinessRuleException(
                 $"The table is already booked {Format(conflict.StartsAt)}–{Format(conflict.EndsAt)}. " +
                 $"Bookings of one table must be at least {CleaningBuffer.TotalMinutes:0} minutes apart.");
+    }
+
+    /// <summary>
+    /// Availability search: the tables that could be booked for the slot right now, using the same rules as
+    /// <see cref="Reservation.Create"/>. The result is empty when the slot is outside opening hours (rule 1)
+    /// or outside the booking window (rule 4). Otherwise it holds the tables with at least
+    /// <paramref name="guestCount"/> seats (rule 2) and no conflicting active booking (rule 3), ordered by number.
+    /// </summary>
+    /// <param name="restaurant">The restaurant, for its opening hours.</param>
+    /// <param name="tables">The restaurant's tables.</param>
+    /// <param name="bookings">Reservations of those tables around the slot; inactive ones are ignored.</param>
+    /// <param name="startsAt">Start; an unspecified kind is taken as Kyiv local time.</param>
+    /// <param name="duration">Length of the visit, 30 min – 6 h.</param>
+    /// <param name="guestCount">Number of guests, at least 1.</param>
+    /// <param name="clock">Source of "now".</param>
+    public static IReadOnlyList<Table> FindAvailableTables(
+        Restaurant restaurant, IEnumerable<Table> tables, IEnumerable<Reservation> bookings,
+        DateTime startsAt, TimeSpan duration, int guestCount, TimeProvider clock)
+    {
+        EnsureValidDuration(duration);
+        if (guestCount < 1)
+            throw new BusinessRuleException("The guest count must be at least 1.");
+
+        var start = ChainTime.ToLocal(startsAt);
+        if (!restaurant.IsOpenDuring(start, start + duration)
+            || !IsWithinBookingWindow(start, ChainTime.Now(clock)))
+            return [];
+
+        var active = bookings.Where(b => b.IsActive).ToList();
+        return tables
+            .Where(t => t.Seats >= guestCount && !active.Any(b => Conflicts(b, t.Id, start, duration)))
+            .OrderBy(t => t.Number)
+            .ToList();
     }
 
     internal static string Format(DateTime value) =>
