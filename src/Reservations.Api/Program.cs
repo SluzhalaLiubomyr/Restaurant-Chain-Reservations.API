@@ -7,10 +7,16 @@ using Reservations.Api.ErrorHandling;
 using Reservations.Infrastructure;
 using Reservations.Infrastructure.Persistence;
 
-var builder = WebApplication.CreateBuilder(args);
+// `--migrate-only` applies pending migrations and exits: the deployment step for Staging/Production.
+const string MigrateOnlyArg = "--migrate-only";
+var migrateOnly = args.Contains(MigrateOnlyArg);
+
+var builder = WebApplication.CreateBuilder(args.Where(a => a != MigrateOnlyArg).ToArray());
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
-    ?? throw new InvalidOperationException("Connection string 'Default' is not configured.");
+    ?? throw new InvalidOperationException(
+        $"Connection string 'Default' is not configured for environment '{builder.Environment.EnvironmentName}'. " +
+        "Set it in appsettings.Development.json (local) or the ConnectionStrings__Default environment variable.");
 
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddSingleton(TimeProvider.System);
@@ -45,15 +51,25 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-await MigrateDatabaseAsync(app);
+if (migrateOnly)
+{
+    await MigrateDatabaseAsync(app);
+    return;
+}
+
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+    await MigrateDatabaseAsync(app);
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-app.UseSwagger();
-app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "Restaurant Chain Reservations API v1"));
+if (!app.Environment.IsProduction())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "Restaurant Chain Reservations API v1"));
+    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+}
 
-app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();
 
 app.Run();

@@ -1,30 +1,46 @@
+# One file for every environment; values come from an env file:
+#   docker compose up --build                                                      # dev (defaults below)
+#   docker compose --env-file .env.staging    -p reservations-staging    up -d --build
+#   docker compose --env-file .env.production -p reservations-production up -d --build
+# -p gives each environment its own containers, network and data volume.
+
 services:
   db:
     image: postgres:17
     environment:
-      POSTGRES_DB: reservations
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-reservations_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d reservations"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 2s
       timeout: 3s
       retries: 30
 
-  api:
+  # Applies EF Core migrations, then exits. The API starts only after it succeeds.
+  migrate:
     build: .
+    command: ["--migrate-only"]
+    restart: "no"
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: "Host=db;Port=5432;Database=reservations;Username=postgres;Password=postgres"
+    environment: &api-env
+      ASPNETCORE_ENVIRONMENT: ${APP_ENV:-Development}
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=${POSTGRES_DB:-reservations_dev};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}"
+
+  api:
+    build: .
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment: *api-env
     ports:
-      - "8080:8080"
+      - "${API_PORT:-8080}:8080"
 
 volumes:
   pgdata:
