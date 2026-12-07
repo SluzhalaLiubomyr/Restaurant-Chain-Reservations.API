@@ -6,6 +6,9 @@ namespace Reservations.Infrastructure.Persistence.Configurations;
 
 internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 {
+    /// <summary>Shadow property mapped to PostgreSQL's <c>xmin</c> system column.</summary>
+    private const string ConcurrencyToken = "Version";
+
     public void Configure(EntityTypeBuilder<Order> builder)
     {
         builder.HasKey(o => o.Id);
@@ -22,6 +25,16 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         builder.HasOne<Restaurant>().WithMany().HasForeignKey(o => o.RestaurantId);
         builder.HasOne<Employee>().WithMany().HasForeignKey(o => o.WaiterId);
+        // Average check by waiter: a waiter's closed orders in a closed-at range. Also serves the waiter FK.
+        builder.HasIndex(o => new { o.WaiterId, o.ClosedAt });
+
+        // Optimistic concurrency on PostgreSQL's system column xmin, which changes on every row update. Every
+        // order edit updates the order row (OrdersController marks it modified even when only lines change), so
+        // of two concurrent edits the second save finds a different xmin and fails with 409.
+        builder.Property<uint>(ConcurrencyToken)
+            .HasColumnName("xmin")
+            .HasColumnType("xid")
+            .IsRowVersion();
 
         builder.HasMany(o => o.Items).WithOne().HasForeignKey(i => i.OrderId);
         builder.Navigation(o => o.Items).UsePropertyAccessMode(PropertyAccessMode.Field);

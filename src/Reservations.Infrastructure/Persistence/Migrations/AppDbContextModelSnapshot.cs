@@ -177,6 +177,12 @@ namespace Reservations.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("total");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<int>("WaiterId")
                         .HasColumnType("integer")
                         .HasColumnName("waiter_id");
@@ -191,8 +197,8 @@ namespace Reservations.Infrastructure.Persistence.Migrations
                     b.HasIndex("RestaurantId")
                         .HasDatabaseName("ix_orders_restaurant_id");
 
-                    b.HasIndex("WaiterId")
-                        .HasDatabaseName("ix_orders_waiter_id");
+                    b.HasIndex("WaiterId", "ClosedAt")
+                        .HasDatabaseName("ix_orders_waiter_id_closed_at");
 
                     b.ToTable("orders", (string)null);
                 });

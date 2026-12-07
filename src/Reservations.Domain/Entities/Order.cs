@@ -53,7 +53,7 @@ public class Order
     public static Order Create(Reservation reservation, Employee waiter, int completedVisits, TimeProvider clock)
     {
         OrderRules.EnsureReservationCanBeServed(reservation, clock);
-        OrderRules.EnsureWaiterCanServe(waiter, reservation);
+        OrderRules.EnsureWaiterCanServe(waiter, reservation.RestaurantId);
 
         var order = new Order
         {
@@ -117,6 +117,38 @@ public class Order
         RecalculateTotals();
         return line;
     }
+
+    /// <summary>Hands an open order to another waiter of the same restaurant (rule 6).</summary>
+    public void ChangeWaiter(Employee waiter)
+    {
+        EnsureOpen();
+        OrderRules.EnsureWaiterCanServe(waiter, RestaurantId);
+        WaiterId = waiter.Id;
+    }
+
+    /// <summary>
+    /// Closes the order: the bill becomes final, <see cref="ClosedAt"/> is recorded and the reservation becomes
+    /// Completed. An order with no lines can't be closed, and a closed order can't be closed again (rule 9).
+    /// </summary>
+    /// <param name="reservation">The order's reservation; it must still be Confirmed.</param>
+    /// <param name="clock">Source of "now".</param>
+    public void Close(Reservation reservation, TimeProvider clock)
+    {
+        EnsureOpen();
+        if (reservation.Id != ReservationId)
+            throw new ArgumentException(
+                $"Reservation {reservation.Id} is not the reservation of order {Id} ({ReservationId}).",
+                nameof(reservation));
+        if (_items.Count == 0)
+            throw new BusinessRuleException($"Order {Id} has no dishes and can't be closed.");
+
+        reservation.Complete();
+        Status = OrderStatus.Closed;
+        ClosedAt = TruncateToMicroseconds(ChainTime.Now(clock));
+    }
+
+    /// <summary>Rule 9: only an open order can be deleted; a closed order is part of the history.</summary>
+    public void EnsureCanBeDeleted() => EnsureOpen();
 
     private OrderItem FindItem(int itemId) =>
         _items.FirstOrDefault(i => i.Id == itemId) ?? throw new NotFoundException(nameof(OrderItem), itemId);

@@ -8,6 +8,11 @@ namespace Reservations.Api.Contracts;
 /// <param name="WaiterId">The waiter serving the table; must be a waiter of the reservation's restaurant.</param>
 public sealed record CreateOrderRequest([Required, Range(1, int.MaxValue)] int? WaiterId);
 
+/// <summary>Body for editing an open order. The waiter is the only field that can change: lines have their own
+/// endpoints, and the discount is fixed when the order is opened.</summary>
+/// <param name="WaiterId">The waiter now serving the table; must be a waiter of the reservation's restaurant.</param>
+public sealed record UpdateOrderRequest([Required, Range(1, int.MaxValue)] int? WaiterId);
+
 /// <summary>Body for adding a dish to an order.</summary>
 /// <param name="MenuItemId">An available dish from the menu of the order's restaurant.</param>
 /// <param name="Quantity">Portions to add, 1–1000. If the dish is already in the order, they are added to its line.</param>

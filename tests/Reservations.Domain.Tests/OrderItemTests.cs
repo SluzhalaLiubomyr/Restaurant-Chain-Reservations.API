@@ -207,18 +207,5 @@ public class OrderItemTests
         Assert.Equal(decimal.Parse(total, System.Globalization.CultureInfo.InvariantCulture), order.Total);
     }
 
-    // Rule 9 (a closed order cannot change); closing itself arrives in phase 10.
-
-    [Fact]
-    public void LineChanges_OnAClosedOrder_AreRejected()
-    {
-        var order = OpenOrder();
-        order.AddItem(Dish(1, 100m), 1).WithId(11);
-        typeof(Order).GetProperty(nameof(Order.Status))!.SetValue(order, OrderStatus.Closed);
-
-        Assert.Throws<BusinessRuleException>(() => order.AddItem(Dish(2, 50m), 1));
-        Assert.Throws<BusinessRuleException>(() => order.ChangeItemQuantity(11, 2));
-        Assert.Throws<BusinessRuleException>(() => order.RemoveItem(11));
-        Assert.Equal(100m, order.Total);
-    }
+    // Rule 9 (a closed order cannot change) is covered in OrderCloseTests.
 }

@@ -33,16 +33,21 @@ public static class OrderRules
                 $"An order can be opened only on the day of the reservation ({visitDay:yyyy-MM-dd}); today is {today:yyyy-MM-dd}.");
     }
 
-    /// <summary>Rule 6: the order is served by a waiter (not a manager) of the reservation's restaurant.</summary>
-    public static void EnsureWaiterCanServe(Employee waiter, Reservation reservation)
+    /// <summary>
+    /// Rule 6: the order is served by a waiter (not a manager) of the reservation's restaurant. Checked when the
+    /// order is opened and again when it is handed to another waiter.
+    /// </summary>
+    /// <param name="waiter">The employee who would serve the order.</param>
+    /// <param name="restaurantId">The restaurant of the reservation (and of the order).</param>
+    public static void EnsureWaiterCanServe(Employee waiter, int restaurantId)
     {
         if (waiter.Position != EmployeePosition.Waiter)
             throw new BusinessRuleException(
                 $"Employee {waiter.Id} is a {waiter.Position}; only a waiter can serve an order.");
-        if (waiter.RestaurantId != reservation.RestaurantId)
+        if (waiter.RestaurantId != restaurantId)
             throw new BusinessRuleException(
                 $"Waiter {waiter.Id} works at restaurant {waiter.RestaurantId}, " +
-                $"not at the reservation's restaurant {reservation.RestaurantId}.");
+                $"not at the reservation's restaurant {restaurantId}.");
     }
 
     /// <summary>

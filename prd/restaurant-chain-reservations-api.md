@@ -62,7 +62,7 @@ CRUD for the rest of the master data, using the patterns from phase 1. Tables an
 - [x] Menu items: CRUD under `/restaurants/{id}/menu-items`, the price is stored as `numeric(12,2)`, availability can be toggled
 - [x] A reference to a non-existent restaurant returns 404
 - [x] Deleting a restaurant that has tables now returns 409
-- [ ] The 409 delete guards for tables with reservations, customers with reservations, waiters with orders and dishes in orders are wired through the foreign keys, and are checked again once those rows exist
+- [x] The 409 delete guards for tables with reservations, customers with reservations, waiters with orders and dishes in orders are wired through the foreign keys, and are checked again once those rows exist
 
 ---
 
@@ -206,12 +206,12 @@ Add a dish with a quantity, change a line's quantity with PATCH, and remove a li
 
 ### Acceptance criteria
 
-- [ ] Closing an order sets Closed and closed-at, and the reservation becomes Completed
-- [ ] Closing an empty order returns 422
-- [ ] Every mutation on a closed order returns 422
-- [ ] Two concurrent edits to the same order give one success and one 409, checked by hand
-- [ ] The full Swagger flow from PLAN.md's Verification section passes end to end: search, book, confirm, order, add dishes, change the price, close, then a rejected edit
-- [ ] Unit tests: every mutating method fails on a closed order
+- [x] Closing an order sets Closed and closed-at, and the reservation becomes Completed
+- [x] Closing an empty order returns 422
+- [x] Every mutation on a closed order returns 422
+- [x] Two concurrent edits to the same order give one success and one 409, checked by hand
+- [x] The full Swagger flow from PLAN.md's Verification section passes end to end: search, book, confirm, order, add dishes, change the price, close, then a rejected edit
+- [x] Unit tests: every mutating method fails on a closed order
 
 ---
 

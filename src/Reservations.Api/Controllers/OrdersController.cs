@@ -70,6 +70,76 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
         return await ToResponseAsync(order, ct);
     }
 
+    /// <summary>Edits an open order: hands it to another waiter.</summary>
+    /// <remarks>
+    /// The waiter must be a waiter (not a manager) of the reservation's restaurant (422 otherwise).
+    /// A closed order can't be edited (422). A concurrent change to the same order returns 409.
+    /// </remarks>
+    /// <param name="id">Order id.</param>
+    /// <param name="request">The new waiter.</param>
+    /// <param name="ct">Cancellation token.</param>
+    [HttpPut("{id:int}")]
+    [ProducesResponseType<OrderResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<OrderResponse> Update(int id, UpdateOrderRequest request, CancellationToken ct)
+    {
+        var order = await FindForUpdateAsync(id, ct);
+        var waiterId = request.WaiterId!.Value;
+        var waiter = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == waiterId, ct)
+                     ?? throw new NotFoundException(nameof(Employee), waiterId);
+
+        order.ChangeWaiter(waiter);
+        await SaveOrderAsync(order, ct);
+        return await ToResponseAsync(order, ct);
+    }
+
+    /// <summary>Deletes an open order with its lines. The reservation stays Confirmed.</summary>
+    /// <remarks>A closed order is part of the history and can't be deleted (422).</remarks>
+    /// <param name="id">Order id.</param>
+    /// <param name="ct">Cancellation token.</param>
+    [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
+    {
+        var order = await FindForUpdateAsync(id, ct);
+        order.EnsureCanBeDeleted();
+        // Every FK is Restrict, so the lines are deleted explicitly. The order's DELETE is checked against xmin.
+        db.OrderItems.RemoveRange(order.Items);
+        db.Orders.Remove(order);
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    /// <summary>Closes an order: the bill becomes final and the reservation becomes Completed.</summary>
+    /// <remarks>
+    /// Records the closing time (Europe/Kyiv) used by the reports. An order with no dishes, or one that is
+    /// already closed, returns 422. After closing, every change to the order is refused with 422.
+    /// </remarks>
+    /// <param name="id">Order id.</param>
+    /// <param name="ct">Cancellation token.</param>
+    [HttpPost("{id:int}/close")]
+    [ProducesResponseType<OrderResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<OrderResponse> Close(int id, CancellationToken ct)
+    {
+        var order = await FindForUpdateAsync(id, ct);
+        var reservation = await db.Reservations.FirstOrDefaultAsync(r => r.Id == order.ReservationId, ct)
+                          ?? throw new NotFoundException(nameof(Reservation), order.ReservationId);
+
+        order.Close(reservation, clock);
+        // One SaveChanges: the order and the reservation are updated in the same transaction.
+        await SaveOrderAsync(order, ct);
+        return await ToResponseAsync(order, ct);
+    }
+
     /// <summary>Adds a dish to an open order and returns the updated order.</summary>
     /// <remarks>
     /// The dish must be available and on the menu of the order's restaurant (422 otherwise). Its current menu
@@ -94,7 +164,7 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
                        ?? throw new NotFoundException(nameof(MenuItem), menuItemId);
 
         order.AddItem(menuItem, request.Quantity!.Value);
-        await db.SaveChangesAsync(ct);
+        await SaveOrderAsync(order, ct);
         return await ToResponseAsync(order, ct);
     }
 
@@ -108,12 +178,13 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
     [ProducesResponseType<OrderResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<OrderResponse> ChangeItem(int id, int itemId, ChangeOrderItemRequest request, CancellationToken ct)
     {
         var order = await FindForUpdateAsync(id, ct);
         order.ChangeItemQuantity(itemId, request.Quantity!.Value);
-        await db.SaveChangesAsync(ct);
+        await SaveOrderAsync(order, ct);
         return await ToResponseAsync(order, ct);
     }
 
@@ -124,6 +195,7 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
     [HttpDelete("{id:int}/items/{itemId:int}")]
     [ProducesResponseType<OrderResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<OrderResponse> RemoveItem(int id, int itemId, CancellationToken ct)
     {
@@ -131,7 +203,7 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
         var line = order.RemoveItem(itemId);
         // Every FK is Restrict, so EF won't delete an orphaned line by itself.
         db.OrderItems.Remove(line);
-        await db.SaveChangesAsync(ct);
+        await SaveOrderAsync(order, ct);
         return await ToResponseAsync(order, ct);
     }
 
@@ -139,6 +211,17 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
     private async Task<Order> FindForUpdateAsync(int id, CancellationToken ct) =>
         await db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == id, ct)
         ?? throw new NotFoundException(nameof(Order), id);
+
+    /// <summary>
+    /// Saves a change to an order. The order row is always updated, even when only its lines changed, so the
+    /// UPDATE checks the row's <c>xmin</c>: if another request changed the order since it was loaded, nothing is
+    /// saved and the request fails with 409 instead of silently overwriting the other change.
+    /// </summary>
+    private async Task SaveOrderAsync(Order order, CancellationToken ct)
+    {
+        db.Entry(order).Property(o => o.Status).IsModified = true;
+        await db.SaveChangesAsync(ct);
+    }
 
     private async Task<OrderResponse> ToResponseAsync(Order order, CancellationToken ct)
     {
