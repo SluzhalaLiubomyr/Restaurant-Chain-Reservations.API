@@ -143,9 +143,10 @@ What it creates:
 ## Docker
 - `docker-compose.yml` has three services:
   - `db`: postgres:17, with a healthcheck and a named volume.
-  - `api`: a multi-stage .NET 10 build, depends on db being healthy, listens on port 8080, migrates at startup.
-  - `seed`: uses the `postgres:17` image only for its `psql` client, with `scripts/` mounted into it. It runs `seed.sh`, which loops until the `restaurants` table exists (meaning the API has applied migrations), then runs `psql -v ON_ERROR_STOP=1 -f seed.sql` and exits.
-- The `seed` service waits for the schema itself, so the API image needs no healthcheck. It doesn't have curl, which a healthcheck would usually need.
+  - `migrate`: the API image run with `--migrate-only`; applies migrations and exits.
+  - `api`: a multi-stage .NET 10 build, starts after `migrate` succeeds, listens on port 8080.
+  - `seed`: uses the `postgres:17` image only for its `psql` client, with `scripts/` mounted into it. It starts after `migrate` succeeds and runs `seed.sh`, which also waits for the schema when run on its own, skips unless the environment is Development (or `SEED_DATABASE=true`; never Production), then runs `psql -v ON_ERROR_STOP=1 -f seed.sql` and exits.
+- The `seed` service waits on the `migrate` service, not on the API, so the API image needs no healthcheck. It doesn't have curl, which a healthcheck would usually need.
 - You can also run the script by hand against any database that has the schema: `psql -h localhost -U postgres -d reservations -f scripts/seed.sql`.
 - The whole stack starts with `docker compose up --build`, and Swagger is then at `http://localhost:8080/swagger`.
 

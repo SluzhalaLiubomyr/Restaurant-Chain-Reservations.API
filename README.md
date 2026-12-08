@@ -11,7 +11,9 @@ docker compose up --build
 - Swagger UI: http://localhost:8080/swagger
 - PostgreSQL: `localhost:5432`, database `reservations_dev`, user and password `postgres`
 
-A one-shot `migrate` container applies EF Core migrations before the API starts.
+A one-shot `migrate` container applies EF Core migrations before the API starts. A one-shot `seed` container then fills an empty Development database with demo data ([scripts/seed.sql](scripts/seed.sql)): 20 restaurants, 500 tables, 240 employees, 800 menu items, 50,000 customers, 300,000 reservations over the past year and the next 30 days, and a Closed order for every Completed reservation. It takes about 30 seconds, prints the row counts and exits. If the database already has restaurants, it prints that it is skipping. To start again from scratch, run `docker compose down -v`, which deletes the database volume.
+
+Run the seed by hand against any migrated database: `psql -h localhost -U postgres -d reservations_dev -f scripts/seed.sql`. Staging is seeded only with `SEED_DATABASE=true`, and Production never is.
 
 ## Environments
 
@@ -68,6 +70,7 @@ dotnet ef migrations add <Name> -p src/Reservations.Infrastructure -s src/Reserv
 | `src/Reservations.Infrastructure` | `AppDbContext`, Fluent configurations, migrations |
 | `src/Reservations.Api` | Controllers, request/response records, ProblemDetails error handling, Swagger |
 | `tests/Reservations.Domain.Tests` | xUnit tests for the domain |
+| `scripts` | `seed.sql` (demo data) and `seed.sh` (the `seed` service entry point) |
 
 ## Errors
 

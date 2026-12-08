@@ -154,7 +154,7 @@ Action endpoints for confirm, cancel, no-show and complete. The domain enforces 
 - [x] Each row shows `customerName` and `tableNumber`
 - [x] pageSize is limited to a sensible maximum, and invalid paging returns 400
 - [x] The indexes exist in the migration
-- [ ] The response time of roughly 200 ms or less is checked on the seeded data in phase 11
+- [x] The response time of roughly 200 ms or less is checked on the seeded data in phase 11
 
 ---
 
@@ -225,12 +225,12 @@ Add a dish with a quantity, change a line's quantity with PATCH, and remove a li
 
 ### Acceptance criteria
 
-- [ ] `docker compose up --build` from a clean volume ends with the seed printing 20 / 500 / 50,000 / 300,000 and the other row counts
-- [ ] A second `docker compose up` prints that the seed is skipped, with no duplicate rows
-- [ ] Two runs on fresh volumes produce identical data
-- [ ] The script also runs by hand with `psql -f scripts/seed.sql`
-- [ ] The SQL checks pass: no active overlaps within 15 minutes, exactly one Closed order per Completed reservation, every order total equals its line sum minus the discount
-- [ ] The filtered, paged reservation list responds in about 200 ms or less on the seeded data
+- [x] `docker compose up --build` from a clean volume ends with the seed printing 20 / 500 / 50,000 / 300,000 and the other row counts
+- [x] A second `docker compose up` prints that the seed is skipped, with no duplicate rows
+- [x] Two runs on fresh volumes produce identical data
+- [x] The script also runs by hand with `psql -f scripts/seed.sql`
+- [x] The SQL checks pass: no active overlaps within 15 minutes, exactly one Closed order per Completed reservation, every order total equals its line sum minus the discount
+- [x] The filtered, paged reservation list responds in about 200 ms or less on the seeded data
 
 ---
 

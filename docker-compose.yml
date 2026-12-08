@@ -42,5 +42,25 @@ services:
     ports:
       - "${API_PORT:-8080}:8080"
 
+  # Fills an empty database with demo data (scripts/seed.sql), then exits. Skips when data already exists.
+  # Seeds Development only, unless SEED_DATABASE=true; never seeds Production.
+  seed:
+    image: postgres:17
+    entrypoint: ["sh", "/scripts/seed.sh"]
+    restart: "no"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ./scripts:/scripts:ro
+    environment:
+      APP_ENV: ${APP_ENV:-Development}
+      SEED_DATABASE: ${SEED_DATABASE:-}
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-reservations_dev}
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+
 volumes:
   pgdata:
