@@ -24,6 +24,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.HasIndex(o => o.ReservationId).IsUnique().HasDatabaseName(ConstraintNames.OrdersReservationId);
 
         builder.HasOne<Restaurant>().WithMany().HasForeignKey(o => o.RestaurantId);
+        // Reports: a restaurant's closed orders in a closed-at range. Also serves the restaurant FK.
+        builder.HasIndex(o => new { o.RestaurantId, o.ClosedAt });
         builder.HasOne<Employee>().WithMany().HasForeignKey(o => o.WaiterId);
         // Average check by waiter: a waiter's closed orders in a closed-at range. Also serves the waiter FK.
         builder.HasIndex(o => new { o.WaiterId, o.ClosedAt });

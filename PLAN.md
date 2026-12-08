@@ -65,8 +65,8 @@ Business logic lives on the aggregates as methods, so it can be unit-tested with
   - `reservations(restaurant_id, starts_at)`
   - `reservations(table_id, starts_at)`
   - `reservations(customer_id, restaurant_id, status)`
-  - `orders(waiter_id)`
-  - `orders(closed_at)`
+  - `orders(waiter_id, closed_at)`
+  - `orders(restaurant_id, closed_at)` (all three reports filter on a restaurant's closed-at range)
   - `order_items(menu_item_id)`
 - Optimistic concurrency on `Order` via Postgres `xmin`, so two concurrent item edits can't overwrite each other.
 - The API applies migrations at startup (`Database.MigrateAsync()`).
@@ -103,8 +103,8 @@ Orders:
 - `POST /orders/{id}/close`
 - `PUT` / `DELETE` on orders follow the same rule 9 guard as the item edits.
 
-Reports (only Closed orders count):
-- `GET /reports/revenue?restaurantId=&from=&to=` returns the sum of `Total`.
+Reports (only Closed orders count; an order falls in the period of its `closed_at` day; `from` and `to` are inclusive days; the queries live in `Infrastructure/Reports/ReportQueries.cs`):
+- `GET /reports/revenue?restaurantId=&from=&to=` returns the order count and the sum of `Total`.
 - `GET /reports/average-check-by-waiter?restaurantId=&from=&to=` returns waiter name, order count and average total.
 - `GET /reports/top-dishes?restaurantId=&year=&month=` returns the top 10 by `SUM(quantity)`.
 

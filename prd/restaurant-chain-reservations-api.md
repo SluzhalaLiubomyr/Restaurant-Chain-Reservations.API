@@ -244,9 +244,9 @@ Three read-only report endpoints over Closed orders, bucketed by closed-at, impl
 
 ### Acceptance criteria
 
-- [ ] Revenue matches a hand-written SQL sum over the seeded data for the same range
-- [ ] Average check per waiter lists every waiter with closed orders in the range, with correct counts and averages rounded to kopecks
-- [ ] Top dishes returns at most 10 rows, ordered by quantity descending
-- [ ] Open orders are excluded, and an order counts in the period of its closed-at date
-- [ ] An unknown restaurant returns 404, and an invalid range or month returns 400
-- [ ] Each report responds interactively (well under a second) on a year of seeded data
+- [x] Revenue matches a hand-written SQL sum over the seeded data for the same range
+- [x] Average check per waiter lists every waiter with closed orders in the range, with correct counts and averages rounded to kopecks
+- [x] Top dishes returns at most 10 rows, ordered by quantity descending
+- [x] Open orders are excluded, and an order counts in the period of its closed-at date
+- [x] An unknown restaurant returns 404, and an invalid range or month returns 400
+- [x] Each report responds interactively (well under a second) on a year of seeded data

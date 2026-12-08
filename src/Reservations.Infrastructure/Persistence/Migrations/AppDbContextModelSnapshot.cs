@@ -194,8 +194,8 @@ namespace Reservations.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_orders_reservation_id");
 
-                    b.HasIndex("RestaurantId")
-                        .HasDatabaseName("ix_orders_restaurant_id");
+                    b.HasIndex("RestaurantId", "ClosedAt")
+                        .HasDatabaseName("ix_orders_restaurant_id_closed_at");
 
                     b.HasIndex("WaiterId", "ClosedAt")
                         .HasDatabaseName("ix_orders_waiter_id_closed_at");
