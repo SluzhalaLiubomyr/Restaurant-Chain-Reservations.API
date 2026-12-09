@@ -1,0 +1,710 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 5                                
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+● Reading the domain rules so the UI rules module mirrors them exactly.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now writing the rules module, time helper, API calls, and the actions UI.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && cat >>
+      src/lib/time.ts <<'EOF'…)
+  ⎿  Updated web\src\api\reservations.ts +15
+      53  export function getReservation(id: number, signal?: AbortSignal
+          ): Promise<Reservation> {
+      54    return unwrap(apiClient.GET('/reservations/{id}', { params: {
+           path: { id } }, signal }));
+      55  }
+      56 +                                                               
+      57 +/** Created → Confirmed, before the start. Returns the updated 
+         +reservation. */                                                
+      58 +export function confirmReservation(id: number): Promise<Reserva
+         +tion> {                                                        
+      59 +  return unwrap(apiClient.POST('/reservations/{id}/confirm', { 
+         +params: { path: { id } } }));                                  
+      60 +}                                                              
+      61 +                                                               
+      62 +/** Created | Confirmed → Cancelled, before the start and witho
+         +ut an order. Returns the updated reservation. */               
+      63 +export function cancelReservation(id: number): Promise<Reservat
+         +ion> {                                                         
+      64 +  return unwrap(apiClient.POST('/reservations/{id}/cancel', { p
+         +arams: { path: { id } } }));                                   
+      65 +}                                                              
+      66 +                                                               
+      67 +/** Created | Confirmed → NoShow, at or after the start and wit
+         +hout an order. Returns the updated reservation. */             
+      68 +export function markReservationNoShow(id: number): Promise<Rese
+         +rvation> {                                                     
+      69 +  return unwrap(apiClient.POST('/reservations/{id}/no-show', { 
+         +params: { path: { id } } }));                                  
+      70 +}                                                              
+  ⎿  Created web\src\lib\reservationRules.ts +57
+       1 +/**                                                            
+       2 + * UI mirror of the domain's reservation lifecycle (rule 5). Th
+         +ese pure functions only decide what the                        
+       3 + * card shows and enables; the server stays the authority and a
+         +nswers a 422 when a rule is broken.                            
+       4 + *                                                             
+       5 + * - Confirm: Created, before the start.                       
+       6 + * - Cancel: Created or Confirmed, before the start, without an
+         + order.                                                        
+       7 + * - No-show: Created or Confirmed, at or after the start, with
+         +out an order.                                                  
+       8 + *                                                             
+       9 + * "Before the start" means Kyiv now < startsAt; at exactly sta
+         +rtsAt the reservation has started.                             
+      10 + */                                                            
+      11 +import type { ReservationStatus } from '../api/reservations';  
+      12 +import { compareLocalDateTimes, type LocalDateTime } from './ti
+         +me';                                                           
+      13 +                                                               
+      14 +export type ReservationFacts = {                               
+      15 +  status: ReservationStatus;                                   
+      16 +  /** Kyiv local start, `YYYY-MM-DDTHH:mm:ss`. */              
+      17 +  startsAt: LocalDateTime;                                     
+      18 +  /** The reservation's order id, null while none has been open
+         +ed. */                                                         
+      19 +  orderId: number | null;                                      
+      20 +};                                                             
+      21 +                                                               
+      22 +export type ReservationAction = 'confirm' | 'cancel' | 'noShow'
+         +;                                                              
+      23 +                                                               
+      24 +/** All actions, in the order the card shows them. */          
+      25 +export const RESERVATION_ACTIONS: readonly ReservationAction[] 
+         += ['confirm', 'cancel', 'noShow'];                             
+      26 +                                                               
+      27 +/** True once Kyiv `now` has reached the start (the start insta
+         +nt itself counts as started). */                               
+      28 +export function hasStarted(r: Pick<ReservationFacts, 'startsAt'
+         +>, now: LocalDateTime): boolean {                              
+      29 +  return compareLocalDateTimes(now, r.startsAt) >= 0;          
+      30 +}                                                              
+      31 +                                                               
+      32 +function isActive(status: ReservationStatus) {                 
+      33 +  return status === 'Created' || status === 'Confirmed';       
+      34 +}                                                              
+      35 +                                                               
+      36 +export function canConfirm(r: ReservationFacts, now: LocalDateT
+         +ime): boolean {                                                
+      37 +  return r.status === 'Created' && !hasStarted(r, now);        
+      38 +}                                                              
+      39 +                                                               
+      40 +export function canCancel(r: ReservationFacts, now: LocalDateTi
+         +me): boolean {                                                 
+     … +17 lines (ctrl+o to expand)
+  ⎿  Updated web\src\lib\time.ts +38
+      105    const range = `${formatTime(hours.openTime)}–${formatTime(ho
+           urs.closeTime)}`;
+      106    return hours.closesAfterMidnight ? `${range} (closes after m
+           idnight)` : range;
+      107  }
+      108 +                                                              
+      109 +/** A local date-time without an offset, `YYYY-MM-DDTHH:mm:ss`
+          + (optionally with a fraction). */                             
+      110 +export type LocalDateTime = string;                           
+      111 +                                                              
+      112 +const kyivDateTimeFormatter = kyivFormatter({                 
+      113 +  year: 'numeric',                                            
+      114 +  month: '2-digit',                                           
+      115 +  day: '2-digit',                                             
+      116 +  hour: '2-digit',                                            
+      117 +  minute: '2-digit',                                          
+      118 +  second: '2-digit',                                          
+      119 +  hourCycle: 'h23',                                           
+      120 +});                                                           
+      121 +                                                              
+      122 +/** The current Europe/Kyiv wall-clock time, `YYYY-MM-DDTHH:mm
+          +:ss.fff`, whatever the browser's time zone. */                
+      123 +export function nowInKyiv(now: Date = new Date()): LocalDateTi
+          +me {                                                          
+      124 +  const parts = kyivDateTimeFormatter.formatToParts(now);     
+      125 +  const part = (type: Intl.DateTimeFormatPartTypes) => parts.f
+          +ind((p) => p.type === type)!.value;                           
+      126 +  const ms = String(now.getUTCMilliseconds()).padStart(3, '0')
+          +;                                                             
+      127 +  return `${part('year')}-${part('month')}-${part('day')}T${pa
+          +rt('hour')}:${part('minute')}:${part('second')}.${ms}`;       
+      128 +}                                                             
+      129 +                                                              
+      130 +const LOCAL_DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(
+          +?::(\d{2})(?:\.(\d{1,7}))?)?$/;                               
+      131 +                                                              
+      132 +/** A sortable key for a local date-time: missing seconds and 
+          +fractions are filled with zeros. */                           
+      133 +function localDateTimeKey(value: LocalDateTime): string {     
+      134 +  const match = LOCAL_DATE_TIME.exec(value);                  
+      135 +  if (!match) throw new RangeError(`Not a local date-time: ${v
+          +alue}`);                                                      
+      136 +  const [, date, hh, mm, ss = '00', fraction = ''] = match;   
+      137 +  return `${date}T${hh}:${mm}:${ss}.${fraction.padEnd(7, '0')}
+          +`;                                                            
+      138 +}                                                             
+      139 +                                                              
+      140 +/** Negative when `a` is earlier than `b`, zero when equal, po
+          +sitive when later. Both are wall-clock values. */             
+      141 +export function compareLocalDateTimes(a: LocalDateTime, b: Loc
+          +alDateTime): number {                                         
+      142 +  const ka = localDateTimeKey(a);                             
+      143 +  const kb = localDateTimeKey(b);                             
+      144 +  return ka < kb ? -1 : ka > kb ? 1 : 0;                      
+     … +1 line (ctrl+o to expand)
+  ⎿  Created web\src\lib\useKyivNow.ts +15
+       1 +import { useEffect, useState } from 'react';                   
+       2 +import { nowInKyiv, type LocalDateTime } from './time';        
+       3 +                                                               
+       4 +/**                                                            
+       5 + * The current Kyiv wall-clock time, refreshed every `intervalM
+         +s`, so time-gated UI                                           
+       6 + * (e.g. "Cancel" before the start, "No-show" after it) changes
+         + while the page stays open.                                    
+       7 + */                                                            
+       8 +export function useKyivNow(intervalMs = 15_000): LocalDateTime 
+         +{                                                              
+       9 +  const [now, setNow] = useState(() => nowInKyiv());           
+      10 +  useEffect(() => {                                            
+      11 +    const id = setInterval(() => setNow(nowInKyiv()), intervalM
+         +s);                                                            
+      12 +    return () => clearInterval(id);                            
+      13 +  }, [intervalMs]);                                            
+      14 +  return now;                                                  
+      15 +}                                                              
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && cat >
+      src/components/notifyError.tsx <<'EOF'
+      import { Stack, Text } from '@mantine/core';…)
+  ⎿  Created web\src\components\notifyError.tsx +32
+       1 +import { Stack, Text } from '@mantine/core';                   
+       2 +import { notifications } from '@mantine/notifications';        
+       3 +import { describeError, isApiError } from '../api/errors';     
+       4 +                                                               
+       5 +/**                                                            
+       6 + * Shows a failed change as a notification, following the error
+         + contract: the 422 detail as is,                               
+       7 + * a situation-specific text for 409 (`conflictMessage`), a gen
+         +eric text for network and 5xx errors,                          
+       8 + * and the traceId in small print.                             
+       9 + */                                                            
+      10 +export function notifyError(error: unknown, options: { title?: 
+         +string; conflictMessage?: string } = {}) {                     
+      11 +  const conflict = isApiError(error) && error.isConflict;      
+      12 +  const message = conflict && options.conflictMessage ? options
+         +.conflictMessage : describeError(error);                       
+      13 +  const traceId = isApiError(error) ? error.traceId : undefined
+         +;                                                              
+      14 +  notifications.show({                                         
+      15 +    color: conflict ? 'orange' : 'red',                        
+      16 +    title: options.title ?? 'Something went wrong',            
+      17 +    message: (                                                 
+      18 +      <Stack gap={4}>                                          
+      19 +        <Text size="sm">{message}</Text>                       
+      20 +        {traceId && (                                          
+      21 +          <Text size="xs" c="dimmed">                          
+      22 +            Trace id: {traceId}                                
+      23 +          </Text>                                              
+      24 +        )}                                                     
+      25 +      </Stack>                                                 
+      26 +    ),                                                         
+      27 +  });                                                          
+      28 +}                                                              
+      29 +                                                               
+      30 +export function notifySuccess(message: string) {               
+      31 +  notifications.show({ color: 'teal', message });              
+      32 +}                                                              
+  ⎿  Created web\src\features\reservation-card\ReservationActions.tsx +149
+        1 +import { useState } from 'react';                             
+        2 +import { Button, Group, Modal, Text } from '@mantine/core';   
+        3 +import { useMutation, useQueryClient } from '@tanstack/react-q
+          +uery';                                                        
+        4 +import {                                                      
+        5 +  cancelReservation,                                          
+        6 +  confirmReservation,                                         
+        7 +  markReservationNoShow,                                      
+        8 +  type Reservation,                                           
+        9 +} from '../../api/reservations';                              
+       10 +import { queryKeys } from '../../api/queryKeys';              
+       11 +import { isApiError } from '../../api/errors';                
+       12 +import { notifyError, notifySuccess } from '../../components/n
+          +otifyError';                                                  
+       13 +import { availableReservationActions, type ReservationAction }
+          + from '../../lib/reservationRules';                           
+       14 +import { formatDate, formatTime, datePart } from '../../lib/ti
+          +me';                                                          
+       15 +import { useKyivNow } from '../../lib/useKyivNow';            
+       16 +                                                              
+       17 +type ActionSpec = {                                           
+       18 +  label: string;                                              
+       19 +  color: string;                                              
+       20 +  variant: 'filled' | 'light' | 'outline';                    
+       21 +  run: (id: number) => Promise<Reservation>;                  
+       22 +  done: string;                                               
+       23 +  failed: string;                                             
+       24 +  /** Destructive actions ask first. */                       
+       25 +  confirm?: { title: string; body: (r: Reservation) => string;
+          + button: string };                                            
+       26 +};                                                            
+       27 +                                                              
+       28 +const actions: Record<ReservationAction, ActionSpec> = {      
+       29 +  confirm: {                                                  
+       30 +    label: 'Confirm',                                         
+       31 +    color: 'blue',                                            
+       32 +    variant: 'filled',                                        
+       33 +    run: confirmReservation,                                  
+       34 +    done: 'Reservation confirmed.',                           
+       35 +    failed: 'Could not confirm the reservation',              
+       36 +  },                                                          
+       37 +  cancel: {                                                   
+       38 +    label: 'Cancel reservation',                              
+       39 +    color: 'red',                                             
+       40 +    variant: 'outline',                                       
+     … +109 lines (ctrl+o to expand)
+
+● Wiring the actions into the card:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(web\src\features\reservation-card\ReservationCardPage.tsx)
+  ⎿  Added 1 line
+       9  import { ErrorState } from '../../components/ErrorState';
+      10  import { datePart, formatDate, formatDuration, formatTime } fro
+          m '../../lib/time';
+      11  import { StatusBadge, statusLabel } from '../reservations/Statu
+          sBadge';
+      12 +import { ReservationActions } from './ReservationActions';     
+      13 
+      14  /** The reservation card: one reservation in full, with its ord
+          er status. Keyed by the id in the URL. */
+      15  export function ReservationCardPage() {
+
+● Update(web\src\features\reservation-card\ReservationCardPage.tsx)
+  ⎿  Added 2 lines
+      79          <StatusBadge status={r.status} size="lg" />
+      80        </Group>
+      81 
+      82 +      <ReservationActions reservation={r} />                   
+      83 +                                                               
+      84        {isFinalStatus(r.status) && (
+      85          <Alert color="gray" title={`${statusLabel(r.status)} · 
+          read-only`} data-testid="final-status">
+      86            This reservation is {statusLabel(r.status).toLowerCas
+          e()}. Its status is final, so nothing more can be
+
+● Now the tests — rules unit tests first, exhaustive over status × time × order:
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && cat >
+      src/lib/reservationRules.test.ts <<'EOF'
+      import { describe, expect, it } from 'vitest';…)
+  ⎿  import { describe, expect, it } from 'vitest';
+     import {
+       addDays,
+     … +10 lines (ctrl+o to expand)
+  ⎿  Created web\src\lib\reservationRules.test.ts +97
+       1 +import { describe, expect, it } from 'vitest';                 
+       2 +import type { ReservationStatus } from '../api/reservations';  
+       3 +import {                                                       
+       4 +  availableReservationActions,                                 
+       5 +  canCancel,                                                   
+       6 +  canConfirm,                                                  
+       7 +  canMarkNoShow,                                               
+       8 +  hasStarted,                                                  
+       9 +  type ReservationAction,                                      
+      10 +} from './reservationRules';                                   
+      11 +                                                               
+      12 +const START = '2026-12-10T19:00:00';                           
+      13 +const BEFORE = '2026-12-10T18:59:59.999';                      
+      14 +const AT = '2026-12-10T19:00:00.000';                          
+      15 +const AFTER = '2026-12-10T19:00:00.001';                       
+      16 +                                                               
+      17 +const times = { before: BEFORE, at: AT, after: AFTER } as const
+         +;                                                              
+      18 +type When = keyof typeof times;                                
+      19 +                                                               
+      20 +/** The expected actions for every status × time × order combin
+         +ation, written out in full. */                                 
+      21 +const expected: Record<ReservationStatus, Record<When, { noOrde
+         +r: ReservationAction[]; withOrder: ReservationAction[] }>> = { 
+      22 +  Created: {                                                   
+      23 +    before: { noOrder: ['confirm', 'cancel'], withOrder: ['conf
+         +irm'] },                                                       
+      24 +    at: { noOrder: ['noShow'], withOrder: [] },                
+      25 +    after: { noOrder: ['noShow'], withOrder: [] },             
+      26 +  },                                                           
+      27 +  Confirmed: {                                                 
+      28 +    before: { noOrder: ['cancel'], withOrder: [] },            
+      29 +    at: { noOrder: ['noShow'], withOrder: [] },                
+      30 +    after: { noOrder: ['noShow'], withOrder: [] },             
+      31 +  },                                                           
+      32 +  Completed: {                                                 
+      33 +    before: { noOrder: [], withOrder: [] },                    
+      34 +    at: { noOrder: [], withOrder: [] },                        
+      35 +    after: { noOrder: [], withOrder: [] },                     
+      36 +  },                                                           
+      37 +  Cancelled: {                                                 
+      38 +    before: { noOrder: [], withOrder: [] },                    
+      39 +    at: { noOrder: [], withOrder: [] },                        
+      40 +    after: { noOrder: [], withOrder: [] },                     
+     … +57 lines (ctrl+o to expand)
+  ⎿  Updated web\src\lib\time.test.ts +30
+       8    formatTime,
+       9    isIsoDate,
+      10    todayInKyiv,
+      11 +  nowInKyiv,                                                   
+      12 +  compareLocalDateTimes,                                       
+      13  } from './time';
+      14 
+      15  describe('todayInKyiv', () => {
+     ...
+      100      );
+      101    });
+      102  });
+      103 +                                                              
+      104 +describe('nowInKyiv', () => {                                 
+      105 +  it('gives the Kyiv wall clock, not the browser zone or UTC',
+          + () => {                                                      
+      106 +    // 22:30:15.042 UTC = 00:30:15.042 next day in Kyiv (UTC+2
+          +).                                                            
+      107 +    expect(nowInKyiv(new Date('2026-12-09T22:30:15.042Z'))).to
+          +Be('2026-12-10T00:30:15.042');                                
+      108 +  });                                                         
+      109 +                                                              
+      110 +  it('writes midnight as 00, not 24', () => {                 
+      111 +    expect(nowInKyiv(new Date('2026-12-09T22:00:00Z'))).toBe('
+          +2026-12-10T00:00:00.000');                                    
+      112 +  });                                                         
+      113 +                                                              
+      114 +  it('follows summer time (UTC+3)', () => {                   
+      115 +    expect(nowInKyiv(new Date('2026-07-14T16:00:00Z'))).toBe('
+          +2026-07-14T19:00:00.000');                                    
+      116 +  });                                                         
+      117 +});                                                           
+      118 +                                                              
+      119 +describe('compareLocalDateTimes', () => {                     
+      120 +  it('orders by date, then time, then fraction', () => {      
+      121 +    expect(compareLocalDateTimes('2026-12-09T23:59:59', '2026-
+          +12-10T00:00:00')).toBeLessThan(0);                            
+      122 +    expect(compareLocalDateTimes('2026-12-10T19:00:00.001', '2
+          +026-12-10T19:00:00')).toBeGreaterThan(0);                     
+      123 +    expect(compareLocalDateTimes('2026-12-10T19:00', '2026-12-
+          +10T19:00:00.0000000')).toBe(0);                               
+      124 +  });                                                         
+      125 +                                                              
+      126 +  it('rejects a value with an offset or in another form', () =
+          +> {                                                           
+      127 +    expect(() => compareLocalDateTimes('2026-12-10T19:00:00Z',
+          + '2026-12-10T19:00:00')).toThrow(RangeError);                 
+      128 +    expect(() => compareLocalDateTimes('19:00', '2026-12-10T19
+          +:00:00')).toThrow(RangeError);                                
+      129 +  });                                                         
+      130 +});                                                           
+
+● Now the flow tests for confirm, cancel, no-show, double-submit, 422 and 409:
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && cat >
+      src/features/reservation-card/ReservationActions.test.tsx <<'EOF'
+      import { screen, waitFor…)
+  ⎿              >
+                   <path
+                     clip-rule="evenodd"
+     … +56 lines (ctrl+o to expand)
+  ⎿  Created web\src\features\reservation-card\ReservationActions.test.tsx
+     +272
+        1 +import { screen, waitFor, within } from '@testing-library/reac
+          +t';                                                           
+        2 +import userEvent from '@testing-library/user-event';          
+        3 +import { http, HttpResponse } from 'msw';                     
+        4 +import { describe, expect, it } from 'vitest';                
+        5 +import { apiUrl, server } from '../../test/server';           
+        6 +import { renderApp } from '../../test/render';                
+        7 +import { queryKeys } from '../../api/queryKeys';              
+        8 +                                                              
+        9 +const kyiv = { id: 1, name: 'Smak Kyiv', address: 'Sobornyi St
+          +, 44, Kyiv', openTime: '18:00:00', closeTime: '02:00:00', clos
+          +esAfterMidnight: true };                                      
+       10 +                                                              
+       11 +// Far from "now", so the time gating is stable whenever the t
+          +ests run.                                                     
+       12 +const FUTURE = { startsAt: '2099-12-10T19:00:00', endsAt: '209
+          +9-12-10T21:00:00' };                                          
+       13 +const PAST = { startsAt: '2020-12-10T19:00:00', endsAt: '2020-
+          +12-10T21:00:00' };                                            
+       14 +                                                              
+       15 +type Status = 'Created' | 'Confirmed' | 'Completed' | 'Cancell
+          +ed' | 'NoShow';                                               
+       16 +const reservation = (over: Partial<{ status: Status; startsAt:
+          + string; endsAt: string; orderId: number | null }> = {}) => ({
+       17 +  id: 12, customerId: 7, customerName: 'Taras Shevchuk', table
+          +Id: 3, tableNumber: 5, restaurantId: 1,                       
+       18 +  ...FUTURE, durationMinutes: 120, guestCount: 4, status: 'Cre
+          +ated' as Status, orderId: null as number | null,              
+       19 +  ...over,                                                    
+       20 +});                                                           
+       21 +                                                              
+       22 +/**                                                           
+       23 + * A tiny in-memory API for reservation 12: GET returns the cu
+          +rrent state, and the action                                   
+       24 + * endpoints apply the transition (or the `fail` answer). Coun
+          +ts every call.                                                
+       25 + */                                                           
+       26 +function serve(initial: ReturnType<typeof reservation>, fail?:
+          + { status: number; body: object; after?: Status }) {          
+       27 +  let current = initial;                                      
+       28 +  const calls = { get: 0, confirm: 0, cancel: 0, noShow: 0 }; 
+       29 +  const transition = (key: 'confirm' | 'cancel' | 'noShow', to
+          +: Status) => () => {                                          
+       30 +    calls[key] += 1;                                          
+       31 +    if (fail) {                                               
+       32 +      if (fail.after) current = { ...current, status: fail.aft
+          +er };                                                         
+       33 +      return HttpResponse.json(fail.body, { status: fail.statu
+          +s });                                                         
+       34 +    }                                                         
+       35 +    current = { ...current, status: to };                     
+       36 +    return HttpResponse.json(current);                        
+       37 +  };                                                          
+       38 +  server.use(                                                 
+       39 +    http.get(apiUrl('/restaurants/1'), () => HttpResponse.json
+          +(kyiv)),                                                      
+       40 +    http.get(apiUrl('/reservations/12'), () => {              
+     … +232 lines (ctrl+o to expand)
+
+● Notifications leak between tests (Mantine's store is global). Checking which
+  tests failed:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Notifications queue behind leftovers from earlier tests (default limit 5).
+  Cleaning the store after each test:
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && sed -i
+      "s#^import { server } from './server';#import { notifications } from
+      '@mantine/notificati…)
+  ⎿       × asks before cancelling, and "Keep reservation" sends nothing 10
+     8ms
+     ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated web\src\test\setup.ts +3
+      1  import '@testing-library/jest-dom/vitest';
+      2  import { cleanup } from '@testing-library/react';
+      3  import { afterAll, afterEach, beforeAll } from 'vitest';
+      4 +import { notifications } from '@mantine/notifications';         
+      5  import { server } from './server';
+      6 
+      7  // jsdom lacks these browser APIs, which Mantine uses.
+     ...
+      29  beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+      30  afterEach(() => {
+      31    cleanup();
+      32 +  // Mantine's notification store is global: without this, earl
+         +ier tests' notifications fill the queue.                       
+      33 +  notifications.clean();                                       
+      34    server.resetHandlers();
+      35  });
+      36  afterAll(() => server.close());
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && sed -i
+      "s/on Friday 10 December 2099 at 19:00/on Thursday 10 December 2099 at
+      19:00/" src/featur…)
+  ⎿   Test Files  8 passed (8)
+           Tests  139 passed (139)
+     - Using dynamic import() to code-split the application
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\reservation-card\ReservationActions.test.tsx
+     +1 -1
+       99 
+      100      await user.click(within(toolbar()!).getByRole('button', {
+           name: 'Cancel reservation' }));
+      101      const dialog = await screen.findByRole('dialog', { name: '
+           Cancel this reservation?' });
+      102 -    expect(dialog).toHaveTextContent("Taras Shevchuk's booking
+          - of table #5 on Friday 10 December 2099 at 19:00");           
+      102 +    expect(dialog).toHaveTextContent("Taras Shevchuk's booking
+          + of table #5 on Thursday 10 December 2099 at 19:00");         
+      103      await user.click(within(dialog).getByRole('button', { name
+           : 'Keep reservation' }));
+      104 
+      105      await waitFor(() => expect(screen.queryByRole('dialog')).n
+           ot.toBeInTheDocument());
+
+● All 139 tests pass, typecheck and build are clean. Running once more to check
+  for flakiness, then ticking off the plan:
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && npx
+      vitest run 2>&1 | grep -E "Tests |act\(" | head -5; cd .. && sed -i '/^##
+      Phase 5/,/^## Phas…)
+  ⎿        Tests  139 passed (139)
+     - [x] The rules module has unit tests for each status × time × order c
+     ombination, including the exact start-time boundary.
+     … +7 lines (ctrl+o to expand)
+  ⎿  Updated plans\restaurant-admin-web-ui.md +6 -6
+      112 
+      113  ### Acceptance criteria
+      114 
+      115 -- [ ] The rules module has unit tests for each status × time ×
+          - order combination, including the exact start-time boundary.  
+      116 -- [ ] Only allowed actions are rendered. Final statuses show n
+          -o actions.                                                    
+      117 -- [ ] Cancel and No-show require a confirmation dialog.       
+      118 -- [ ] A double submit is impossible while a request is in flig
+          -ht.                                                           
+      119 -- [ ] A 422 shows the server detail as is. A 409 notifies and 
+          -reloads the reservation.                                      
+      120 -- [ ] A flow test covers confirm, cancel and no-show against M
+          -SW.                                                           
+      115 +- [x] The rules module has unit tests for each status × time ×
+          + order combination, including the exact start-time boundary.  
+      116 +- [x] Only allowed actions are rendered. Final statuses show n
+          +o actions.                                                    
+      117 +- [x] Cancel and No-show require a confirmation dialog.       
+      118 +- [x] A double submit is impossible while a request is in flig
+          +ht.                                                           
+      119 +- [x] A 422 shows the server detail as is. A 409 notifies and 
+          +reloads the reservation.                                      
+      120 +- [x] A flow test covers confirm, cancel and no-show against M
+          +SW.                                                           
+      121 
+      122  ---
+      123 
+
+● Phase 5 is done. The reservation card now shows only the status actions the
+  server would allow, and runs them. All 139 tests pass on two runs, and the
+  typecheck and production build are clean. I ticked off the Phase 5 checkboxes
+  in plans/restaurant-admin-web-ui.md.
+
+  Which actions show:
+  - Confirm: a Created reservation before its start.
+  - Cancel: a Created or Confirmed reservation before its start, with no order.
+  - No-show: a Created or Confirmed reservation at or after its start, with no
+    order. The start minute itself counts as started, the same as the backend.
+  - Nothing for Completed, Cancelled and No-show reservations, or for a
+    Confirmed one that already has an order.
+
+  The current Kyiv time is re-read every 15 seconds, so if the card stays open
+  past the start, Cancel gives way to No-show without a reload.
+
+  On the card:
+  - Confirm runs straight away. Cancel and No-show open a dialog that names the
+    customer, table and time; "Keep reservation" closes it without sending
+    anything.
+  - While a request is running, the clicked button shows a spinner and every
+    other action button and the dialog are disabled, so the same change can't be
+    sent twice.
+  - On success, a notification appears, the card shows what the server returned,
+    and the cached day lists are refreshed.
+  - On a 422, the notification shows the server's message unchanged.
+  - On a 409, it says the reservation was changed elsewhere.
+  - After a 404, 409 or 422 the reservation is reloaded. A server or network
+    error shows a generic message with the trace id and leaves the card as it
+    was.
+
+  Changes outside the new files:
+  - src/lib/time.ts has two new helpers: one for the current Kyiv time and one
+    for comparing date-times.
+  - src/test/setup.ts now clears notifications after each test. Mantine keeps
+    them in one shared store with room for 5, so notifications left over from
+    earlier tests were hiding new ones.
+  - No new packages: the confirmation dialog uses Mantine's built-in modal
+    instead of adding @mantine/modals.
+
+  Tests:
+  - Rules: every combination of status (5), timing (a millisecond before the
+    start, exactly at it, a millisecond after) and order/no order, plus date
+    rollover and fractional-second start times.
+  - Time helpers: Kyiv "now" against the browser's time zone, midnight written
+    as 00, and summer time.
+  - Card flows (ReservationActions.test.tsx): confirm, cancel and no-show, the
+    keep and confirm buttons in the dialog, no actions for final statuses or
+    when an order exists, double-click blocked in both the toolbar and the
+    dialog, and the 422, 409 and 500 cases.
+
+  The flow tests use start times in 2020 and 2099 rather than a mocked clock, so
+  whether the reservation has started doesn't depend on when the tests run.
+
+  New files in web/src:
+  - lib/reservationRules.ts
+  - lib/useKyivNow.ts
+  - components/notifyError.tsx
+  - features/reservation-card/ReservationActions.tsx
+  - the tests: lib/reservationRules.test.ts and
+    features/reservation-card/ReservationActions.test.tsx
+
+  Nothing is committed yet.
+
+✻ Baked for 3m 31s · done 8:32 PM
+
+❯ commit                                                                        
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Everything since the phase 12 commit is still uncommitted, including the whole
+  web/ folder (UI phases 1–5), so this has to be a single commit. Checking what
+  would be staged:
+  Ran 1 shell command (ctrl+o to expand)
+
+● Nothing secret or generated (no node_modules, dist, bin/obj, or .env). You're
+  on main, so I'll put this on a branch first.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed everything as bc28124 on a new branch, admin-web-ui. Nothing is
+  left uncommitted and nothing was pushed.
+
+  It's one commit for UI phases 1–5, not phase 5 alone. Nothing had been
+  committed since API phase 12, and the whole web/ folder was new to git, so
+  phase 5 couldn't be split out cleanly. The commit message lists each phase. It
+  also includes:
+  - the backend reservation fields from phase 4 and their new test project;
+  - the frontend PRD and plans;
+  - the new AI session logs;
+  - the removal of the old prd/restaurant-chain-reservations-api.md. A copy
+    named prd-restaurant-chain-reservations-api.md is still in the repo.
+
+  Why a branch: your earlier phases went straight onto main, but my default is
+  not to commit directly to the main branch. If you'd rather keep everything on
+  main, run git switch main && git merge admin-web-ui. That's a fast-forward, so
+  main ends up exactly as if I'd committed there.
+
+  The many "LF will be replaced by CRLF" warnings during the commit are only
+  Windows line-ending notices and changed nothing.
+
+✻ Worked for 26s · done 8:34 PM
+
+❯ merge it into main                                                            
+
+  Merged admin-web-ui (ctrl+o to expand)
+
+● main now includes the commit: bc28124 Restaurant administrator web UI: phases 
+  1-5 sits on top of API phase 12. It was a straight fast-forward with no
+  conflicts, and the working tree is clean.
+
+  A correction to what I said earlier: prd/restaurant-chain-reservations-api.md
+  wasn't removed. It moved to plans/restaurant-chain-reservations-api.md with
+  the same content.
+
+  - Not pushed: your local main is one commit ahead of origin/main. Run git push
+    when you want it on the remote.
+  - Old branch: admin-web-ui still exists but has nothing main lacks. Delete it
+    with git branch -d admin-web-ui if you don't need it.
+
+✻ Cogitated for 7s · done 8:36 PM
+
+❯ push it                                                                       
+
+  Pushed to main (ctrl+o to expand)
+
+● I pushed main to GitHub: origin/main went from 7bdbdcb to bc28124, and your
+  local main now matches it.
+
+  The local admin-web-ui branch is still there and was not pushed. Delete it
+  with git branch -d admin-web-ui if you don't need it.
+
+✻ Baked for 6s · done 8:37 PM

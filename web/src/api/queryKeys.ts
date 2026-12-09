@@ -1,3 +1,4 @@
+import type { AvailableTablesSearch } from './availability';
 import type { DayReservationsFilter } from './reservations';
 
 /** TanStack Query keys, built in one place so invalidation stays consistent. */
@@ -13,4 +14,10 @@ export const queryKeys = {
       { restaurantId: filter.restaurantId, date: filter.date, status: filter.status ?? null, page: filter.page, pageSize: filter.pageSize },
     ] as const,
   reservation: (id: number) => ['reservations', 'detail', id] as const,
+  availableTables: (search: AvailableTablesSearch) =>
+    [
+      'availability',
+      search.restaurantId,
+      { startsAt: search.startsAt, durationMinutes: search.durationMinutes, guests: search.guests },
+    ] as const,
 };

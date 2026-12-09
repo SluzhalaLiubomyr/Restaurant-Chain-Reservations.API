@@ -1,0 +1,553 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 6                                
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● Reading the backend's overnight/opening-hours logic so the UI slots match it
+  exactly.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Note: the API reads Date=D, Time=01:00 as calendar D 01:00 (which belongs to
+  D−1's opening), so the UI will send the slot's real calendar date. Checking
+  error helpers and the list component next.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Now writing the time-module additions (slots, startsAt, booking window).
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && cat >>
+      src/lib/time.ts <<'EOF'…)
+  ⎿  Updated web\src\lib\time.ts +131
+      143    const kb = localDateTimeKey(b);
+      144    return ka < kb ? -1 : ka > kb ? 1 : 0;
+      145  }
+      146 +                                                              
+      147 +// -----------------------------------------------------------
+          +----------------------------------                            
+      148 +// Booking: start-time slots inside opening hours and the book
+          +able window.                                                  
+      149 +// -----------------------------------------------------------
+          +----------------------------------                            
+      150 +                                                              
+      151 +/** Start times are offered in 15-minute steps. */            
+      152 +export const SLOT_STEP_MINUTES = 15;                          
+      153 +/** A reservation can start at most 30 days after now (the API
+          +'s booking window). */                                        
+      154 +export const BOOKING_HORIZON_DAYS = 30;                       
+      155 +/** Visit length limits and default, in minutes, as the API en
+          +forces them. */                                               
+      156 +export const MIN_DURATION_MINUTES = 30;                       
+      157 +export const MAX_DURATION_MINUTES = 360;                      
+      158 +export const DEFAULT_DURATION_MINUTES = 120;                  
+      159 +                                                              
+      160 +const MINUTES_PER_DAY = 24 * 60;                              
+      161 +                                                              
+      162 +export type OpeningHours = {                                  
+      163 +  /** `HH:mm[:ss]` */                                         
+      164 +  openTime: string;                                           
+      165 +  /** `HH:mm[:ss]` */                                         
+      166 +  closeTime: string;                                          
+      167 +  closesAfterMidnight: boolean;                               
+      168 +};                                                            
+      169 +                                                              
+      170 +/** Minutes since midnight of a time of day, `HH:mm[:ss]`. */ 
+      171 +function minutesOfDay(time: string): number {                 
+      172 +  const match = /^(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(
+          +time);                                                        
+      173 +  if (!match) throw new RangeError(`Not a time of day: ${time}
+          +`);                                                           
+      174 +  return Number(match[1]) * 60 + Number(match[2]);            
+      175 +}                                                             
+      176 +                                                              
+      177 +const pad2 = (n: number) => String(n).padStart(2, '0');       
+      178 +                                                              
+      179 +/**                                                           
+      180 + * The local date-time `minutes` after midnight of `date`, `YY
+          +YY-MM-DDTHH:mm:00`.                                           
+      181 + * Values of a day or more roll over to the following days.   
+      182 + */                                                           
+     … +94 lines (ctrl+o to expand)
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && node -
+      <<'EOF'
+      const fs=require('fs');const p='src/lib/time.ts';let
+      s=fs.readFileSync(p,'utf8');…)
+  ⎿  Updated web\src\lib\time.ts +3 -4
+      196  }
+      197 
+      198  /**
+      199 - * The opening window that opens on `date`, as minutes from th
+          -at day's midnight. The end can pass                           
+      199 + * The daily opening window, as minutes from the midnight of t
+          +he day it opens. The end can pass                             
+      200   * 24:00 for a restaurant that closes after midnight. Equal op
+           en and close times mean open around
+      201   * the clock (the API treats them that way).
+      202   */
+      203 -export function openingWindow(date: IsoDate, hours: OpeningHou
+          -rs): { opensAt: number; closesAt: number; aroundTheClock: bool
+          -ean } {                                                       
+      204 -  void date;                                                  
+      203 +export function openingWindow(hours: OpeningHours): { opensAt:
+          + number; closesAt: number; aroundTheClock: boolean } {        
+      204    const open = minutesOfDay(hours.openTime);
+      205    const close = minutesOfDay(hours.closeTime);
+      206    if (open === close) return { opensAt: 0, closesAt: MINUTES_P
+           ER_DAY, aroundTheClock: true };
+     ...
+      242    now?: LocalDateTime;
+      243  }): TimeSlot[] {
+      244    const { date, hours, durationMinutes, now } = options;
+      246 -  const window = openingWindow(date, hours);                  
+      245 +  const window = openingWindow(hours);                        
+      246    const first = Math.ceil(window.opensAt / SLOT_STEP_MINUTES)
+           * SLOT_STEP_MINUTES;
+      247    // Around the clock, any visit fits; only the day's own star
+           ts are listed.
+      248    const last = window.aroundTheClock ? MINUTES_PER_DAY - SLOT_
+           STEP_MINUTES : window.closesAt - durationMinutes;
+
+● Now the unit tests for these helpers.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && cat >
+      src/lib/bookingTime.test.ts <<'EOF'
+      import { describe, expect, it } from 'vitest';…)
+  ⎿   RUN  v5.1.2 C:/Programs/study/Restaurant Chain Reservations.API/web
+     … +5 lines (ctrl+o to expand)
+  ⎿  Created web\src\lib\bookingTime.test.ts +173
+        1 +import { describe, expect, it } from 'vitest';                
+        2 +import {                                                      
+        3 +  bookableDateRange,                                          
+        4 +  buildStartsAt,                                              
+        5 +  isDateInRange,                                              
+        6 +  isWithinBookingWindow,                                      
+        7 +  latestBookableStart,                                        
+        8 +  openingWindow,                                              
+        9 +  startTimeSlots,                                             
+       10 +} from './time';                                              
+       11 +                                                              
+       12 +const daytime = { openTime: '10:00:00', closeTime: '22:00:00',
+          + closesAfterMidnight: false };                                
+       13 +const overnight = { openTime: '18:00:00', closeTime: '02:00:00
+          +', closesAfterMidnight: true };                               
+       14 +const aroundTheClock = { openTime: '00:00:00', closeTime: '00:
+          +00:00', closesAfterMidnight: true };                          
+       15 +                                                              
+       16 +const times = (slots: { time: string }[]) => slots.map((s) => 
+          +s.time);                                                      
+       17 +                                                              
+       18 +describe('buildStartsAt', () => {                             
+       19 +  it('joins a date and a time without an offset', () => {     
+       20 +    expect(buildStartsAt('2026-12-10', '19:30')).toBe('2026-12
+          +-10T19:30:00');                                               
+       21 +  });                                                         
+       22 +                                                              
+       23 +  it('drops seconds', () => {                                 
+       24 +    expect(buildStartsAt('2026-12-10', '07:05:59')).toBe('2026
+          +-12-10T07:05:00');                                            
+       25 +  });                                                         
+       26 +                                                              
+       27 +  it('never adds a zone designator or offset', () => {        
+       28 +    expect(buildStartsAt('2026-03-29', '03:30')).toMatch(/^\d{
+          +4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);                          
+       29 +  });                                                         
+       30 +                                                              
+       31 +  it('rejects malformed input', () => {                       
+       32 +    expect(() => buildStartsAt('2026-02-30', '10:00')).toThrow
+          +(RangeError);                                                 
+       33 +    expect(() => buildStartsAt('2026-12-10', '7:00')).toThrow(
+          +RangeError);                                                  
+       34 +  });                                                         
+       35 +});                                                           
+       36 +                                                              
+       37 +describe('openingWindow', () => {                             
+       38 +  it('is the plain range for a restaurant that closes the same
+          + day', () => {                                                
+       39 +    expect(openingWindow(daytime)).toEqual({ opensAt: 600, clo
+          +sesAt: 1320, aroundTheClock: false });                        
+       40 +  });                                                         
+     … +133 lines (ctrl+o to expand)
+
+● Time module passes. Now the API function, the search form, and the page.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && cat >
+      src/api/availability.ts <<'EOF'
+      import { apiClient, unwrap } from './client';…)
+  ⎿  1:import type { AvailableTablesSearch } from './availability';
+  ⎿  Created web\src\api\availability.ts +36
+       1 +import { apiClient, unwrap } from './client';                  
+       2 +import type { components } from './schema';                    
+       3 +                                                               
+       4 +export type Table = components['schemas']['TableResponse'];    
+       5 +                                                               
+       6 +export type AvailableTablesSearch = {                          
+       7 +  restaurantId: number;                                        
+       8 +  /** The real start, Kyiv wall-clock, `YYYY-MM-DDTHH:mm:00` (o
+         +n the next calendar day for an after-midnight slot). */        
+       9 +  startsAt: string;                                            
+      10 +  durationMinutes: number;                                     
+      11 +  guests: number;                                              
+      12 +};                                                             
+      13 +                                                               
+      14 +/**                                                            
+      15 + * Tables of the restaurant that can be booked for the slot, or
+         +dered by number. Empty when the slot is                        
+      16 + * fully booked, outside opening hours or outside the booking w
+         +indow.                                                         
+      17 + *                                                             
+      18 + * The API reads `Date` + `Time` as a calendar date-time and fi
+         +nds the opening it falls in itself,                            
+      19 + * so the real start's own date is sent (for 01:00 after the ev
+         +ening of the 10th, that is the 11th).                          
+      20 + */                                                            
+      21 +export function searchAvailableTables(search: AvailableTablesSe
+         +arch, signal?: AbortSignal): Promise<Table[]> {                
+      22 +  return unwrap(                                               
+      23 +    apiClient.GET('/restaurants/{restaurantId}/available-tables
+         +', {                                                           
+      24 +      params: {                                                
+      25 +        path: { restaurantId: search.restaurantId },           
+      26 +        query: {                                               
+      27 +          Date: search.startsAt.slice(0, 10),                  
+      28 +          Time: search.startsAt.slice(11, 16),                 
+      29 +          Duration: search.durationMinutes,                    
+      30 +          Guests: search.guests,                               
+      31 +        },                                                     
+      32 +      },                                                       
+      33 +      signal,                                                  
+      34 +    }),                                                        
+      35 +  ).then((tables) => [...tables].sort((a, b) => a.number - b.nu
+         +mber));                                                        
+      36 +}                                                              
+  ⎿  Updated web\src\api\queryKeys.ts +1
+      1 +import type { AvailableTablesSearch } from './availability';    
+      2  import type { DayReservationsFilter } from './reservations';
+      3 
+      4  /** TanStack Query keys, built in one place so invalidation stay
+         s consistent. */
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Repo stores LF with autocrlf, so mixed working-tree endings are harmless.
+  Adding the query key with Edit.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(web\src\api\queryKeys.ts)
+  ⎿  Added 6 lines
+      14        { restaurantId: filter.restaurantId, date: filter.date, s
+          tatus: filter.status ?? null, page: filter.page, pageSize: filt
+          er.pageSize },
+      15      ] as const,
+      16    reservation: (id: number) => ['reservations', 'detail', id] a
+          s const,
+      17 +  availableTables: (search: AvailableTablesSearch) =>          
+      18 +    [                                                          
+      19 +      'availability',                                          
+      20 +      search.restaurantId,                                     
+      21 +      { startsAt: search.startsAt, durationMinutes: search.dura
+         +tionMinutes, guests: search.guests },                          
+      22 +    ] as const,                                                
+      23  };
+
+● Write(web\src\features\new-reservation\AvailableTableSearch.tsx)
+  ⎿  Wrote 289 lines to
+     web\src\features\new-reservation\AvailableTableSearch.tsx
+       1 import { useState } from 'react';
+       2 import {
+       3   Alert,
+       4   Button,
+       5   Center,
+       6   Group,
+       7   Loader,
+       8   NativeSelect,
+       9   NumberInput,
+      10   SegmentedControl,
+     … +279 lines (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && node -
+      <<'EOF'
+      const fs=require('fs');const
+      p='src/features/new-reservation/AvailableTableSearch…)
+  ⎿  Updated web\src\features\new-reservation\AvailableTableSearch.tsx +11
+     -4
+      1 -import { useState } from 'react';                               
+      1 +import { useState, type ChangeEvent } from 'react';             
+      2  import {
+      3    Alert,
+      4    Button,
+     ...
+      30    SLOT_STEP_MINUTES,
+      31    startTimeSlots,
+      32    type IsoDate,
+      33 +  type TimeSlot,                                               
+      34  } from '../../lib/time';
+      35  import { useKyivNow } from '../../lib/useKyivNow';
+      36 
+     ...
+      38  const CUSTOM = 'custom';
+      39  export const MAX_GUESTS = 100;
+      40 
+      41 +/** e.g. "19:30", or "01:00 (after midnight)" for a start that 
+         +belongs to the evening before. */                              
+      42 +const slotLabel = (slot: TimeSlot) => (slot.afterMidnight ? `${
+         +slot.time} (after midnight)` : slot.time);                     
+      43 +                                                               
+      44  const isWhole = (value: number | string, min: number, max: numb
+          er): value is number =>
+      45    typeof value === 'number' && Number.isInteger(value) && value
+           >= min && value <= max;
+      46 
+     ...
+      115      { value: '', label: slots.length === 0 ? 'No start times a
+           vailable' : 'Pick a start time', disabled: true },
+      116      ...slots.map((s) => ({
+      117        value: String(s.offsetMinutes),
+      114 -      label: s.afterMidnight ? `${s.time} (after midnight)` : 
+          -s.time,                                                       
+      118 +      label: slotLabel(s),                                    
+      119      })),
+      120    ];
+      121 
+     ...
+      136          <NativeSelect
+      137            label="Start time"
+      138            value={slot ? String(slot.offsetMinutes) : ''}
+      135 -          onChange={edit((event: React.ChangeEvent<HTMLSelectE
+          -lement>) =>                                                   
+      139 +          onChange={edit((event: ChangeEvent<HTMLSelectElement
+          +>) =>                                                         
+      140              setOffset(event.currentTarget.value === '' ? null
+           : Number(event.currentTarget.value)),
+      141            )}
+      142            data={slotOptions}
+     ...
+      214          <SearchResults
+      215            search={submitted}
+      216            date={date}
+     … +26 lines (ctrl+o to expand)
+
+● Now the page, route, and the day-view button.
+
+● Write(web\src\features\new-reservation\NewReservationPage.tsx)
+  ⎿  Wrote 87 lines to
+     web\src\features\new-reservation\NewReservationPage.tsx
+      1 import { Anchor, Card, Center, Loader, Stack, Text, Title } from
+        '@mantine/core';
+      2 import { useQuery } from '@tanstack/react-query';
+      3 import { Link, useParams, useSearchParams } from 'react-router';
+      4 import { getRestaurant } from '../../api/restaurants';
+      5 import { queryKeys } from '../../api/queryKeys';
+      6 import { isApiError } from '../../api/errors';
+      7 import { ErrorState } from '../../components/ErrorState';
+      8 import { formatOpeningHours, isIsoDate, todayInKyiv } from '../..
+        /lib/time';
+     … +79 lines (ctrl+o to expand)
+
+● Update(web\src\app\AppRoutes.tsx)
+  ⎿  Added 1 line
+      11        <Route element={<AppLayout />}>
+      12          <Route index element={<RestaurantPickerPage />} />
+      13          <Route path="restaurants/:restaurantId/day" element={<D
+          ayViewPage />} />
+      14 +        <Route path="restaurants/:restaurantId/reservations/new
+         +" element={<NewReservationPage />} />                          
+      15          <Route path="reservations/:reservationId" element={<Res
+          ervationCardPage />} />
+      16          <Route path="*" element={<NotFoundPage />} />
+      17        </Route>
+
+● Update(web\src\app\AppRoutes.tsx)
+  ⎿  Added 1 line
+      3  import { RestaurantPickerPage } from '../features/restaurants/Re
+         staurantPickerPage';
+      4  import { DayViewPage } from '../features/day-view/DayViewPage';
+      5  import { ReservationCardPage } from '../features/reservation-car
+         d/ReservationCardPage';
+      6 +import { NewReservationPage } from '../features/new-reservation/
+        +NewReservationPage';                                            
+      7  import { NotFoundPage } from './NotFoundPage';
+      8 
+      9  export function AppRoutes() {
+
+● Day view button next to the day heading:
+
+● Update(web\src\features\day-view\DayViewPage.tsx)
+  ⎿  Added 14 lines, removed 9 lines
+      107          </Button>
+      108        </Group>
+      109 
+      110 -      <Title order={3} size="h4">                             
+      111 -        {formatDate(date)}                                    
+      112 -        {date === today && (                                  
+      113 -          <Text span c="dimmed" fw={400} inherit>             
+      114 -            {' '}                                             
+      115 -            · today                                           
+      116 -          </Text>                                             
+      117 -        )}                                                    
+      118 -      </Title>                                                
+      110 +      <Group justify="space-between" wrap="wrap">             
+      111 +        <Title order={3} size="h4">                           
+      112 +          {formatDate(date)}                                  
+      113 +          {date === today && (                                
+      114 +            <Text span c="dimmed" fw={400} inherit>           
+      115 +              {' '}                                           
+      116 +              · today                                         
+      117 +            </Text>                                           
+      118 +          )}                                                  
+      119 +        </Title>                                              
+      120 +        <Button component={Link} to={`/restaurants/${restauran
+          +tId}/reservations/new?date=${date}`}>                         
+      121 +          New reservation                                     
+      122 +        </Button>                                             
+      123 +      </Group>                                                
+      124 
+      125        <DayReservationList
+      126          filter={{ restaurantId, date, status, page, pageSize }
+           }
+  Ran 1 shell command (ctrl+o to expand)
+
+● Typecheck is clean. Writing the flow tests.
+
+● Write(web\src\features\new-reservation\NewReservationPage.test.tsx)
+  ⎿  Wrote 308 lines to
+     web\src\features\new-reservation\NewReservationPage.test.tsx
+      1 import { screen, waitFor, within } from '@testing-library/react';
+      2 import userEvent from '@testing-library/user-event';
+      3 import { http, HttpResponse } from 'msw';
+      4 import { afterEach, beforeEach, describe, expect, it, vi } from '
+        vitest';
+      5 import { apiUrl, server } from '../../test/server';
+      6 import { renderApp } from '../../test/render';
+      7 
+      8 const lviv = { id: 2, name: 'Smak Lviv', address: 'Hrushevskoho S
+        t, 8, Lviv', openTime: '10:00:00', closeTime: '22:00:00', closesA
+     … +301 lines (~13 KB) (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● 13 of 14 pass; the calendar's next-month control has no accessible name by
+  default. Checking its markup.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Adding accessible labels to the calendar navigation (also a real a11y
+  improvement):
+
+● Update(web\src\features\new-reservation\AvailableTableSearch.tsx)
+  ⎿  Added 1 line
+      130            maxDate={range.maxDate}
+      131            valueFormat="ddd D MMM YYYY"
+      132            firstDayOfWeek={1}
+      133 +          ariaLabels={{ previousMonth: 'Previous month', nextM
+          +onth: 'Next month' }}                                         
+      134            w={180}
+      135            error={fieldError('date')}
+      136          />
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 180 tests pass. Running the production build and checking whether a local
+  API is up for a live check.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Build succeeds (the chunk-size warning was already there). The API isn't
+  running locally, so I couldn't check against the real API. Marking phase 6
+  done in the plan:
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && node -
+      <<'EOF'
+      const fs=require('fs');const p='plans/restaurant-admin-web-ui.md';let
+      s=fs.readFileSy…)
+  ⎿  warning: in the working copy of 'web/src/api/queryKeys.ts', LF will be
+      replaced by CRLF the next time Git touches it
+     warning: in the working copy of 'web/src/lib/time.ts', LF will be repl
+     … +16 lines (ctrl+o to expand)
+  ⎿  Updated plans\restaurant-admin-web-ui.md +6 -6
+      131 
+      132  ### Acceptance criteria
+      133 
+      134 -- [ ] The time module's unit tests cover slot generation for n
+          -ormal and overnight hours, `startsAt` building without an offs
+          -et, and the 30-day window edges.                              
+      135 -- [ ] Dates outside the bookable window are disabled.         
+      136 -- [ ] Only valid 15-minute slots are offered.                 
+      137 -- [ ] Results are ordered by table number and show seats.     
+      138 -- [ ] The empty result shows the explanatory message.         
+      139 -- [ ] Changing any input clears previous results (tested).    
+      134 +- [x] The time module's unit tests cover slot generation for n
+          +ormal and overnight hours, `startsAt` building without an offs
+          +et, and the 30-day window edges.                              
+      135 +- [x] Dates outside the bookable window are disabled.         
+      136 +- [x] Only valid 15-minute slots are offered.                 
+      137 +- [x] Results are ordered by table number and show seats.     
+      138 +- [x] The empty result shows the explanatory message.         
+      139 +- [x] Changing any input clears previous results (tested).    
+      140 
+      141  ---
+      142 
+
+● Phase 6 (available-table search) is done. The day view now has a New 
+  reservation button that opens a table-search page for that restaurant and day.
+  All 180 frontend tests pass, along with the typecheck and the production
+  build. The API wasn't running locally, so I haven't tried it against the real
+  backend. Nothing is committed.
+
+  What the search does:
+  - Date: pre-filled from the day view. Only today through today + 30 days (Kyiv
+    time) can be picked.
+  - Start time: 15-minute steps from opening time, as long as the whole visit
+    ends by closing. So the list changes with the duration: a 2h visit at a
+    10:00–22:00 restaurant can start at 20:00 at the latest. Past times today
+    and times more than 30 days ahead aren't offered. Restaurants that close
+    after midnight keep going past midnight, shown as e.g. "01:00 (after
+    midnight)".
+  - Duration: presets of 1h, 1.5h, 2h and 3h (2h by default), plus a custom
+    value from 30 to 360 minutes.
+  - Results: free tables listed by table number with their seat counts. When
+    nothing is free, a message gives the likely reasons: fully booked, outside
+    opening hours, or outside the booking window.
+  - No stale results: changing any input clears them, and searching again always
+    asks the server instead of reusing an older answer.
+  - Errors: validation errors appear next to the matching field, other errors
+    show a retry button, and an unknown restaurant shows a "not found" page.
+
+  The after-midnight times needed care. The API reads Date=D&Time=01:00 as 01:00
+  on day D itself, which belongs to the previous evening's opening. The PRD
+  says the endpoint treats it as part of D's opening, but the code doesn't. So
+  for "01:00 after the evening of the 12th", the UI sends
+  Date=2026-12-13&Time=01:00, and a test checks this. Booking in phase 7 will
+  use the same real date and time.
+
+  One thing the PRD doesn't spell out: just after midnight, a restaurant that
+  closes after midnight still has bookable times left from the evening before. I
+  let yesterday stay selectable until those run out, so a 00:45 booking is
+  still possible at 00:30. Otherwise every past date is disabled, as the PRD
+  says.
+
+  Files:
+  - New code: web/src/features/new-reservation/ (the page and the search form,
+    AvailableTableSearch, which phases 7 and 8 can reuse) and
+    web/src/api/availability.ts.
+  - Changed: web/src/lib/time.ts, web/src/api/queryKeys.ts,
+    web/src/app/AppRoutes.tsx and web/src/features/day-view/DayViewPage.tsx.
+  - Tests: 27 unit tests in web/src/lib/bookingTime.test.ts for the time and
+    date rules, and 14 flow tests in NewReservationPage.test.tsx.
+  - The phase 6 checkboxes in plans/restaurant-admin-web-ui.md are ticked.
+  - I also gave the calendar's month arrows accessible labels.
+
+  The PRD's line about how the endpoint reads after-midnight times is worth
+  correcting.
+
+✻ Churned for 5m 22s · done 8:48 PM
+
+※ recap: Phase 6 of the admin web UI is done: a New reservation page that searches for free tables, with all tests and the build passing. Next, you review and commit it, then move on to phase 7, booking. (turn off recaps in /config)

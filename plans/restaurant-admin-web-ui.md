@@ -131,12 +131,12 @@ A "New reservation" button on the day view opens the new-reservation flow, pre-f
 
 ### Acceptance criteria
 
-- [ ] The time module's unit tests cover slot generation for normal and overnight hours, `startsAt` building without an offset, and the 30-day window edges.
-- [ ] Dates outside the bookable window are disabled.
-- [ ] Only valid 15-minute slots are offered.
-- [ ] Results are ordered by table number and show seats.
-- [ ] The empty result shows the explanatory message.
-- [ ] Changing any input clears previous results (tested).
+- [x] The time module's unit tests cover slot generation for normal and overnight hours, `startsAt` building without an offset, and the 30-day window edges.
+- [x] Dates outside the bookable window are disabled.
+- [x] Only valid 15-minute slots are offered.
+- [x] Results are ordered by table number and show seats.
+- [x] The empty result shows the explanatory message.
+- [x] Changing any input clears previous results (tested).
 
 ---
 

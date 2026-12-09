@@ -107,15 +107,20 @@ function DayView({ restaurantId }: { restaurantId: number }) {
         </Button>
       </Group>
 
-      <Title order={3} size="h4">
-        {formatDate(date)}
-        {date === today && (
-          <Text span c="dimmed" fw={400} inherit>
-            {' '}
-            · today
-          </Text>
-        )}
-      </Title>
+      <Group justify="space-between" wrap="wrap">
+        <Title order={3} size="h4">
+          {formatDate(date)}
+          {date === today && (
+            <Text span c="dimmed" fw={400} inherit>
+              {' '}
+              · today
+            </Text>
+          )}
+        </Title>
+        <Button component={Link} to={`/restaurants/${restaurantId}/reservations/new?date=${date}`}>
+          New reservation
+        </Button>
+      </Group>
 
       <DayReservationList
         filter={{ restaurantId, date, status, page, pageSize }}
