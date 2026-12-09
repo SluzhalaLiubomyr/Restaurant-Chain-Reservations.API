@@ -1,0 +1,789 @@
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd\restaurant-chain-reservations-api.md Do phase 10                         
+  ⎿  Read prd\restaurant-chain-reservations-api.md (252 lines)
+
+● I'll start by looking at the current code for orders.
+
+  Ran 7 shell commands · 1 failed (ctrl+o to expand)
+
+● I've read the order code; now checking the existing indexes and the Npgsql
+  version before adding close/PUT/DELETE and xmin concurrency.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the domain changes: Close, ChangeWaiter, EnsureCanBeDeleted.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(src\Reservations.Domain\Rules\OrderRules.cs)
+  ⎿  Added 9 lines, removed 4 lines
+      33                  $"An order can be opened only on the day of the
+           reservation ({visitDay:yyyy-MM-dd}); today is {today:yyyy-MM-d
+          d}.");
+      34      }
+      35 
+      36 -    /// <summary>Rule 6: the order is served by a waiter (not a
+         - manager) of the reservation's restaurant.</summary>           
+      37 -    public static void EnsureWaiterCanServe(Employee waiter, Re
+         -servation reservation)                                         
+      36 +    /// <summary>                                              
+      37 +    /// Rule 6: the order is served by a waiter (not a manager)
+         + of the reservation's restaurant. Checked when the             
+      38 +    /// order is opened and again when it is handed to another 
+         +waiter.                                                        
+      39 +    /// </summary>                                             
+      40 +    /// <param name="waiter">The employee who would serve the o
+         +rder.</param>                                                  
+      41 +    /// <param name="restaurantId">The restaurant of the reserv
+         +ation (and of the order).</param>                              
+      42 +    public static void EnsureWaiterCanServe(Employee waiter, in
+         +t restaurantId)                                                
+      43      {
+      44          if (waiter.Position != EmployeePosition.Waiter)
+      45              throw new BusinessRuleException(
+      46                  $"Employee {waiter.Id} is a {waiter.Position}; 
+          only a waiter can serve an order.");
+      42 -        if (waiter.RestaurantId != reservation.RestaurantId)   
+      47 +        if (waiter.RestaurantId != restaurantId)               
+      48              throw new BusinessRuleException(
+      49                  $"Waiter {waiter.Id} works at restaurant {waite
+          r.RestaurantId}, " +
+      45 -                $"not at the reservation's restaurant {reservat
+         -ion.RestaurantId}.");                                          
+      50 +                $"not at the reservation's restaurant {restaura
+         +ntId}.");                                                      
+      51      }
+      52 
+      53      /// <summary>
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 1 line, removed 1 line
+      53      public static Order Create(Reservation reservation, Employe
+          e waiter, int completedVisits, TimeProvider clock)
+      54      {
+      55          OrderRules.EnsureReservationCanBeServed(reservation, cl
+          ock);
+      56 -        OrderRules.EnsureWaiterCanServe(waiter, reservation);  
+      56 +        OrderRules.EnsureWaiterCanServe(waiter, reservation.Res
+         +taurantId);                                                    
+      57 
+      58          var order = new Order
+      59          {
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 32 lines
+      118          return line;
+      119      }
+      120 
+      121 +    /// <summary>Hands an open order to another waiter of the 
+          +same restaurant (rule 6).</summary>                           
+      122 +    public void ChangeWaiter(Employee waiter)                 
+      123 +    {                                                         
+      124 +        EnsureOpen();                                         
+      125 +        OrderRules.EnsureWaiterCanServe(waiter, RestaurantId);
+      126 +        WaiterId = waiter.Id;                                 
+      127 +    }                                                         
+      128 +                                                              
+      129 +    /// <summary>                                             
+      130 +    /// Closes the order: the bill becomes final, <see cref="C
+          +losedAt"/> is recorded and the reservation becomes            
+      131 +    /// Completed. An order with no lines can't be closed, and
+          + a closed order can't be closed again (rule 9).               
+      132 +    /// </summary>                                            
+      133 +    /// <param name="reservation">The order's reservation; it 
+          +must still be Confirmed.</param>                              
+      134 +    /// <param name="clock">Source of "now".</param>          
+      135 +    public void Close(Reservation reservation, TimeProvider cl
+          +ock)                                                          
+      136 +    {                                                         
+      137 +        EnsureOpen();                                         
+      138 +        if (reservation.Id != ReservationId)                  
+      139 +            throw new ArgumentException(                      
+      140 +                $"Reservation {reservation.Id} is not the rese
+          +rvation of order {Id} ({ReservationId}).",                    
+      141 +                nameof(reservation));                         
+      142 +        if (_items.Count == 0)                                
+      143 +            throw new BusinessRuleException($"Order {Id} has n
+          +o dishes and can't be closed.");                              
+      144 +                                                              
+      145 +        reservation.Complete();                               
+      146 +        Status = OrderStatus.Closed;                          
+      147 +        ClosedAt = TruncateToMicroseconds(ChainTime.Now(clock)
+          +);                                                            
+      148 +    }                                                         
+      149 +                                                              
+      150 +    /// <summary>Rule 9: only an open order can be deleted; a 
+          +closed order is part of the history.</summary>                
+      151 +    public void EnsureCanBeDeleted() => EnsureOpen();         
+      152 +                                                              
+      153      private OrderItem FindItem(int itemId) =>
+      154          _items.FirstOrDefault(i => i.Id == itemId) ?? throw ne
+           w NotFoundException(nameof(OrderItem), itemId);
+      155 
+
+● Now xmin and the indexes in the order configuration.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python here; I'll use the Edit tool.
+
+● Update(src\Reservations.Infrastructure\Persistence\Configurations\OrderConfigu
+        ration.cs)
+  ⎿  Added 10 lines
+      22 
+      23          builder.HasOne<Restaurant>().WithMany().HasForeignKey(o
+           => o.RestaurantId);
+      24          builder.HasOne<Employee>().WithMany().HasForeignKey(o =
+          > o.WaiterId);
+      25 +        // Average check by waiter: a waiter's closed orders in
+         + a closed-at range. Also serves the waiter FK.                 
+      26 +        builder.HasIndex(o => new { o.WaiterId, o.ClosedAt }); 
+      27 
+      28 +        // Optimistic concurrency on PostgreSQL's system column
+         + xmin, which changes on every row update. Every                
+      29 +        // order edit updates the order row (OrdersController m
+         +arks it modified even when only lines change), so              
+      30 +        // of two concurrent edits the second save finds a diff
+         +erent xmin and fails with 409.                                 
+      31 +        builder.Property<uint>(ConcurrencyToken)               
+      32 +            .HasColumnName("xmin")                             
+      33 +            .HasColumnType("xid")                              
+      34 +            .IsRowVersion();                                   
+      35 +                                                               
+      36          builder.HasMany(o => o.Items).WithOne().HasForeignKey(i
+           => i.OrderId);
+      37          builder.Navigation(o => o.Items).UsePropertyAccessMode(
+          PropertyAccessMode.Field);
+      38 
+
+● Update(src\Reservations.Infrastructure\Persistence\Configurations\OrderConfigu
+        ration.cs)
+  ⎿  Added 4 lines, removed 1 line
+       4 
+       5  namespace Reservations.Infrastructure.Persistence.Configuration
+          s;
+       6 
+       7 -internal sealed class OrderConfiguration : IEntityTypeConfigura
+         -tion<Order>                                                    
+       7 +public sealed class OrderConfiguration : IEntityTypeConfigurati
+         +on<Order>                                                      
+       8  {
+       9 +    /// <summary>Shadow property mapped to PostgreSQL's <c>xmin
+         +</c> system column.</summary>                                  
+      10 +    public const string ConcurrencyToken = "Version";          
+      11 +                                                               
+      12      public void Configure(EntityTypeBuilder<Order> builder)
+      13      {
+      14          builder.HasKey(o => o.Id);
+
+● Simpler to keep the configuration internal; the controller won't need the
+  token name.
+
+● Update(src\Reservations.Infrastructure\Persistence\Configurations\OrderConfigu
+        ration.cs)
+  ⎿  Added 2 lines, removed 2 lines
+       4 
+       5  namespace Reservations.Infrastructure.Persistence.Configuration
+          s;
+       6 
+       7 -public sealed class OrderConfiguration : IEntityTypeConfigurati
+         -on<Order>                                                      
+       7 +internal sealed class OrderConfiguration : IEntityTypeConfigura
+         +tion<Order>                                                    
+       8  {
+       9      /// <summary>Shadow property mapped to PostgreSQL's <c>xmin
+          </c> system column.</summary>
+      10 -    public const string ConcurrencyToken = "Version";          
+      10 +    private const string ConcurrencyToken = "Version";         
+      11 
+      12      public void Configure(EntityTypeBuilder<Order> builder)
+      13      {
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the contracts and controller endpoints (PUT, DELETE, close).
+
+● Update(src\Reservations.Api\Contracts\OrderContracts.cs)
+  ⎿  Added 5 lines
+       8  /// <param name="WaiterId">The waiter serving the table; must b
+          e a waiter of the reservation's restaurant.</param>
+       9  public sealed record CreateOrderRequest([Required, Range(1, int
+          .MaxValue)] int? WaiterId);
+      10 
+      11 +/// <summary>Body for editing an open order. The waiter is the 
+         +only field that can change: lines have their own               
+      12 +/// endpoints, and the discount is fixed when the order is open
+         +ed.</summary>                                                  
+      13 +/// <param name="WaiterId">The waiter now serving the table; mu
+         +st be a waiter of the reservation's restaurant.</param>        
+      14 +public sealed record UpdateOrderRequest([Required, Range(1, int
+         +.MaxValue)] int? WaiterId);                                    
+      15 +                                                               
+      16  /// <summary>Body for adding a dish to an order.</summary>
+      17  /// <param name="MenuItemId">An available dish from the menu of
+           the order's restaurant.</param>
+      18  /// <param name="Quantity">Portions to add, 1–1000. If the dish
+           is already in the order, they are added to its line.</param>
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 70 lines
+       70          return await ToResponseAsync(order, ct);
+       71      }
+       72 
+       73 +    /// <summary>Edits an open order: hands it to another wait
+          +er.</summary>                                                 
+       74 +    /// <remarks>                                             
+       75 +    /// The waiter must be a waiter (not a manager) of the res
+          +ervation's restaurant (422 otherwise).                        
+       76 +    /// A closed order can't be edited (422). A concurrent cha
+          +nge to the same order returns 409.                            
+       77 +    /// </remarks>                                            
+       78 +    /// <param name="id">Order id.</param>                    
+       79 +    /// <param name="request">The new waiter.</param>         
+       80 +    /// <param name="ct">Cancellation token.</param>          
+       81 +    [HttpPut("{id:int}")]                                     
+       82 +    [ProducesResponseType<OrderResponse>(StatusCodes.Status200
+          +OK)]                                                          
+       83 +    [ProducesResponseType<ValidationProblemDetails>(StatusCode
+          +s.Status400BadRequest)]                                       
+       84 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+       85 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+       86 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+       87 +    public async Task<OrderResponse> Update(int id, UpdateOrde
+          +rRequest request, CancellationToken ct)                       
+       88 +    {                                                         
+       89 +        var order = await FindForUpdateAsync(id, ct);         
+       90 +        var waiterId = request.WaiterId!.Value;               
+       91 +        var waiter = await db.Employees.AsNoTracking().FirstOr
+          +DefaultAsync(e => e.Id == waiterId, ct)                       
+       92 +                     ?? throw new NotFoundException(nameof(Emp
+          +loyee), waiterId);                                            
+       93 +                                                              
+       94 +        order.ChangeWaiter(waiter);                           
+       95 +        await SaveOrderAsync(order, ct);                      
+       96 +        return await ToResponseAsync(order, ct);              
+       97 +    }                                                         
+       98 +                                                              
+       99 +    /// <summary>Deletes an open order with its lines. The res
+          +ervation stays Confirmed.</summary>                           
+      100 +    /// <remarks>A closed order is part of the history and can
+          +'t be deleted (422).</remarks>                                
+      101 +    /// <param name="id">Order id.</param>                    
+      102 +    /// <param name="ct">Cancellation token.</param>          
+      103 +    [HttpDelete("{id:int}")]                                  
+      104 +    [ProducesResponseType(StatusCodes.Status204NoContent)]    
+      105 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+      106 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+      107 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+      108 +    public async Task<IActionResult> Delete(int id, Cancellati
+          +onToken ct)                                                   
+      109 +    {                                                         
+      110 +        var order = await FindForUpdateAsync(id, ct);         
+      111 +        order.EnsureCanBeDeleted();                           
+      112 +        // Every FK is Restrict, so the lines are deleted expl
+          +icitly. The order's DELETE is checked against xmin.           
+      113 +        db.OrderItems.RemoveRange(order.Items);               
+      114 +        db.Orders.Remove(order);                              
+      115 +        await db.SaveChangesAsync(ct);                        
+      116 +        return NoContent();                                   
+      117 +    }                                                         
+      118 +                                                              
+      119 +    /// <summary>Closes an order: the bill becomes final and t
+          +he reservation becomes Completed.</summary>                   
+      120 +    /// <remarks>                                             
+      121 +    /// Records the closing time (Europe/Kyiv) used by the rep
+          +orts. An order with no dishes, or one that is                 
+      122 +    /// already closed, returns 422. After closing, every chan
+          +ge to the order is refused with 422.                          
+      123 +    /// </remarks>                                            
+      124 +    /// <param name="id">Order id.</param>                    
+      125 +    /// <param name="ct">Cancellation token.</param>          
+      126 +    [HttpPost("{id:int}/close")]                              
+      127 +    [ProducesResponseType<OrderResponse>(StatusCodes.Status200
+          +OK)]                                                          
+      128 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+      129 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+      130 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+      131 +    public async Task<OrderResponse> Close(int id, Cancellatio
+          +nToken ct)                                                    
+      132 +    {                                                         
+      133 +        var order = await FindForUpdateAsync(id, ct);         
+      134 +        var reservation = await db.Reservations.FirstOrDefault
+          +Async(r => r.Id == order.ReservationId, ct)                   
+      135 +                          ?? throw new NotFoundException(nameo
+          +f(Reservation), order.ReservationId);                         
+      136 +                                                              
+      137 +        order.Close(reservation, clock);                      
+      138 +        // One SaveChanges: the order and the reservation are 
+          +updated in the same transaction.                              
+      139 +        await SaveOrderAsync(order, ct);                      
+      140 +        return await ToResponseAsync(order, ct);              
+      141 +    }                                                         
+      142 +                                                              
+      143      /// <summary>Adds a dish to an open order and returns the 
+           updated order.</summary>
+      144      /// <remarks>
+      145      /// The dish must be available and on the menu of the orde
+           r's restaurant (422 otherwise). Its current menu
+
+● Now route the line edits through a save that always touches the order row, so
+  xmin is checked on every edit.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" &&
+      f=src/Reservations.Api/Controllers/OrdersController.cs && sed -i
+      '167s/await db.SaveChangesAsync(ct)…)
+  ⎿  55:        await db.SaveChangesAsync(ct);
+     95:        await SaveOrderAsync(order, ct);
+     115:        await db.SaveChangesAsync(ct);
+     … +50 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Api\Controllers\OrdersController.cs +3 -3
+      164                         ?? throw new NotFoundException(nameof(M
+           enuItem), menuItemId);
+      165 
+      166          order.AddItem(menuItem, request.Quantity!.Value);
+      167 -        await db.SaveChangesAsync(ct);                        
+      167 +        await SaveOrderAsync(order, ct);                      
+      168          return await ToResponseAsync(order, ct);
+      169      }
+      170 
+     ...
+      183      {
+      184          var order = await FindForUpdateAsync(id, ct);
+      185          order.ChangeItemQuantity(itemId, request.Quantity!.Val
+           ue);
+      186 -        await db.SaveChangesAsync(ct);                        
+      186 +        await SaveOrderAsync(order, ct);                      
+      187          return await ToResponseAsync(order, ct);
+      188      }
+      189 
+     ...
+      201          var line = order.RemoveItem(itemId);
+      202          // Every FK is Restrict, so EF won't delete an orphane
+           d line by itself.
+      203          db.OrderItems.Remove(line);
+      204 -        await db.SaveChangesAsync(ct);                        
+      204 +        await SaveOrderAsync(order, ct);                      
+      205          return await ToResponseAsync(order, ct);
+      206      }
+      207 
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Couldn't edit file
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)  ⎿  Added 1 line
+      178      [ProducesResponseType<OrderResponse>(StatusCodes.Status200
+           OK)]
+      179      [ProducesResponseType<ValidationProblemDetails>(StatusCode
+           s.Status400BadRequest)]
+      180      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      181 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+      182      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      183      public async Task<OrderResponse> ChangeItem(int id, int it
+           emId, ChangeOrderItemRequest request, CancellationToken ct)
+      184      {
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 1 line
+      195      [HttpDelete("{id:int}/items/{itemId:int}")]
+      196      [ProducesResponseType<OrderResponse>(StatusCodes.Status200
+           OK)]
+      197      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      198 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+      199      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      200      public async Task<OrderResponse> RemoveItem(int id, int it
+           emId, CancellationToken ct)
+      201      {
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 11 lines
+      212          await db.Orders.Include(o => o.Items).FirstOrDefaultAs
+           ync(o => o.Id == id, ct)
+      213          ?? throw new NotFoundException(nameof(Order), id);
+      214 
+      215 +    /// <summary>                                             
+      216 +    /// Saves a change to an order. The order row is always up
+          +dated, even when only its lines changed, so the               
+      217 +    /// UPDATE checks the row's <c>xmin</c>: if another reques
+          +t changed the order since it was loaded, nothing is           
+      218 +    /// saved and the request fails with 409 instead of silent
+          +ly overwriting the other change.                              
+      219 +    /// </summary>                                            
+      220 +    private async Task SaveOrderAsync(Order order, Cancellatio
+          +nToken ct)                                                    
+      221 +    {                                                         
+      222 +        db.Entry(order).Property(o => o.Status).IsModified = t
+          +rue;                                                          
+      223 +        await db.SaveChangesAsync(ct);                        
+      224 +    }                                                         
+      225 +                                                              
+      226      private async Task<OrderResponse> ToResponseAsync(Order or
+           der, CancellationToken ct)
+      227      {
+      228          var menuItemIds = order.Items.Select(i => i.MenuItemId
+           ).Distinct().ToList();
+
+● Now the migration.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && dotnet ef
+      migrations add OrderConcurrencyAndReportIndexes -p
+      src/Reservations.Infrastructure -s src/…)
+  ⎿  Build started...
+     Build succeeded.
+     The Entity Framework tools version '10.0.7' is older than that of the
+     … +49 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Migrations\2026120
+     7191731_OrderConcurrencyAndReportIndexes.cs +48
+       1 +using Microsoft.EntityFrameworkCore.Migrations;                
+       2 +                                                               
+       3 +#nullable disable                                              
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Migrations   
+       6 +{                                                              
+       7 +    /// <inheritdoc />                                         
+       8 +    public partial class OrderConcurrencyAndReportIndexes : Mig
+         +ration                                                         
+       9 +    {                                                          
+      10 +        /// <inheritdoc />                                     
+      11 +        protected override void Up(MigrationBuilder migrationBu
+         +ilder)                                                         
+      12 +        {                                                      
+      13 +            migrationBuilder.DropIndex(                        
+      14 +                name: "ix_orders_waiter_id",                   
+      15 +                table: "orders");                              
+      16 +                                                               
+      17 +            migrationBuilder.AddColumn<uint>(                  
+      18 +                name: "xmin",                                  
+      19 +                table: "orders",                               
+      20 +                type: "xid",                                   
+      21 +                rowVersion: true,                              
+      22 +                nullable: false,                               
+      23 +                defaultValue: 0u);                             
+      24 +                                                               
+      25 +            migrationBuilder.CreateIndex(                      
+      26 +                name: "ix_orders_waiter_id_closed_at",         
+      27 +                table: "orders",                               
+      28 +                columns: new[] { "waiter_id", "closed_at" });  
+      29 +        }                                                      
+      30 +                                                               
+      31 +        /// <inheritdoc />                                     
+      32 +        protected override void Down(MigrationBuilder migration
+         +Builder)                                                       
+      33 +        {                                                      
+      34 +            migrationBuilder.DropIndex(                        
+      35 +                name: "ix_orders_waiter_id_closed_at",         
+      36 +                table: "orders");                              
+      37 +                                                               
+      38 +            migrationBuilder.DropColumn(                       
+      39 +                name: "xmin",                                  
+      40 +                table: "orders");                              
+     … +8 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Infrastructure\Persistence\Migrations\AppDbCo
+     ntextModelSnapshot.cs +8 -2
+      177                          .HasColumnType("numeric(12,2)")
+      178                          .HasColumnName("total");
+      179 
+      180 +                    b.Property<uint>("Version")               
+      181 +                        .IsConcurrencyToken()                 
+      182 +                        .ValueGeneratedOnAddOrUpdate()        
+      183 +                        .HasColumnType("xid")                 
+      184 +                        .HasColumnName("xmin");               
+      185 +                                                              
+      186                      b.Property<int>("WaiterId")
+      187                          .HasColumnType("integer")
+      188                          .HasColumnName("waiter_id");
+     ...
+      197                      b.HasIndex("RestaurantId")
+      198                          .HasDatabaseName("ix_orders_restaurant
+           _id");
+      199 
+      194 -                    b.HasIndex("WaiterId")                    
+      195 -                        .HasDatabaseName("ix_orders_waiter_id"
+          -);                                                            
+      200 +                    b.HasIndex("WaiterId", "ClosedAt")        
+      201 +                        .HasDatabaseName("ix_orders_waiter_id_
+          +closed_at");                                                  
+      202 
+      203                      b.ToTable("orders", (string)null);
+      204                  });
+  ⎿  … +1 file changed
+     src\Reservations.Infrastructure\Persistence\Migrations\20261207191731_
+     OrderConcurrencyAndReportIndexes.Designer.cs
+  ⎿  (timeout 5m)
+
+● Checking that Npgsql skips the xmin system column in the generated SQL:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The SQL is correct: xmin is a system column, so it needs no DDL. Now the
+  domain tests.
+
+● Write(tests\Reservations.Domain.Tests\OrderCloseTests.cs)
+  ⎿  Wrote 158 lines to tests\Reservations.Domain.Tests\OrderCloseTests.cs
+       1 using Microsoft.Extensions.Time.Testing;
+       2 using Reservations.Domain.Common;
+       3 using Reservations.Domain.Entities;
+       4 using Reservations.Domain.Exceptions;
+       5 using static Reservations.Domain.Tests.ReservationTestData;
+       6 
+       7 namespace Reservations.Domain.Tests;
+       8 
+       9 /// <summary>
+      10 /// Closing an order (it becomes Closed, records closed-at and c
+     … +149 lines (~6 KB) (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" &&
+      f=tests/Reservations.Domain.Tests/OrderCloseTests.cs && sed -i 's/
+      private sealed record Visit(/…)
+  ⎿  12:    <PackageReference Include="xunit.v3" Version="3.2.2" />
+     13:    <PackageReference Include="xunit.runner.visualstudio" Version="
+     3.1.5">
+  ⎿  Updated tests\Reservations.Domain.Tests\OrderCloseTests.cs +2 -3
+      14  {
+      15      private const int RestaurantId = 1; // the restaurant of Re
+          servationTestData.Table()
+      16 
+      17 -    private sealed record Visit(Order Order, Reservation Reserv
+         -ation, FakeTimeProvider Clock);                                
+      17 +    public sealed record Visit(Order Order, Reservation Reserva
+         +tion, FakeTimeProvider Clock);                                 
+      18 
+      19      /// <summary>An empty Open order for a Confirmed reservatio
+          n at 19:00 tomorrow, opened at 12:00 that day.</summary>
+      20      private static Visit OpenOrder()
+     ...
+      147          var ex = Assert.Throws<BusinessRuleException>(() => mu
+           tate(visit));
+      148 
+      149          Assert.Contains("Closed", ex.Message);
+      150 -        Assert.Equal(OrderStatus.Closed, visit.Order.Status); 
+      150 +        Assert.True(visit.Order.Status == OrderStatus.Closed, 
+          +$"The order reopened after trying to {change}.");             
+      151          Assert.Equal(closedAt, visit.Order.ClosedAt);
+      152          Assert.Equal(7, visit.Order.WaiterId);
+      153          var line = Assert.Single(visit.Order.Items);
+      154          Assert.Equal(2, line.Quantity);
+      155          Assert.Equal(200m, visit.Order.Total);
+      156 -        Assert.False(string.IsNullOrEmpty(change));           
+      156      }
+      157  }
+
+● Now replacing the old reflection-based closed-order test in OrderItemTests,
+  since the new file covers it with a real close:
+
+● Update(tests\Reservations.Domain.Tests\OrderItemTests.cs)
+  ⎿  Added 1 line, removed 14 lines
+      207          Assert.Equal(decimal.Parse(total, System.Globalization
+           .CultureInfo.InvariantCulture), order.Total);
+      208      }
+      209 
+      210 -    // Rule 9 (a closed order cannot change); closing itself a
+          -rrives in phase 10.                                           
+      211 -                                                              
+      212 -    [Fact]                                                    
+      213 -    public void LineChanges_OnAClosedOrder_AreRejected()      
+      214 -    {                                                         
+      215 -        var order = OpenOrder();                              
+      216 -        order.AddItem(Dish(1, 100m), 1).WithId(11);           
+      217 -        typeof(Order).GetProperty(nameof(Order.Status))!.SetVa
+          -lue(order, OrderStatus.Closed);                               
+      218 -                                                              
+      219 -        Assert.Throws<BusinessRuleException>(() => order.AddIt
+          -em(Dish(2, 50m), 1));                                         
+      220 -        Assert.Throws<BusinessRuleException>(() => order.Chang
+          -eItemQuantity(11, 2));                                        
+      221 -        Assert.Throws<BusinessRuleException>(() => order.Remov
+          -eItem(11));                                                   
+      222 -        Assert.Equal(100m, order.Total);                      
+      223 -    }                                                         
+      210 +    // Rule 9 (a closed order cannot change) is covered in Ord
+          +erCloseTests.                                                 
+      211  }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● 208 tests pass. Now rebuilding the API container to run the full flow against
+  PostgreSQL.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The db container failed to start again because port 5432 is blocked. Checking:
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Something else (PID 7480) now holds port 5432. Let me see what it is and look
+  at the compose file.
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● A local PostgreSQL install holds 5432. I'll leave it alone and map the
+  container's db to 5433 just for this run (DB_PORT env var, no file changes).
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Migration applied. Now the end-to-end Swagger flow as a curl script.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No jq, so I'll write the flow in Node. Checking request field names first:
+
+  Made 1 scratchpad edit +119, ran 2 shell commands (ctrl+o to expand)
+
+● Every check passes. A quick look at the index in the database:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now ticking off the phase 10 boxes in the plan, plus the phase 2 item about
+  order guards that is now verified.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" &&
+      f=prd/restaurant-chain-reservations-api.md && sed -i '209,214s/^- \[ \]/-
+      [x]/' $f && sed -n 207,215…)
+  ⎿  ### Acceptance criteria
+
+     - [x] Closing an order sets Closed and closed-at, and the reservation
+     … +9 lines (ctrl+o to expand)
+  ⎿  Updated prd\restaurant-chain-reservations-api.md +6 -6
+      206 
+      207  ### Acceptance criteria
+      208 
+      209 -- [ ] Closing an order sets Closed and closed-at, and the rese
+          -rvation becomes Completed                                     
+      210 -- [ ] Closing an empty order returns 422                      
+      211 -- [ ] Every mutation on a closed order returns 422            
+      212 -- [ ] Two concurrent edits to the same order give one success 
+          -and one 409, checked by hand                                  
+      213 -- [ ] The full Swagger flow from PLAN.md's Verification sectio
+          -n passes end to end: search, book, confirm, order, add dishes,
+          - change the price, close, then a rejected edit                
+      214 -- [ ] Unit tests: every mutating method fails on a closed orde
+          -r                                                             
+      209 +- [x] Closing an order sets Closed and closed-at, and the rese
+          +rvation becomes Completed                                     
+      210 +- [x] Closing an empty order returns 422                      
+      211 +- [x] Every mutation on a closed order returns 422            
+      212 +- [x] Two concurrent edits to the same order give one success 
+          +and one 409, checked by hand                                  
+      213 +- [x] The full Swagger flow from PLAN.md's Verification sectio
+          +n passes end to end: search, book, confirm, order, add dishes,
+          + change the price, close, then a rejected edit                
+      214 +- [x] Unit tests: every mutating method fails on a closed orde
+          +r                                                             
+      215 
+      216  ---
+      217 
+
+● Phase 2's remaining box needs the 409 delete guards checked once orders exist.
+  That data is in place now, so a quick check:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" &&
+      f=prd/restaurant-chain-reservations-api.md && sed -i 's/^- \[ \] The 409
+      delete guards for tables wi…)
+  ⎿  65:- [x] The 409 delete guards for tables with reservations, customers
+      with reservations, waiters with orders and dishes in orders are wired
+      through the foreign keys, and are checked again once those rows exist
+     … +15 lines (ctrl+o to expand)
+  ⎿  Updated prd\restaurant-chain-reservations-api.md +1 -1
+      62  - [x] Menu items: CRUD under `/restaurants/{id}/menu-items`, th
+          e price is stored as `numeric(12,2)`, availability can be toggl
+          ed
+      63  - [x] A reference to a non-existent restaurant returns 404
+      64  - [x] Deleting a restaurant that has tables now returns 409
+      65 -- [ ] The 409 delete guards for tables with reservations, custo
+         -mers with reservations, waiters with orders and dishes in order
+         -s are wired through the foreign keys, and are checked again onc
+         -e those rows exist                                             
+      65 +- [x] The 409 delete guards for tables with reservations, custo
+         +mers with reservations, waiters with orders and dishes in order
+         +s are wired through the foreign keys, and are checked again onc
+         +e those rows exist                                             
+      66 
+      67  ---
+      68 
+● Phase 10 is finished and every acceptance box is ticked. All 208 domain tests
+  pass, and the full flow passed against the Docker stack running in PostgreSQL.
+  Nothing is committed yet.
+
+  What changed
+  - Closing an order: POST /orders/{id}/close sets the order to Closed, records
+    the closing time and marks the reservation Completed, all in one save. An
+    order with no dishes can't be closed (422).
+  - Closed orders can't change: adding, changing or removing dishes, editing,
+    deleting and closing again all return 422.
+  - PUT /orders/{id} hands an open order to another waiter. The new waiter must
+    be a waiter at the same restaurant, not a manager. I chose this because the
+    waiter is the only order field that makes sense to edit: dishes have their
+    own endpoints, and the discount is fixed when the order opens.
+  - DELETE /orders/{id} deletes an open order and its dishes. The reservation
+    stays Confirmed and can get a new order.
+  - Concurrent edits now return 409 instead of one silently overwriting the
+    other, using PostgreSQL's built-in xmin row version. The order row is saved
+    on every edit, even when only the dishes change, so the check always runs.
+  - New migration OrderConcurrencyAndReportIndexes: it replaces the waiter index
+    on orders with one on (waiter, closed-at). xmin is built into PostgreSQL,
+    so the migration adds no column for it. The index on order items by menu
+    item already existed.
+  - Tests: a new OrderCloseTests.cs covers closing and checks that every change
+    is refused on a closed order. It replaces an older test in OrderItemTests
+    that faked the Closed status.
+
+  End-to-end check (script at C:\Users\tryha\AppData\Local\Temp\claude\s\0473691
+  31212\scratchpad\phase10-flow.mjs): it searched, booked, confirmed, opened an
+  order, added dishes and changed a menu price (the order total stayed the
+  same). It then closed the order, confirmed every later change got 422 and the
+  reservation was Completed, and deleted an open order. Concurrent requests to
+  the same order each got 200 or 409, with no lost updates. I also ticked phase
+  2's last box: deleting a table, customer, waiter or dish that is still in use
+  now returns 409.
+
+  Port clash: the stack wouldn't start because a PostgreSQL installed on your
+  machine is using port 5432. I didn't touch it and ran the stack with
+  DB_PORT=5433 instead, with no file changes. You'll need the same setting, or
+  to stop the local PostgreSQL. The dev database also now holds the test rows
+  from this run, and the closed order in them can't be deleted by design.
+
+✻ Baked for 4m 40s · done 9:20 PM
+
+※ recap: Phase 10 of the reservations API is finished: closing orders, locking closed orders, concurrency conflicts returning 409, and the migration, with all tests and the end-to-end check passing. Next, review the changes and commit them, since nothing is committed yet. (turn off recaps in /config)
+
+❯ commit                                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Earlier phase commits left out the untracked ai-sessions logs, so I'll leave
+  them out too and commit only the phase 10 files.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed phase 10 to main as 2ad7fc7. It includes the code, the migration,
+  the new tests and the ticked boxes in the plan. Nothing was pushed.
+
+  I left out the four ai-sessions/*.txt logs, because those files were already
+  untracked before this session started. Tell me if you want them in a commit
+  too.
+
+✻ Worked for 12s · done 10:46 PM

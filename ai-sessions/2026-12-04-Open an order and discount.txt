@@ -1,0 +1,815 @@
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd\restaurant-chain-reservations-api.md Do phase 8                          
+  ⎿  Read prd\restaurant-chain-reservations-api.md (252 lines)
+
+● I'll start by looking at the codebase structure and the existing patterns.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Now the PLAN.md sections on orders, and the test helpers.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Let me check the earlier session note about a migration problem so I don't
+  repeat it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Next I'm adding the Order domain model, the infrastructure mapping and
+  migration, and the POST and GET endpoints for phase 8. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(src\Reservations.Domain\Entities\OrderStatus.cs)
+  ⎿  Wrote 8 lines to src\Reservations.Domain\Entities\OrderStatus.cs
+      1 namespace Reservations.Domain.Entities;
+      2 
+      3 /// <summary>Lifecycle of an order. A Closed order can no longer 
+        change.</summary>
+      4 public enum OrderStatus
+      5 {
+      6     Open,
+      7     Closed,
+      8 }
+
+● Write(src\Reservations.Domain\Common\Money.cs)
+  ⎿  Wrote 8 lines to src\Reservations.Domain\Common\Money.cs
+      1 namespace Reservations.Domain.Common;
+      2 
+      3 /// <summary>Money is UAH in <see cref="decimal"/>, rounded to wh
+        ole kopecks with midpoint away from zero.</summary>
+      4 public static class Money
+      5 {
+      6     /// <summary>Rounds an amount to kopecks (two decimals), midp
+        oint away from zero.</summary>
+      7     public static decimal Round(decimal amount) => decimal.Round(
+        amount, 2, MidpointRounding.AwayFromZero);
+     … +1 line (ctrl+o to expand)
+
+● Write(src\Reservations.Domain\Rules\OrderRules.cs)
+  ⎿  Wrote 60 lines to src\Reservations.Domain\Rules\OrderRules.cs
+       1 using System.Linq.Expressions;
+       2 using Reservations.Domain.Common;
+       3 using Reservations.Domain.Entities;
+       4 using Reservations.Domain.Exceptions;
+       5 
+       6 namespace Reservations.Domain.Rules;
+       7 
+       8 /// <summary>
+       9 /// Business rules for opening an order. Each Ensure* method thr
+         ows <see cref="BusinessRuleException"/> (422).
+     … +51 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Domain\Entities\OrderItem.cs)
+  ⎿  Wrote 27 lines to src\Reservations.Domain\Entities\OrderItem.cs
+       1 namespace Reservations.Domain.Entities;
+       2 
+       3 /// <summary>
+       4 /// One line of an order: a dish and its quantity. <see cref="Un
+         itPrice"/> is copied from the menu item when the
+       5 /// dish is added (rule 8), so later menu price changes don't af
+         fect the order.
+       6 /// </summary>
+       7 public class OrderItem
+       8 {
+     … +19 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Wrote 75 lines to src\Reservations.Domain\Entities\Order.cs
+       1 using Reservations.Domain.Common;
+       2 using Reservations.Domain.Rules;
+       3 
+       4 namespace Reservations.Domain.Entities;
+       5 
+       6 /// <summary>
+       7 /// The bill for one reservation, served by one waiter. There is
+          at most one order per reservation.
+       8 /// <see cref="RestaurantId"/> is copied from the reservation. T
+         imes are Kyiv local time; money is UAH.
+     … +67 lines (ctrl+o to expand)
+
+● Next, the infrastructure: configurations, DbSets and the constraint name.
+
+● Write(src\Reservations.Infrastructure\Persistence\Configurations\OrderConfigur
+       ation.cs)
+  ⎿  Wrote 31 lines to src\Reservations.Infrastructure\Persistence\Configur
+     ations\OrderConfiguration.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+       3 using Reservations.Domain.Entities;
+       4 
+       5 namespace Reservations.Infrastructure.Persistence.Configurations
+         ;
+       6 
+       7 internal sealed class OrderConfiguration : IEntityTypeConfigurat
+         ion<Order>
+       8 {
+     … +23 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Infrastructure\Persistence\Configurations\OrderItemConf
+       iguration.cs)
+  ⎿  Wrote 18 lines to src\Reservations.Infrastructure\Persistence\Configur
+     ations\OrderItemConfiguration.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+       3 using Reservations.Domain.Entities;
+       4 
+       5 namespace Reservations.Infrastructure.Persistence.Configurations
+         ;
+       6 
+       7 internal sealed class OrderItemConfiguration : IEntityTypeConfig
+         uration<OrderItem>
+       8 {
+     … +10 lines (ctrl+o to expand)
+
+● Update(src\Reservations.Infrastructure\Persistence\AppDbContext.cs)
+  ⎿  Added 2 lines
+      11      public DbSet<Employee> Employees => Set<Employee>();
+      12      public DbSet<MenuItem> MenuItems => Set<MenuItem>();
+      13      public DbSet<Reservation> Reservations => Set<Reservation>(
+          );
+      14 +    public DbSet<Order> Orders => Set<Order>();                
+      15 +    public DbSet<OrderItem> OrderItems => Set<OrderItem>();    
+      16 
+      17      protected override void OnModelCreating(ModelBuilder modelB
+          uilder)
+      18      {
+
+● Update(src\Reservations.Infrastructure\Persistence\ConstraintNames.cs)
+  ⎿  Added 1 line
+       8  {
+       9      public const string TablesRestaurantNumber = "ix_tables_res
+          taurant_id_number";
+      10      public const string CustomersPhone = "ix_customers_phone";
+      11 +    public const string OrdersReservationId = "ix_orders_reserv
+         +ation_id";                                                     
+      12 
+      13      /// <summary>
+      14      /// Exclusion constraint: no two active (Created / Confirme
+          d) reservations of one table may have
+
+● Update(src\Reservations.Api\ErrorHandling\GlobalExceptionHandler.cs)
+  ⎿  Added 1 line
+      62      {
+      63          [ConstraintNames.TablesRestaurantNumber] = "This restau
+          rant already has a table with that number.",
+      64          [ConstraintNames.CustomersPhone] = "A customer with tha
+          t phone number already exists.",
+      65 +        [ConstraintNames.OrdersReservationId] = "This reservati
+         +on already has an order.",                                     
+      66      };
+      67 
+      68      private static ProblemDetails Problem(int status, string ti
+          tle, string detail) =>
+
+● Now the API contracts and controller.
+
+● Write(src\Reservations.Api\Contracts\OrderContracts.cs)
+  ⎿  Wrote 48 lines to src\Reservations.Api\Contracts\OrderContracts.cs
+       1 using System.ComponentModel.DataAnnotations;
+       2 using Reservations.Domain.Entities;
+       3 
+       4 namespace Reservations.Api.Contracts;
+       5 
+       6 /// <summary>Body for opening an order for a reservation.</summa
+         ry>
+       7 /// <param name="WaiterId">The waiter serving the table; must be
+          a waiter of the reservation's restaurant.</param>
+       8 public sealed record CreateOrderRequest([Required, Range(1, int.
+     … +41 lines (~3 KB) (ctrl+o to expand)
+
+● Write(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Wrote 83 lines to src\Reservations.Api\Controllers\OrdersController.cs
+      1 using Microsoft.AspNetCore.Mvc;
+      2 using Microsoft.EntityFrameworkCore;
+      3 using Reservations.Api.Contracts;
+      4 using Reservations.Domain.Entities;
+      5 using Reservations.Domain.Exceptions;
+      6 using Reservations.Domain.Rules;
+      7 using Reservations.Infrastructure.Persistence;
+      8 
+      9 namespace Reservations.Api.Controllers;
+     … +74 lines (ctrl+o to expand)
+
+● Now the reservation guard: once an order is open, the reservation can't be
+  edited, cancelled, marked no-show or completed by hand. Closing the order will
+  complete it in phase 10.
+
+  Ran 1 shell command (ctrl+o to expand)
+● Python isn't available, so I'll make the same edits with the Edit tool.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line, removed 1 line
+      131 
+      132      /// <summary>Changes a reservation's table, start, duratio
+           n or guest count.</summary>
+      133      /// <remarks>
+      134 -    /// Allowed only while the reservation is Created or Confi
+          -rmed and has not started (422 otherwise).                     
+      134 +    /// Allowed only while the reservation is Created or Confi
+          +rmed, has not started and has no order (422 otherwise).       
+      135      /// The new table must belong to the same restaurant. All 
+           booking rules are checked again, ignoring the
+      136      /// reservation's own current slot, so it can be shifted s
+           lightly within it.
+      137      /// Returns 409 when a concurrent request booked the same 
+           slot first.
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line
+      148      public async Task<ReservationResponse> Update(int id, Upda
+           teReservationRequest request, CancellationToken ct)
+      149      {
+      150          var reservation = await Find(id, ct);
+      151 +        await EnsureNoOrderAsync(id, "edit", ct);             
+      152 
+      153          var table = await db.Tables.AsNoTracking().FirstOrDefa
+           ultAsync(t => t.Id == request.TableId, ct)
+      154                      ?? throw new NotFoundException(nameof(Tabl
+           e), request.TableId!.Value);
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line, removed 1 line
+      193      public Task<ReservationResponse> Confirm(int id, Cancellat
+           ionToken ct) =>
+      194          Transition(id, r => r.Confirm(clock), ct);
+      195 
+      196 -    /// <summary>Cancels a Created or Confirmed reservation. A
+          -llowed only before the start; frees the table.</summary>      
+      196 +    /// <summary>Cancels a Created or Confirmed reservation. A
+          +llowed only before the start and without an order; frees the t
+          +able.</summary>                                               
+      197      /// <param name="id">Reservation id.</param>
+      198      /// <param name="ct">Cancellation token.</param>
+      199      [HttpPost("{id:int}/cancel")]
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line, removed 1 line
+      202      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      203      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      204      public Task<ReservationResponse> Cancel(int id, Cancellati
+           onToken ct) =>
+      205 -        Transition(id, r => r.Cancel(clock), ct);             
+      205 +        Transition(id, r => r.Cancel(clock), ct, orderBlocks: 
+          +"cancel");                                                    
+      206 
+      207      /// <summary>Marks a Created or Confirmed reservation as a
+            no-show. Allowed only at or after the start; frees the table.
+           </summary>
+      208      /// <param name="id">Reservation id.</param>
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line, removed 1 line
+      204      public Task<ReservationResponse> Cancel(int id, Cancellati
+           onToken ct) =>
+      205          Transition(id, r => r.Cancel(clock), ct, orderBlocks:
+           "cancel");
+      206 
+      207 -    /// <summary>Marks a Created or Confirmed reservation as a
+          - no-show. Allowed only at or after the start; frees the table.
+          -</summary>                                                    
+      207 +    /// <summary>Marks a Created or Confirmed reservation as a
+          + no-show. Allowed only at or after the start and without an or
+          +der; frees the table.</summary>                               
+      208      /// <param name="id">Reservation id.</param>
+      209      /// <param name="ct">Cancellation token.</param>
+      210      [HttpPost("{id:int}/no-show")]
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line, removed 1 line
+      213      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      214      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      215      public Task<ReservationResponse> MarkNoShow(int id, Cancel
+           lationToken ct) =>
+      216 -        Transition(id, r => r.MarkNoShow(clock), ct);         
+      216 +        Transition(id, r => r.MarkNoShow(clock), ct, orderBloc
+          +ks: "mark as no-show");                                       
+      217 
+      218      /// <summary>Marks a Confirmed reservation as completed, e
+           .g. a visit without an order.</summary>
+      219      /// <param name="id">Reservation id.</param>
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 2 lines, removed 1 line
+      215      public Task<ReservationResponse> MarkNoShow(int id, Cancel
+           lationToken ct) =>
+      216          Transition(id, r => r.MarkNoShow(clock), ct, orderBloc
+           ks: "mark as no-show");
+      217 
+      218 -    /// <summary>Marks a Confirmed reservation as completed, e
+          -.g. a visit without an order.</summary>                       
+      218 +    /// <summary>Marks a Confirmed reservation that has no ord
+          +er as completed (a visit without an order).</summary>         
+      219 +    /// <remarks>A reservation with an order is completed by c
+          +losing the order; here it returns 422.</remarks>              
+      220      /// <param name="id">Reservation id.</param>
+      221      /// <param name="ct">Cancellation token.</param>
+      222      [HttpPost("{id:int}/complete")]
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 24 lines, removed 2 lines
+      225      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      226      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      227      public Task<ReservationResponse> Complete(int id, Cancella
+           tionToken ct) =>
+      228 -        Transition(id, r => r.Complete(), ct);                
+      228 +        Transition(id, r => r.Complete(), ct, orderBlocks: "co
+          +mplete");                                                     
+      229 
+      230 -    private async Task<ReservationResponse> Transition(int id,
+          - Action<Reservation> change, CancellationToken ct)            
+      230 +    /// <param name="id">Reservation id.</param>              
+      231 +    /// <param name="change">The domain transition.</param>   
+      232 +    /// <param name="ct">Cancellation token.</param>          
+      233 +    /// <param name="orderBlocks">When set, the action's name:
+          + it is refused if the reservation has an order.</param>       
+      234 +    private async Task<ReservationResponse> Transition(       
+      235 +        int id, Action<Reservation> change, CancellationToken 
+          +ct, string? orderBlocks = null)                               
+      236      {
+      237          var reservation = await Find(id, ct);
+      238 +        if (orderBlocks is not null)                          
+      239 +            await EnsureNoOrderAsync(id, orderBlocks, ct);    
+      240          change(reservation);
+      241          await db.SaveChangesAsync(ct);
+      242          return ReservationResponse.From(reservation);
+      243      }
+      244 
+      245 +    /// <summary>                                             
+      246 +    /// Once an order is open, the reservation is settled thro
+          +ugh the order: it can no longer be edited,                    
+      247 +    /// cancelled, marked as a no-show or completed by hand (c
+          +losing the order completes it).                               
+      248 +    /// </summary>                                            
+      249 +    private async Task EnsureNoOrderAsync(int reservationId, s
+          +tring action, CancellationToken ct)                           
+      250 +    {                                                         
+      251 +        var orderId = await db.Orders                         
+      252 +            .Where(o => o.ReservationId == reservationId)     
+      253 +            .Select(o => (int?)o.Id)                          
+      254 +            .FirstOrDefaultAsync(ct);                         
+      255 +        if (orderId is not null)                              
+      256 +            throw new BusinessRuleException(                  
+      257 +                $"Cannot {action} reservation {reservationId}:
+          + it already has order {orderId}.");                           
+      258 +    }                                                         
+      259 +                                                              
+      260      private async Task<Reservation> Find(int id, CancellationT
+           oken ct) =>
+      261          await db.Reservations.FirstOrDefaultAsync(r => r.Id ==
+            id, ct)
+      262          ?? throw new NotFoundException(nameof(Reservation), id
+           );
+
+● Build, then generate the migration.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && dotnet build
+      -v q -nologo 2>&1 | tail -15 && dotnet ef migrations add Orders -p
+      src/Reservations.Inf…)
+  ⎿  Build succeeded.
+         0 Warning(s)
+         0 Error(s)
+     … +8 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Migrations\2026120
+     4200921_Orders.cs +119
+        1 +using System;                                                 
+        2 +using Microsoft.EntityFrameworkCore.Migrations;               
+        3 +using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;         
+        4 +                                                              
+        5 +#nullable disable                                             
+        6 +                                                              
+        7 +namespace Reservations.Infrastructure.Persistence.Migrations  
+        8 +{                                                             
+        9 +    /// <inheritdoc />                                        
+       10 +    public partial class Orders : Migration                   
+       11 +    {                                                         
+       12 +        /// <inheritdoc />                                    
+       13 +        protected override void Up(MigrationBuilder migrationB
+          +uilder)                                                       
+       14 +        {                                                     
+       15 +            migrationBuilder.CreateTable(                     
+       16 +                name: "orders",                               
+       17 +                columns: table => new                         
+       18 +                {                                             
+       19 +                    id = table.Column<int>(type: "integer", nu
+          +llable: false)                                                
+       20 +                        .Annotation("Npgsql:ValueGenerationStr
+          +ategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn)
+          +,                                                             
+       21 +                    reservation_id = table.Column<int>(type: "
+          +integer", nullable: false),                                   
+       22 +                    restaurant_id = table.Column<int>(type: "i
+          +nteger", nullable: false),                                    
+       23 +                    waiter_id = table.Column<int>(type: "integ
+          +er", nullable: false),                                        
+       24 +                    status = table.Column<string>(type: "chara
+          +cter varying(32)", maxLength: 32, nullable: false),           
+       25 +                    discount_percent = table.Column<decimal>(t
+          +ype: "numeric(5,2)", precision: 5, scale: 2, nullable: false),
+       26 +                    created_at = table.Column<DateTime>(type: 
+          +"timestamp without time zone", nullable: false),              
+       27 +                    closed_at = table.Column<DateTime>(type: "
+          +timestamp without time zone", nullable: true),                
+       28 +                    subtotal = table.Column<decimal>(type: "nu
+          +meric(12,2)", precision: 12, scale: 2, nullable: false),      
+       29 +                    total = table.Column<decimal>(type: "numer
+          +ic(12,2)", precision: 12, scale: 2, nullable: false)          
+       30 +                },                                            
+       31 +                constraints: table =>                         
+       32 +                {                                             
+       33 +                    table.PrimaryKey("pk_orders", x => x.id); 
+       34 +                    table.ForeignKey(                         
+       35 +                        name: "fk_orders_employees_waiter_id",
+       36 +                        column: x => x.waiter_id,             
+       37 +                        principalTable: "employees",          
+       38 +                        principalColumn: "id",                
+       39 +                        onDelete: ReferentialAction.Restrict);
+       40 +                    table.ForeignKey(                         
+     … +79 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Infrastructure\Persistence\Migrations\AppDbCo
+     ntextModelSnapshot.cs +150
+      131                      b.ToTable("menu_items", (string)null);
+      132                  });
+      133 
+      134 +            modelBuilder.Entity("Reservations.Domain.Entities.
+          +Order", b =>                                                  
+      135 +                {                                             
+      136 +                    b.Property<int>("Id")                     
+      137 +                        .ValueGeneratedOnAdd()                
+      138 +                        .HasColumnType("integer")             
+      139 +                        .HasColumnName("id");                 
+      140 +                                                              
+      141 +                    NpgsqlPropertyBuilderExtensions.UseIdentit
+          +yByDefaultColumn(b.Property<int>("Id"));                      
+      142 +                                                              
+      143 +                    b.Property<DateTime?>("ClosedAt")         
+      144 +                        .HasColumnType("timestamp without time
+          + zone")                                                       
+      145 +                        .HasColumnName("closed_at");          
+      146 +                                                              
+      147 +                    b.Property<DateTime>("CreatedAt")         
+      148 +                        .HasColumnType("timestamp without time
+          + zone")                                                       
+      149 +                        .HasColumnName("created_at");         
+      150 +                                                              
+      151 +                    b.Property<decimal>("DiscountPercent")    
+      152 +                        .HasPrecision(5, 2)                   
+      153 +                        .HasColumnType("numeric(5,2)")        
+      154 +                        .HasColumnName("discount_percent");   
+      155 +                                                              
+      156 +                    b.Property<int>("ReservationId")          
+      157 +                        .HasColumnType("integer")             
+      158 +                        .HasColumnName("reservation_id");     
+      159 +                                                              
+      160 +                    b.Property<int>("RestaurantId")           
+      161 +                        .HasColumnType("integer")             
+      162 +                        .HasColumnName("restaurant_id");      
+      163 +                                                              
+      164 +                    b.Property<string>("Status")              
+      165 +                        .IsRequired()                         
+      166 +                        .HasMaxLength(32)                     
+      167 +                        .HasColumnType("character varying(32)"
+          +)                                                             
+      168 +                        .HasColumnName("status");             
+      169 +                                                              
+      170 +                    b.Property<decimal>("Subtotal")           
+     … +128 lines (ctrl+o to expand)
+  ⎿  … +1 file changed
+     src\Reservations.Infrastructure\Persistence\Migrations\20261204200921_
+     Orders.Designer.cs
+  ⎿  (timeout 5m)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The migration looks right. Now the unit tests for rules 6 and 10, plus the
+  totals.
+
+● Update(tests\Reservations.Domain.Tests\ReservationTestData.cs)
+  ⎿  Added 7 lines
+      51          return table;
+      52      }
+      53 
+      54 +    /// <summary>Gives an employee the id the database would as
+         +sign.</summary>                                                
+      55 +    public static Employee WithId(this Employee employee, int i
+         +d)                                                             
+      56 +    {                                                          
+      57 +        typeof(Employee).GetProperty(nameof(Employee.Id))!.SetV
+         +alue(employee, id);                                            
+      58 +        return employee;                                       
+      59 +    }                                                          
+      60 +                                                               
+      61      /// <summary>Tomorrow (relative to the fake clock) at the g
+          iven local time.</summary>
+      62      public static DateTime Tomorrow(int hour, int minute = 0) =
+          >
+      63          ChainTime.Now(Clock()).Date.AddDays(1).AddHours(hour).A
+          ddMinutes(minute);
+
+● Write(tests\Reservations.Domain.Tests\OrderCreateTests.cs)
+  ⎿  Wrote 155 lines to tests\Reservations.Domain.Tests\OrderCreateTests.cs
+       1 using Microsoft.Extensions.Time.Testing;
+       2 using Reservations.Domain.Common;
+       3 using Reservations.Domain.Entities;
+       4 using Reservations.Domain.Exceptions;
+       5 using Reservations.Domain.Rules;
+       6 using static Reservations.Domain.Tests.ReservationTestData;
+       7 
+       8 namespace Reservations.Domain.Tests;
+       9 
+      10 /// <summary>
+     … +145 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 176 tests pass. Now an end-to-end check against the running stack.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● It's 20:10 in Kyiv, so I'll book tonight at 21:00 at an always-open restaurant
+  and run through the acceptance criteria.
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● The setup calls failed, so I'll debug the request bodies first.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The customer phone was the problem: $RANDOM has a variable number of digits,
+  so the phone failed the format check. I'll pad it to a fixed length.
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Still failing, so I'll trace the setup calls one at a time.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The API's clock reads 22:10 Kyiv; Git Bash's TZ=Europe/Kyiv was silently
+  ignored. I'll book at 23:00 and give each of tonight's bookings its own table.
+
+  Ran 1 shell command (ctrl+o to expand)
+● All acceptance criteria pass, but POST and GET disagree on formatting: POST
+  shows subtotal 0 with 7-digit timestamps, GET shows 0.00 with 6, due to
+  PostgreSQL's microsecond storage and numeric(12,2). I'm normalizing both in
+  the domain so the responses match. · summary
+
+● Update(src\Reservations.Domain\Common\Money.cs)
+  ⎿  Added 5 lines, removed 2 lines
+       3  /// <summary>Money is UAH in <see cref="decimal"/>, rounded to 
+          whole kopecks with midpoint away from zero.</summary>
+       4  public static class Money
+       5  {
+       6 -    /// <summary>Rounds an amount to kopecks (two decimals), mi
+         -dpoint away from zero.</summary>                               
+       7 -    public static decimal Round(decimal amount) => decimal.Roun
+         -d(amount, 2, MidpointRounding.AwayFromZero);                   
+       6 +    /// <summary>                                              
+       7 +    /// Rounds an amount to kopecks (two decimals), midpoint aw
+         +ay from zero. The result always has a scale                    
+       8 +    /// of two, so 0 comes back as 0.00, just as it reads from 
+         +a numeric(12,2) column.                                        
+       9 +    /// </summary>                                             
+      10 +    public static decimal Round(decimal amount) => decimal.Roun
+         +d(amount, 2, MidpointRounding.AwayFromZero) + 0.00m;           
+      11  }
+
+● Update(src\Reservations.Domain\Rules\OrderRules.cs)
+  ⎿  Added 1 line, removed 1 line
+      14      public const int LoyaltyVisitThreshold = 5;
+      15 
+      16      /// <summary>The loyalty discount, in percent (rule 10).</s
+          ummary>
+      17 -    public const decimal LoyaltyDiscountPercent = 10m;         
+      17 +    public const decimal LoyaltyDiscountPercent = 10.00m;      
+      18 
+      19      /// <summary>
+      20      /// Rule 6: an order can be opened only for a Confirmed res
+          ervation, and only on the day the reservation
+
+● Update(src\Reservations.Domain\Rules\OrderRules.cs)
+  ⎿  Added 1 line, removed 1 line
+      56 
+      57      /// <summary>Rule 10: 10% once the customer has at least 5 
+          completed visits at the restaurant, otherwise 0%.</summary>
+      58      public static decimal DiscountPercentFor(int completedVisit
+          s) =>
+      59 -        completedVisits >= LoyaltyVisitThreshold ? LoyaltyDisco
+         -untPercent : 0m;                                               
+      59 +        completedVisits >= LoyaltyVisitThreshold ? LoyaltyDisco
+         +untPercent : 0.00m;                                            
+      60  }
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 1 line, removed 1 line
+      61              WaiterId = waiter.Id,
+      62              Status = OrderStatus.Open,
+      63              DiscountPercent = OrderRules.DiscountPercentFor(com
+          pletedVisits),
+      64 -            CreatedAt = ChainTime.Now(clock),                  
+      64 +            CreatedAt = TruncateToMicroseconds(ChainTime.Now(cl
+         +ock)),                                                         
+      65          };
+      66          order.RecalculateTotals();
+      67          return order;
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 4 lines
+      67          return order;
+      68      }
+      69 
+      70 +    /// <summary>PostgreSQL timestamps keep microseconds; .NET 
+         +ticks are 100 ns.</summary>                                    
+      71 +    private static DateTime TruncateToMicroseconds(DateTime val
+         +ue) =>                                                         
+      72 +        value.AddTicks(-(value.Ticks % (TimeSpan.TicksPerMillis
+         +econd / 1000)));                                               
+      73 +                                                               
+      74      private void RecalculateTotals()
+      75      {
+      76          Subtotal = Money.Round(_items.Sum(i => i.LineTotal));
+
+● Update(tests\Reservations.Domain.Tests\OrderCreateTests.cs)
+  ⎿  Added 1 line, removed 1 line
+      39          Assert.Equal(42, order.ReservationId);
+      40          Assert.Equal(RestaurantId, order.RestaurantId);
+      41          Assert.Equal(7, order.WaiterId);
+      42 -        Assert.Equal(ChainTime.Now(clock), order.CreatedAt);   
+      42 +        Assert.Equal(ChainTime.Now(clock), order.CreatedAt); //
+         + the fake clock has no sub-microsecond part                    
+      43          Assert.Null(order.ClosedAt);
+      44          Assert.Empty(order.Items);
+      45          Assert.Equal(0m, order.Subtotal);
+
+● Now rerun the tests, rebuild the API, and add a check that two simultaneous
+  order requests produce exactly one order.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● POST and GET now return identical bodies, with three of four simultaneous
+  requests returning 422. I'm ticking the phase 8 boxes and recording the
+  Order.RestaurantId addition in PLAN.md next. · summary
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && sed -i \
+       -e 's/^- \[ \] An order is created for a confirmed reservation on the
+      same day/- [x] An or…)
+  ⎿  171:- [x] An order is created for a confirmed reservation on the same
+     day
+     172:- [x] A non-confirmed reservation, or a different day, returns 422
+     … +27 lines (ctrl+o to expand)
+  ⎿  Updated PLAN.md +1 -1
+      40  - `Employee` (Name, RestaurantId, Position: Waiter|Manager)
+      41  - `Reservation` (CustomerId, TableId, StartsAt, Duration, Guest
+          Count, Status). It keeps a denormalized `RestaurantId` to make
+          filtering and reports fast. `EndsAt` is computed.
+      42  - `MenuItem` (RestaurantId, Name, Category, Price, IsAvailable)
+      43 -- `Order` (ReservationId (unique), WaiterId, Status: Open|Close
+         -d, DiscountPercent, CreatedAt, ClosedAt, Subtotal, Total). It h
+         -as a collection of `OrderItem`.                                
+      43 +- `Order` (ReservationId (unique), RestaurantId (copied from th
+         +e reservation, like on `Reservation`), WaiterId, Status: Open|C
+         +losed, DiscountPercent, CreatedAt, ClosedAt, Subtotal, Total). 
+         +It has a collection of `OrderItem`.                            
+      44  - `OrderItem` (OrderId, MenuItemId, Quantity, UnitPrice). `Unit
+          Price` is copied from the menu item when the dish is added (rul
+          e 8).
+      45 
+      46  Business logic lives on the aggregates as methods, so it can be
+           unit-tested without a database:
+  ⎿  Updated prd\restaurant-chain-reservations-api.md +6 -6
+      168 
+      169  ### Acceptance criteria
+      170 
+      171 -- [ ] An order is created for a confirmed reservation on the s
+          -ame day                                                       
+      172 -- [ ] A non-confirmed reservation, or a different day, returns
+          - 422                                                          
+      173 -- [ ] A manager, or a waiter from another restaurant, returns 
+          -422                                                           
+      174 -- [ ] A second order for the same reservation returns 409 or 4
+          -22                                                            
+      175 -- [ ] A customer with 5 or more completed visits at that resta
+          -urant gets 10%, and visits at other restaurants don't count   
+      176 -- [ ] Unit tests: rule 6 (not confirmed, previous day, next da
+          -y, same day, wrong waiter) and rule 10 (4 gives no discount, 5
+          - gives 10%, another restaurant doesn't count)                 
+      171 +- [x] An order is created for a confirmed reservation on the s
+          +ame day                                                       
+      172 +- [x] A non-confirmed reservation, or a different day, returns
+          + 422                                                          
+      173 +- [x] A manager, or a waiter from another restaurant, returns 
+          +422                                                           
+      174 +- [x] A second order for the same reservation returns 409 or 4
+          +22                                                            
+      175 +- [x] A customer with 5 or more completed visits at that resta
+          +urant gets 10%, and visits at other restaurants don't count   
+      176 +- [x] Unit tests: rule 6 (not confirmed, previous day, next da
+          +y, same day, wrong waiter) and rule 10 (4 gives no discount, 5
+          + gives 10%, another restaurant doesn't count)                 
+      177 
+      178  ---
+      179 
+
+● Phase 8 is built and I've ticked its boxes in the plan. All 176 unit tests
+  pass, and I ran every acceptance check against the API in Docker. Nothing is
+  committed yet.
+
+  Endpoints
+  - POST /reservations/{id}/order with body { waiterId } opens an order. It
+    returns 201 when the reservation is Confirmed, today is its start date (Kyiv
+    time) and the employee is a waiter at that restaurant. It returns 422
+    otherwise.
+  - Loyalty discount: when the order is opened, the customer's Completed visits
+    at that restaurant are counted. 5 or more gives 10%, and the discount is
+    saved on the order.
+  - GET /orders/{id} returns the order's lines, subtotal, discount (percent and
+    amount) and total.
+
+  Checks against the running API
+  - A Created reservation, a manager, a waiter from another restaurant, and
+    tomorrow's reservation all return 422 with a clear reason.
+  - An unknown reservation or waiter returns 404, and a missing waiterId
+    returns 400.
+  - A second order for the same reservation returns 422. When I sent four
+    requests at once, exactly one succeeded and three got 422. If two requests
+    ever do get past that check together, a unique index in the database turns
+    the second one into a 409.
+  - A customer with 4 visits here and 3 at another restaurant gets 0%. After a
+    5th visit here they get 10%.
+  - Deleting a reservation or a waiter that has an order now returns 409. That
+    closes two of the four delete guards still open from phase 2; tables and
+    dishes still need checking.
+
+  Choices I made that you might want to review
+  - Order lines table: I created the order lines table in this phase, so GET 
+    /orders/{id} returns real (empty) lines. Adding and changing lines is left
+    for phase 9.
+  - Restaurant id on the order: Order stores a restaurant id copied from the
+    reservation, like Reservation does. This lets phase 9 check that a dish is
+    from the same restaurant without loading the reservation, and keeps the
+    reports simple. I updated the model in PLAN.md to match.
+  - Shared loyalty filter: OrderRules.LoyaltyVisitsOf defines which visits
+    count. The database count and the unit tests both use it, so the test that
+    "other restaurants don't count" checks the same filter the API runs.
+  - Locked reservations: once a reservation has an order, editing, cancelling,
+    marking it no-show or completing it by hand returns 422. Without this, an
+    open order could end up attached to a cancelled or moved booking. Closing
+    the order will complete the reservation in phase 10.
+  - Late-night visits: I applied rule 6 as written, so the order must be opened
+    on the reservation's start date. A party booked for 23:30 can't have its
+    order opened at 00:10. Tell me if you want to allow that.
+
+  The migration is 20261204200921_Orders. Tell me if you want me to commit.
+
+✻ Crunched for 5m 54s · done 10:12 PM
+
+※ recap: You're building the restaurant reservations API phase by phase, and phase 8 (opening orders with the loyalty discount) is done and tested, but not committed. Next, tell me whether to commit it so I can move on to phase 9, order lines. (turn off recaps in /config)
+
+❯ commit changes                                                                
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed the phase 8 work as dc05d9a Restaurant chain reservations API: 
+  phase 8, on main and not pushed.
+
+  I left out the session log ai-sessions/2026-12-04-Paged reservation list.txt,
+  which was already untracked before this session. Your earlier commits include
+  those logs, so I can add it in its own commit if you want.
+
+  Git printed warnings that it will convert line endings to CRLF in your working
+  copy the next time it touches these files. This doesn't change the commit's
+  contents.
+
+✻ Churned for 7s · done 10:32 PM
+
+❯ /context 
+  ⎿  Context usage
+     ⛀ ⛁ ⛁ ⛁ ⛀ ⛁ ⛀ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁   Opus 5.5
+     ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   132k/1m tokens (13%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ 
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 2.9k (0.3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 17.7k (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP tools: 6.4k (0.6%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP server instructions: 1.9k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛁ Skills: 6.2k (0.6%)
+                                               ⛁ Messages: 97k (10%)
+                                               ⛶ Free space: 835k (83%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+
+     Auto-compact window:  1m tokens
+
+     55 MCP tools (loaded on-demand) · 33 skills
+     /context all to expand

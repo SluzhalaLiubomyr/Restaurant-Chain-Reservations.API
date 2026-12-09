@@ -1,0 +1,891 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 1                                
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+● Setting up phase 1 (frontend skeleton). Docker isn't running, so I'll start
+  the API locally to get swagger.json.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Start the API in the background without migrating, to fetch swagger.json.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Meanwhile, scaffold the frontend.
+
+  Ran 1 shell command, no result recorded for 1 other call (ctrl+o to expand)
+  ⎿  $ cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && npm view openapi-typescript peerDependencies && npm view vitest@5 peerDependencies --json | head -30 && npm view typescript@5 version | tail -1 && npm view @mantine/core@9 peerDependencies
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ docker already running                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Docker engine is up with no containers running. I'll bring up the database
+  (migrate + seed) in the background so the local API on :5080 has data, and
+  keep going with the frontend.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Write(web\package.json)
+  ⎿  Wrote 40 lines to web\package.json
+       1 {
+       2   "name": "reservations-admin-web",
+       3   "private": true,
+       4   "version": "0.1.0",
+       5   "type": "module",
+       6   "scripts": {
+       7     "dev": "vite",
+       8     "build": "tsc -b && vite build",
+       9     "preview": "vite preview",
+      10     "typecheck": "tsc -b",
+     … +30 lines (ctrl+o to expand)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && npm
+      install 2>&1 | tail -15)
+  ⎿  added 201 packages, and audited 202 packages in 1m
+
+     43 packages are looking for funding
+     … +3 lines (ctrl+o to expand)
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a Read 
+     rule)
+     web\package-lock.json
+  ⎿  (timeout 6m 40s)
+
+● Background command "cd "C:/Programs/study/Restaurant Chain Reservations.API"
+  && docker compose up -d --build db migrate seed 2>&1 | tail -15" completed
+  (exit code 0)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && npm run
+      generate:api 2>&1 | tail -3 && wc -l src/api/schema.d.ts && curl -s
+      http://localhost:508…)
+  ⎿  ✨ openapi-typescript 7.13.0
+     🚀 http://localhost:5080/swagger/v1/swagger.json → src/api/schema.d.ts
+      [242.3ms]
+     … +26 lines (ctrl+o to expand)
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a Read 
+     rule)
+     web\src\api\schema.d.ts
+
+● Restaurant data loads through the local API, but the generated TS types mark
+  every field optional and nullable because Swashbuckle omits required, so
+  contract changes won't break the build. I'm adding a small additive swagger
+  schema filter to fix that. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Write(src\Reservations.Api\OpenApi\ResponsePropertiesRequiredFilter.cs)
+  ⎿  Wrote 28 lines to
+     src\Reservations.Api\OpenApi\ResponsePropertiesRequiredFilter.cs
+       1 using Microsoft.OpenApi;
+       2 using Swashbuckle.AspNetCore.SwaggerGen;
+       3 
+       4 namespace Reservations.Api.OpenApi;
+       5 
+       6 /// <summary>
+       7 /// Marks every property of a response schema as required: the A
+         PI always writes all of them
+       8 /// (a nullable one as <c>null</c>). Generated clients then type
+          them as present instead of optional.
+     … +20 lines (ctrl+o to expand)
+
+● Update(src\Reservations.Api\Program.cs)
+  ⎿  Added 6 lines, removed 1 line
+      45          Example = JsonValue.Create("18:00"),
+      46      });
+      47 
+      48 -    var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().
+         -Name}.xml";                                                    
+      48 +    // Precise contract for generated clients (web/): non-nulla
+         +ble C# members are non-nullable in the                         
+      49 +    // schema, and every response property is required.        
+      50 +    options.SupportNonNullableReferenceTypes();                
+      51 +    options.SchemaFilter<ResponsePropertiesRequiredFilter>();  
+      52 +                                                               
+      53 +    var xmlFile =$"{Assembly.GetExecutingAssembly().GetName().N
+         +ame}.xml";                                                     
+      54      options.IncludeXmlComments(Path.Combine(AppContext.BaseDire
+          ctory, xmlFile));
+      55  });
+      56 
+
+● Update(src\Reservations.Api\Program.cs)
+  ⎿  Added 1 line
+       4  using Microsoft.EntityFrameworkCore;
+       5  using Microsoft.OpenApi;
+       6  using Reservations.Api.ErrorHandling;
+       7 +using Reservations.Api.OpenApi;                                
+       8  using Reservations.Infrastructure;
+       9  using Reservations.Infrastructure.Persistence;
+      10 
+
+● Restart the local API with the change.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Background command "cd "C:/Programs/study/Restaurant Chain Reservations.API"
+  && Database__MigrateOnStartup=false ASPNETCORE_ENVIRONMENT=Development
+  ASPNETCORE_URLS=http://localhost:5080 dotnet run --project
+  src/Reservations.Api --no-launch-profile >
+  "C:/Users/tryha/AppData/Local/Temp/claude/s/954951495749/scratchpad/api.log"
+  2>&1" failed with exit code 1
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Meanwhile, the frontend config files.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && mkdir -p
+      src/api src/app src/features/restaurants src/test public && cat >
+      vite.config.ts <<'EOF…)
+  ⎿        Hosting environment: Development
+     info: Microsoft.Hosting.Lifetime[0]
+           Content root path: C:\Programs\study\Restaurant Chain Reservatio
+     ns.API\src\Reservations.Api
+  ⎿  Created web\.dockerignore +4
+      1 +node_modules                                                    
+      2 +dist                                                            
+      3 +Dockerfile                                                      
+      4 +.dockerignore                                                   
+  ⎿  Created web\.gitignore +3
+      1 +node_modules/                                                   
+      2 +dist/                                                           
+      3 +*.tsbuildinfo                                                   
+  ⎿  Created web\index.html +12
+       1 +<!doctype html>                                                
+       2 +<html lang="en">                                               
+       3 +  <head>                                                       
+       4 +    <meta charset="UTF-8" />                                   
+       5 +    <meta name="viewport" content="width=device-width, initial-
+         +scale=1.0" />                                                  
+       6 +    <title>Reservations Admin</title>                          
+       7 +  </head>                                                      
+       8 +  <body>                                                       
+       9 +    <div id="root"></div>                                      
+      10 +    <script type="module" src="/src/main.tsx"></script>        
+      11 +  </body>                                                      
+      12 +</html>                                                        
+  ⎿  Created web\tsconfig.app.json +22
+       1 +{                                                              
+       2 +  "compilerOptions": {                                         
+       3 +    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuil
+         +dinfo",                                                        
+       4 +    "target": "ES2022",                                        
+       5 +    "lib": ["ES2023", "DOM", "DOM.Iterable"],                  
+       6 +    "module": "ESNext",                                        
+       7 +    "moduleResolution": "bundler",                             
+       8 +    "jsx": "react-jsx",                                        
+       9 +    "types": ["vite/client", "vitest/globals", "@testing-librar
+         +y/jest-dom"],                                                  
+      10 +    "allowImportingTsExtensions": true,                        
+      11 +    "verbatimModuleSyntax": true,                              
+      12 +    "moduleDetection": "force",                                
+      13 +    "noEmit": true,                                            
+      14 +    "skipLibCheck": true,                                      
+      15 +    "strict": true,                                            
+      16 +    "noUnusedLocals": true,                                    
+      17 +    "noUnusedParameters": true,                                
+      18 +    "noFallthroughCasesInSwitch": true,                        
+      19 +    "noUncheckedIndexedAccess": true                           
+      20 +  },                                                           
+      21 +  "include": ["src"]                                           
+      22 +}                                                              
+  ⎿  Created web\tsconfig.json +4
+      1 +{                                                               
+      2 +  "files": [],                                                  
+      3 +  "references": [{ "path": "./tsconfig.app.json" }, { "path": ".
+        +/tsconfig.node.json" }]                                         
+      4 +}                                                               
+  ⎿  … +2 files changed
+     web\tsconfig.node.json
+     web\vite.config.ts
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && npm run
+      generate:api 2>&1 | tail -1 && grep -n "RestaurantResponse: {" -A 30
+      src/api/schema.d.ts…)
+  ⎿  🚀 http://localhost:5080/swagger/v1/swagger.json → src/api/schema.d.ts
+      [467.6ms]
+     2888:        RestaurantResponse: {
+     … +55 lines (ctrl+o to expand)
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a Read 
+     rule)
+     web\src\api\schema.d.ts
+
+● Types now come out precise (name: string, id: number) and framework
+  ProblemDetails is untouched. Checking a few library APIs before writing code.
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the API client module.
+
+● Write(web\src\api\errors.ts)
+  ⎿  Wrote 128 lines to web\src\api\errors.ts
+       1 /**
+       2  * Typed error for every failed API call. The API answers errors
+          with ProblemDetails
+       3  * (RFC 9457): `title`, `detail`, `status`, a `traceId` extensio
+         n, and `errors` for 400s.
+       4  */
+       5 export type FieldErrors = Record<string, string[]>;
+       6 
+       7 export type ApiErrorKind = 'http' | 'network';
+       8 
+     … +120 lines (ctrl+o to expand)
+
+● Write(web\src\api\client.ts)
+  ⎿  Wrote 32 lines to web\src\api\client.ts
+      1 import createClient from 'openapi-fetch';
+      2 import type { paths } from './schema';
+      3 import { apiErrorFromResponse, networkError } from './errors';
+      4 
+      5 /**
+      6  * All calls go to the same origin under /api. The Vite dev serve
+        r (development) and nginx
+      7  * (docker-compose) proxy that prefix to the API and strip it.
+      8  */
+      9 export const API_BASE_PATH = '/api';
+     … +23 lines (ctrl+o to expand)
+
+● Write(web\src\api\restaurants.ts)
+  ⎿  Wrote 8 lines to web\src\api\restaurants.ts
+      1 import { apiClient, unwrap } from './client';
+      2 import type { components } from './schema';
+      3 
+      4 export type Restaurant = components['schemas']['RestaurantRespons
+        e'];
+      5 
+      6 export function listRestaurants(signal?: AbortSignal): Promise<Re
+        staurant[]> {
+      7   return unwrap(apiClient.GET('/restaurants', { signal })).then((
+        list) => [...list]);
+     … +1 line (ctrl+o to expand)
+
+● Now the app shell, providers and pages.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web/src" && cat >
+      api/queryKeys.ts <<'EOF'
+      /** TanStack Query keys, built in one place so invalidation s…)
+  ⎿  Created web\src\api\queryKeys.ts +4
+      1 +/** TanStack Query keys, built in one place so invalidation stay
+        +s consistent. */                                                
+      2 +export const queryKeys = {                                      
+      3 +  restaurants: () => ['restaurants'] as const,                  
+      4 +};                                                              
+  ⎿  Created web\src\app\AppLayout.tsx +19
+       1 +import { AppShell, Anchor, Group, Title } from '@mantine/core';
+       2 +import { Link, Outlet } from 'react-router';                   
+       3 +                                                               
+       4 +export function AppLayout() {                                  
+       5 +  return (                                                     
+       6 +    <AppShell header={{ height: 56 }} padding="md">            
+       7 +      <AppShell.Header>                                        
+       8 +        <Group h="100%" px="md">                               
+       9 +          <Anchor component={Link} to="/" underline="never" c="
+         +inherit">                                                      
+      10 +            <Title order={3}>Reservations Admin</Title>        
+      11 +          </Anchor>                                            
+      12 +        </Group>                                               
+      13 +      </AppShell.Header>                                       
+      14 +      <AppShell.Main>                                          
+      15 +        <Outlet />                                             
+      16 +      </AppShell.Main>                                         
+      17 +    </AppShell>                                                
+      18 +  );                                                           
+      19 +}                                                              
+  ⎿  Created web\src\app\AppProviders.tsx +15
+       1 +import type { ReactNode } from 'react';                        
+       2 +import { MantineProvider } from '@mantine/core';               
+       3 +import { Notifications } from '@mantine/notifications';        
+       4 +import { QueryClientProvider, type QueryClient } from '@tanstac
+         +k/react-query';                                                
+       5 +import { theme } from './theme';                               
+       6 +                                                               
+       7 +/** Everything except the router, so tests can wrap a MemoryRou
+         +ter around the same providers. */                              
+       8 +export function AppProviders({ queryClient, children }: { query
+         +Client: QueryClient; children: ReactNode }) {                  
+       9 +  return (                                                     
+      10 +    <MantineProvider theme={theme}>                            
+      11 +      <Notifications position="top-right" />                   
+      12 +      <QueryClientProvider client={queryClient}>{children}</Que
+         +ryClientProvider>                                              
+      13 +    </MantineProvider>                                         
+      14 +  );                                                           
+      15 +}                                                              
+  ⎿  Created web\src\app\AppRoutes.tsx +17
+       1 +import { Route, Routes } from 'react-router';                  
+       2 +import { AppLayout } from './AppLayout';                       
+       3 +import { RestaurantPickerPage } from '../features/restaurants/R
+         +estaurantPickerPage';                                          
+       4 +import { DayViewPage } from '../features/day-view/DayViewPage';
+       5 +import { NotFoundPage } from './NotFoundPage';                 
+       6 +                                                               
+       7 +export function AppRoutes() {                                  
+       8 +  return (                                                     
+       9 +    <Routes>                                                   
+      10 +      <Route element={<AppLayout />}>                          
+      11 +        <Route index element={<RestaurantPickerPage />} />     
+      12 +        <Route path="restaurants/:restaurantId/day" element={<D
+         +ayViewPage />} />                                              
+      13 +        <Route path="*" element={<NotFoundPage />} />          
+      14 +      </Route>                                                 
+      15 +    </Routes>                                                  
+      16 +  );                                                           
+      17 +}                                                              
+  ⎿  Created web\src\app\NotFoundPage.tsx +14
+       1 +import { Anchor, Stack, Text, Title } from '@mantine/core';    
+       2 +import { Link } from 'react-router';                           
+       3 +                                                               
+       4 +export function NotFoundPage() {                               
+       5 +  return (                                                     
+       6 +    <Stack align="center" mt="xl">                             
+       7 +      <Title order={2}>Page not found</Title>                  
+       8 +      <Text c="dimmed">There is nothing at this address.</Text>
+       9 +      <Anchor component={Link} to="/">                         
+      10 +        Back to restaurants                                    
+      11 +      </Anchor>                                                
+      12 +    </Stack>                                                   
+      13 +  );                                                           
+      14 +}                                                              
+  ⎿  … +5 files changed
+     web\src\app\queryClient.ts
+     web\src\app\theme.ts
+     web\src\components\ErrorState.tsx
+     +2 more
+
+● Write(web\src\features\restaurants\RestaurantPickerPage.tsx)
+  ⎿  Wrote 59 lines to
+     web\src\features\restaurants\RestaurantPickerPage.tsx
+       1 import { Card, Center, Loader, SimpleGrid, Stack, Text, Title }
+         from '@mantine/core';
+       2 import { useQuery } from '@tanstack/react-query';
+       3 import { Link } from 'react-router';
+       4 import { listRestaurants } from '../../api/restaurants';
+       5 import { queryKeys } from '../../api/queryKeys';
+       6 import { ErrorState } from '../../components/ErrorState';
+       7 
+       8 export function RestaurantPickerPage() {
+       9   const restaurants = useQuery({
+     … +50 lines (ctrl+o to expand)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web/src" && sed
+      -i '/aria-label={r.name}/d' features/restaurants/RestaurantPickerPage.tsx
+      && cat > test/…)
+  ⎿  src/test/setup.ts(28,33): error TS2353: Object literal may only specif
+     y known properties, and 'onUnhandledRequest' does not exist in type 'P
+     artialObjectDeep<SharedOptions, { recurseIntoArrays: false; allowUndef
+     … +10 lines (ctrl+o to expand)
+  ⎿  Created web\src\api\client.test.ts +125
+        1 +import { http, HttpResponse } from 'msw';                     
+        2 +import { describe, expect, it } from 'vitest';                
+        3 +import { apiUrl, server } from '../test/server';              
+        4 +import { ApiError, describeError } from './errors';           
+        5 +import { listRestaurants } from './restaurants';              
+        6 +                                                              
+        7 +const problem = (status: number, title: string, detail?: strin
+          +g, extra: object = {}) =>                                     
+        8 +  HttpResponse.json(                                          
+        9 +    { type: 'https://tools.ietf.org/html/rfc9110', title, stat
+          +us, detail, traceId: '00-abc-01', ...extra },                 
+       10 +    { status, headers: { 'Content-Type': 'application/problem+
+          +json' } },                                                    
+       11 +  );                                                          
+       12 +                                                              
+       13 +async function failureOf(promise: Promise<unknown>): Promise<A
+          +piError> {                                                    
+       14 +  const error = await promise.then(                           
+       15 +    () => {                                                   
+       16 +      throw new Error('expected the call to fail');           
+       17 +    },                                                        
+       18 +    (e: unknown) => e,                                        
+       19 +  );                                                          
+       20 +  expect(error).toBeInstanceOf(ApiError);                     
+       21 +  return error as ApiError;                                   
+       22 +}                                                             
+       23 +                                                              
+       24 +describe('API fetch wrapper', () => {                         
+       25 +  it('returns data on success, calling the API through the /ap
+          +i prefix', async () => {                                      
+       26 +    server.use(                                               
+       27 +      http.get(apiUrl('/restaurants'), () =>                  
+       28 +        HttpResponse.json([                                   
+       29 +          { id: 1, name: 'Smak Kyiv', address: 'Sobornyi St, 4
+          +4', openTime: '09:00:00', closeTime: '00:00:00', closesAfterMi
+          +dnight: true },                                               
+       30 +        ]),                                                   
+       31 +      ),                                                      
+       32 +    );                                                        
+       33 +                                                              
+       34 +    const list = await listRestaurants();                     
+       35 +                                                              
+       36 +    expect(list).toHaveLength(1);                             
+       37 +    expect(list[0]!.name).toBe('Smak Kyiv');                  
+       38 +  });                                                         
+       39 +                                                              
+       40 +  it('parses 400 validation errors into camelCase field errors
+          +', async () => {                                              
+     … +85 lines (ctrl+o to expand)
+  ⎿  Created web\src\features\restaurants\RestaurantPickerPage.test.tsx +68
+       1 +import { screen, within } from '@testing-library/react';       
+       2 +import userEvent from '@testing-library/user-event';           
+       3 +import { http, HttpResponse } from 'msw';                      
+       4 +import { describe, expect, it } from 'vitest';                 
+       5 +import { apiUrl, server } from '../../test/server';            
+       6 +import { renderApp } from '../../test/render';                 
+       7 +                                                               
+       8 +const restaurants = [                                          
+       9 +  { id: 1, name: 'Smak Kyiv', address: 'Sobornyi St, 44, Kyiv',
+         + openTime: '09:00:00', closeTime: '00:00:00', closesAfterMidnig
+         +ht: true },                                                    
+      10 +  { id: 2, name: 'Smak Lviv', address: 'Hrushevskoho St, 8, Lvi
+         +v', openTime: '10:00:00', closeTime: '22:00:00', closesAfterMid
+         +night: false },                                                
+      11 +];                                                             
+      12 +                                                               
+      13 +describe('Restaurant picker', () => {                          
+      14 +  it('loads restaurants, shows name and address, and opens the 
+         +day view', async () => {                                       
+      15 +    server.use(http.get(apiUrl('/restaurants'), () => HttpRespo
+         +nse.json(restaurants)));                                       
+      16 +    const user = userEvent.setup();                            
+      17 +    renderApp('/');                                            
+      18 +                                                               
+      19 +    expect(screen.getByLabelText('Loading restaurants')).toBeIn
+         +TheDocument();                                                 
+      20 +                                                               
+      21 +    const list = await screen.findByRole('list');              
+      22 +    const items = within(list).getAllByRole('listitem');       
+      23 +    expect(items).toHaveLength(2);                             
+      24 +    expect(items[0]).toHaveTextContent('Smak Kyiv');           
+      25 +    expect(items[0]).toHaveTextContent('Sobornyi St, 44, Kyiv')
+         +;                                                              
+      26 +    expect(items[1]).toHaveTextContent('Smak Lviv');           
+      27 +    expect(items[1]).toHaveTextContent('Hrushevskoho St, 8, Lvi
+         +v');                                                           
+      28 +                                                               
+      29 +    await user.click(screen.getByRole('link', { name: /Smak Lvi
+         +v/ }));                                                        
+      30 +                                                               
+      31 +    expect(await screen.findByRole('heading', { name: 'Day view
+         +' })).toBeInTheDocument();                                     
+      32 +    expect(screen.getByText(/restaurant #2/)).toBeInTheDocument
+         +();                                                            
+      33 +  });                                                          
+      34 +                                                               
+      35 +  it('shows an error with a retry that reloads the list', async
+         + () => {                                                       
+      36 +    let calls = 0;                                             
+      37 +    server.use(                                                
+      38 +      http.get(apiUrl('/restaurants'), () => {                 
+      39 +        calls += 1;                                            
+      40 +        return calls === 1                                     
+     … +28 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\restaurants\RestaurantPickerPage.tsx -1
+      43                  withBorder
+      44                  padding="md"
+      45                  h="100%"
+      46 -                aria-label={r.name}                            
+      46                >
+      47                  <Text fw={600}>{r.name}</Text>
+      48                  <Text size="sm" c="dimmed">
+  ⎿  Created web\src\test\render.tsx +23
+       1 +import type { ReactElement } from 'react';                     
+       2 +import { render } from '@testing-library/react';               
+       3 +import { QueryClient } from '@tanstack/react-query';           
+       4 +import { MemoryRouter } from 'react-router';                   
+       5 +import { AppProviders } from '../app/AppProviders';            
+       6 +import { AppRoutes } from '../app/AppRoutes';                  
+       7 +                                                               
+       8 +export function createTestQueryClient() {                      
+       9 +  return new QueryClient({ defaultOptions: { queries: { retry: 
+         +false }, mutations: { retry: false } } });                     
+      10 +}                                                              
+      11 +                                                               
+      12 +/** Renders the whole app (all routes) at `route`, with fresh p
+         +roviders. */                                                   
+      13 +export function renderApp(route = '/', ui: ReactElement = <AppR
+         +outes />) {                                                    
+      14 +  const queryClient = createTestQueryClient();                 
+      15 +  return {                                                     
+      16 +    queryClient,                                               
+      17 +    ...render(                                                 
+      18 +      <AppProviders queryClient={queryClient}>                 
+      19 +        <MemoryRouter initialEntries={[route]}>{ui}</MemoryRout
+         +er>                                                            
+      20 +      </AppProviders>,                                         
+      21 +    ),                                                         
+      22 +  };                                                           
+      23 +}                                                              
+  ⎿  Created web\src\test\server.ts +7
+      1 +import { setupServer } from 'msw/node';                         
+      2 +                                                                
+      3 +/** MSW server mocking the API at the network level. Tests add h
+        +andlers with `server.use(...)`. */                              
+      4 +export const server = setupServer();                            
+      5 +                                                                
+      6 +/** Absolute URL of an API path as the app requests it (same ori
+        +gin, /api prefix). */                                           
+      7 +export const apiUrl = (path: string) => `${window.location.origi
+        +n}/api${path}`;                                                 
+  ⎿  … +1 file changed
+     web\src\test\setup.ts
+  ⎿  (timeout 5m)
+
+● All tests pass; one type error from an MSW 3 API change. Checking the new
+  option name.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && sed -i
+      "s/onUnhandledRequest: 'error'/onUnhandledFrame: 'error'/"
+      src/test/setup.ts && npx tsc -…)
+  ⎿   Test Files  2 passed (2)
+           Tests  10 passed (10)
+        Start at  19:12:54
+     … +9 lines (ctrl+o to expand)
+  ⎿  Updated web\src\test\setup.ts +1 -1
+      25  globalThis.ResizeObserver ??= ResizeObserverStub as unknown as
+          typeof ResizeObserver;
+      26  Element.prototype.scrollIntoView ??= () => {};
+      27 
+      28 -beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+         -;                                                              
+      28 +beforeAll(() => server.listen({ onUnhandledFrame: 'error' })); 
+      29  afterEach(() => {
+      30    cleanup();
+      31    server.resetHandlers();
+  ⎿  (timeout 5m)
+
+● Build, typecheck and tests are green. Now checking that a contract change
+  breaks the build, and that the dev proxy works end to end.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Meanwhile, the Docker image and nginx config.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web" && cat >
+      Dockerfile <<'EOF'
+      # syntax=docker/dockerfile:1…)
+  ⎿  [{"id":1,"name":"Smak Kyiv","address":"Sobornyi St, 44, Kyiv","openTim
+     e":"09:00:00","closeTime":"00:00:00","closesAfterMidnight":true},{"id"
+     :2,"name":"Smak Lviv","address":"Hrushevskoho St, 8, Lviv","
+     … +5 lines (ctrl+o to expand)
+  ⎿  Created web\Dockerfile +16
+       1 +# syntax=docker/dockerfile:1                                   
+       2 +                                                               
+       3 +# Build the static app.                                        
+       4 +FROM node:24-alpine AS build                                   
+       5 +WORKDIR /app                                                   
+       6 +COPY package.json package-lock.json ./                         
+       7 +RUN npm ci                                                     
+       8 +COPY . .                                                       
+       9 +RUN npm run build                                              
+      10 +                                                               
+      11 +# Serve it with nginx, which also proxies /api to the API servi
+         +ce (same origin, no CORS).                                     
+      12 +FROM nginx:1.29-alpine AS runtime                              
+      13 +ENV API_UPSTREAM=http://api:8080                               
+      14 +COPY nginx/default.conf.template /etc/nginx/templates/default.c
+         +onf.template                                                   
+      15 +COPY --from=build /app/dist /usr/share/nginx/html              
+      16 +EXPOSE 80                                                      
+  ⎿  Created web\nginx\default.conf.template +30
+       1 +# Rendered by the nginx image's envsubst step at startup; ${API
+         +_UPSTREAM} comes from the environment.                         
+       2 +server {                                                       
+       3 +    listen 80;                                                 
+       4 +    server_name _;                                             
+       5 +                                                               
+       6 +    root /usr/share/nginx/html;                                
+       7 +    index index.html;                                          
+       8 +                                                               
+       9 +    # /api/restaurants -> ${API_UPSTREAM}/restaurants (the API'
+         +s routes have no prefix).                                      
+      10 +    location /api/ {                                           
+      11 +        proxy_pass ${API_UPSTREAM}/;                           
+      12 +        proxy_http_version 1.1;                                
+      13 +        proxy_set_header Host $host;                           
+      14 +        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded
+         +_for;                                                          
+      15 +        proxy_set_header X-Forwarded-Proto $scheme;            
+      16 +    }                                                          
+      17 +                                                               
+      18 +    # Hashed build assets never change.                        
+      19 +    location /assets/ {                                        
+      20 +        expires 1y;                                            
+      21 +        add_header Cache-Control "public, immutable";          
+      22 +        try_files $uri =404;                                   
+      23 +    }                                                          
+      24 +                                                               
+      25 +    # Client-side routes (e.g. /restaurants/1/day) all serve th
+         +e app shell.                                                   
+      26 +    location / {                                               
+      27 +        add_header Cache-Control "no-cache";                   
+      28 +        try_files $uri /index.html;                            
+      29 +    }                                                          
+      30 +}                                                              
+
+● Dev proxy works. Now docker-compose.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && python -
+      <<'EOF'
+      p='docker-compose.yml'…)
+  ⎿  Python was not found; run without arguments to install from the Micros
+     oft Store, or disable this shortcut from Settings > Apps > Advanced ap
+     p settings > App execution aliases.
+     … +9 lines (ctrl+o to expand)
+  ⎿  Updated .dockerignore +1
+      14  .dockerignore
+      15  .env
+      16  .env.*
+      17 +web/                                                           
+
+● No Python; using Edit instead.
+
+● Update(docker-compose.yml)
+  ⎿  Added 10 lines
+      42      ports:
+      43        - "${API_PORT:-8080}:8080"
+      44 
+      45 +  # Admin web UI (web/): static files served by nginx, which pr
+         +oxies /api to the API (same origin, no CORS).                  
+      46 +  web:                                                         
+      47 +    build: ./web                                               
+      48 +    depends_on:                                                
+      49 +      - api                                                    
+      50 +    environment:                                               
+      51 +      API_UPSTREAM: http://api:8080                            
+      52 +    ports:                                                     
+      53 +      - "${WEB_PORT:-3000}:80"                                 
+      54 +                                                               
+      55    # Fills an empty database with demo data (scripts/seed.sql), 
+          then exits. Skips when data already exists.
+      56    # Seeds Development only, unless SEED_DATABASE=true; never se
+          eds Production.
+      57    seed:
+
+● Update(.env.example)
+  ⎿  Added 1 line
+      13 
+      14  # Host ports; use different ones per environment if they run on
+           the same machine.
+      15  API_PORT=8081
+      16 +WEB_PORT=3001                                                  
+      17  DB_PORT=5433
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Docker path works end to end: nginx serves the SPA (including deep links) and
+  proxies /api. Running backend tests, then docs.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Background command "cd "C:/Programs/study/Restaurant Chain
+  Reservations.API/web" && npm run dev >
+  "C:/Users/tryha/AppData/Local/Temp/claude/s/954951495749/scratchpad/vite.log"
+  2>&1" failed with exit code 1
+
+● Background command "cd "C:/Programs/study/Restaurant Chain Reservations.API"
+  && ASPNETCORE_ENVIRONMENT=Development dotnet run --project
+  src/Reservations.Api --launch-profile http --no-build >
+  "C:/Users/tryha/AppData/Local/Temp/claude/s/954951495749/scratchpad/api.log"
+  2>&1" failed with exit code 1
+
+● (Those two "failed" notices are just the dev servers I stopped.) Now the
+  README and plan checkboxes.
+
+● Update(README.md)
+  ⎿  Added 1 line
+       8  docker compose up --build
+       9  ```
+      10 
+      11 +- Admin web UI: http://localhost:3000 (`WEB_PORT`)             
+      12  - Swagger UI: http://localhost:8080/swagger
+      13  - PostgreSQL: `localhost:5432`, database `reservations_dev`, us
+          er and password `postgres`
+      14 
+● Update(README.md)
+  ⎿  Added 1 line, removed 1 line
+      37  docker compose --env-file .env.staging -p reservations-staging
+          up -d --build
+      38  ```
+      39 
+      40 -`-p` gives each environment its own containers and data volume.
+         - Give each environment its own `API_PORT` and `DB_PORT` if seve
+         -ral run on one machine.                                        
+      40 +`-p` gives each environment its own containers and data volume.
+         + Give each environment its own `API_PORT`, `WEB_PORT` and `DB_P
+         +ORT` if several run on one machine.                            
+      41 
+      42  To migrate a database outside Compose, for example in a CI/CD d
+          eploy step, run the same image or build:
+      43 
+
+● Update(README.md)
+  ⎿  Added 17 lines
+      63  dotnet ef migrations add <Name> -p src/Reservations.Infrastruct
+          ure -s src/Reservations.Infrastructure -o Persistence/Migration
+          s
+      64  ```
+      65 
+      66 +## Web UI                                                      
+      67 +                                                               
+      68 +The restaurant administrator UI lives in [web/](web) (React, Ty
+         +peScript, Vite, Mantine, TanStack Query). Its PRD is [prd/prd-r
+         +estaurant-admin-web-ui.md](prd/prd-restaurant-admin-web-ui.md) 
+         +and its phased plan is [plans/restaurant-admin-web-ui.md](plans
+         +/restaurant-admin-web-ui.md).                                  
+      69 +                                                               
+      70 +The browser only calls `/api` on its own origin; the API has no
+         + CORS. In development the Vite dev server proxies `/api` to the
+         + API (http://localhost:5080, override with `API_URL`) and strip
+         +s the prefix. In docker-compose the `web` service (nginx) serve
+         +s the build and proxies `/api` to `api`.                       
+      71 +                                                               
+      72 +```bash                                                        
+      73 +cd web                                                         
+      74 +npm install                                                    
+      75 +npm run dev            # http://localhost:5173; needs the API r
+         +unning (`dotnet run --project src/Reservations.Api`)           
+      76 +npm test               # Vitest + React Testing Library + MSW  
+      77 +npm run build          # type-check and build to web/dist      
+      78 +npm run generate:api   # regenerate src/api/schema.d.ts from th
+         +e running Development API's swagger.json                       
+      79 +```                                                            
+      80 +                                                               
+      81 +`src/api/schema.d.ts` is generated by openapi-typescript and co
+         +mmitted. After changing the API contract, run the API and `npm 
+         +run generate:api`; a breaking change then fails `npm run build`
+         +.                                                              
+      82 +                                                               
+      83  ## Layout
+      84 
+      85  | Project | Contents |
+
+● Update(README.md)
+  ⎿  Added 1 line
+      88  | `src/Reservations.Infrastructure` | `AppDbContext`, Fluent co
+          nfigurations, migrations |
+      89  | `src/Reservations.Api` | Controllers, request/response record
+          s, ProblemDetails error handling, Swagger |
+      90  | `tests/Reservations.Domain.Tests` | xUnit tests for the domai
+          n |
+      91 +| `web` | Admin web UI (React + Vite) and its nginx image |    
+      92  | `scripts` | `seed.sql` (demo data) and `seed.sh` (the `seed`
+          service entry point) |
+      93 
+      94  ## Errors
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && awk
+      'BEGIN{p=0} /^## Phase 1:/{p=1} /^## Phase 2:/{p=0} {if(p) sub(/- \[
+      \]/,"- [x]"); print}' plans…)
+  ⎿  6
+      M .dockerignore
+      M .env.example
+     … +18 lines (ctrl+o to expand)
+  ⎿  Updated plans\restaurant-admin-web-ui.md +6 -6
+      37 
+      38  ### Acceptance criteria
+      39 
+      40 -- [ ] One command starts the dev server, and the restaurant lis
+         -t loads from the local API with no CORS configuration.         
+      41 -- [ ] `docker compose up --build` brings up `web` alongside `ap
+         -i`, and the restaurant list loads through nginx at the configur
+         -ed web port.                                                   
+      42 -- [ ] Types are generated from swagger.json by a script, the ou
+         -tput is committed, and changing the contract breaks the TypeScr
+         -ipt build.                                                     
+      43 -- [ ] The fetch wrapper parses ProblemDetails into a typed erro
+         -r. A unit test covers 400 (field errors), 404, 409, 422 and a n
+         -etwork failure.                                                
+      44 -- [ ] The restaurant picker shows a loading state, an error sta
+         -te with retry, and a list of name + address.                   
+      45 -- [ ] The Vitest + RTL + MSW harness runs, with one flow test f
+         -or the restaurant picker.                                      
+      40 +- [x] One command starts the dev server, and the restaurant lis
+         +t loads from the local API with no CORS configuration.         
+      41 +- [x] `docker compose up --build` brings up `web` alongside `ap
+         +i`, and the restaurant list loads through nginx at the configur
+         +ed web port.                                                   
+      42 +- [x] Types are generated from swagger.json by a script, the ou
+         +tput is committed, and changing the contract breaks the TypeScr
+         +ipt build.                                                     
+      43 +- [x] The fetch wrapper parses ProblemDetails into a typed erro
+         +r. A unit test covers 400 (field errors), 404, 409, 422 and a n
+         +etwork failure.                                                
+      44 +- [x] The restaurant picker shows a loading state, an error sta
+         +te with retry, and a list of name + address.                   
+      45 +- [x] The Vitest + RTL + MSW harness runs, with one flow test f
+         +or the restaurant picker.                                      
+      46 
+      47  ---
+      48 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Phase 1 is done: the frontend skeleton works end to end. I checked all six
+  acceptance criteria and ticked them in plans/restaurant-admin-web-ui.md.
+  Nothing is committed yet.
+
+  How I checked it
+  - Dev server: cd web && npm run dev serves on :5173. Requests to
+    /api/restaurants reach the local API on :5080 through the Vite proxy, which
+    strips the /api prefix. There is no CORS setup.
+  - docker-compose: docker compose up --build now starts a web service on
+    WEB_PORT (default 3000). I tested http://localhost:3000: restaurants load
+    through nginx, a 404 from the API comes back as ProblemDetails, and opening
+    /restaurants/1/day directly works.
+  - Generated types: npm run generate:api writes web/src/api/schema.d.ts. I
+    renamed a field in it as a test and the build failed, then put it back.
+  - Tests: 10 frontend tests pass. The fetch-wrapper tests cover 400 field
+    errors, 404, 409, 422, a network failure and a non-JSON 502. The restaurant
+    picker has a flow test covering loading, the list, the link to the day view,
+    error with retry, and the empty state. The 208 backend tests still pass,
+    and npm run build succeeds.
+
+  What I built (in a new web/ folder)
+  - A React + TypeScript + Vite app using Mantine, TanStack Query and React
+    Router.
+  - src/api/ holds the generated types, the openapi-fetch client on the /api
+    path, and an ApiError class. It carries status, title, detail, traceId and
+    field errors, with field names switched to camelCase to match the form
+    fields.
+  - describeError() turns an ApiError into the readable message the
+    error-handling rules in the PRD call for.
+  - An ErrorState component shows the error, a retry button and the traceId in
+    small print.
+  - The restaurant list is the home page and shows each restaurant's name and
+    address. Each one links to a placeholder day view.
+  - A multi-stage Dockerfile builds the app with Node and serves it with nginx,
+    which proxies /api to the API.
+
+  Small backend change you should know about
+
+  As first generated, the types marked every field optional and nullable, e.g.
+  name?: string | null. That would have made the "contract change breaks the
+  build" check mostly meaningless. I added
+  src/Reservations.Api/OpenApi/ResponsePropertiesRequiredFilter.cs and switched
+  on SupportNonNullableReferenceTypes() in Swagger. Response fields are now
+  required and only truly nullable ones are nullable. Request and query models
+  are unchanged. This only changes the swagger document; the API behaves exactly
+  as before.
+
+  Other changes
+  - WEB_PORT=3001 is added to .env.example so Staging and Production get their
+    own web port.
+  - web/ is excluded from the API's Docker build context in the root
+    .dockerignore.
+  - The README has a new "Web UI" section.
+  - MSW 3 renamed one test setting: onUnhandledRequest is now onUnhandledFrame.
+
+  For phase 2: the API returns times as "09:00:00" (with seconds), so the time
+  module needs to format them.
+
+  The db, api and web containers are still running; I stopped the local dev
+  servers I had started.
+
+✻ Cooked for 6m 35s · done 7:15 PM

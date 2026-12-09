@@ -1,0 +1,665 @@
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd\restaurant-chain-reservations-api.md Do phase 9                          
+  ⎿  Read prd\restaurant-chain-reservations-api.md (252 lines)
+
+● I'll start by looking at the current code, especially the Order work from
+  phase 8.
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● Now the reservation controller patterns and the tooling for migrations.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I have the picture. Writing the domain part first: Order.AddItem / 
+  ChangeItemQuantity / RemoveItem plus the rule 7 checks.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python here, so I'll use the editor directly.
+
+  Read 3 files (ctrl+o to expand)
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 1 line
+      1  using Reservations.Domain.Common;
+      2 +using Reservations.Domain.Exceptions;                           
+      3  using Reservations.Domain.Rules;
+      4 
+      5  namespace Reservations.Domain.Entities;
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 60 lines
+       68          return order;
+       69      }
+       70 
+       71 +    /// <summary>                                             
+       72 +    /// Adds a dish to the order. Rule 7: the dish must be ava
+          +ilable and on the menu of the order's restaurant.             
+       73 +    /// Rule 8: a new line copies the menu price as it is now.
+          + When the dish is already in the order, its existing          
+       74 +    /// line grows by <paramref name="quantity"/> and keeps th
+          +e price it locked in when first added.                        
+       75 +    /// </summary>                                            
+       76 +    /// <returns>The new or merged line.</returns>            
+       77 +    public OrderItem AddItem(MenuItem menuItem, int quantity) 
+       78 +    {                                                         
+       79 +        EnsureOpen();                                         
+       80 +        OrderRules.EnsureQuantity(quantity);                  
+       81 +        OrderRules.EnsureDishCanBeOrdered(menuItem, Restaurant
+          +Id);                                                          
+       82 +                                                              
+       83 +        var line = _items.FirstOrDefault(i => i.MenuItemId == 
+          +menuItem.Id);                                                 
+       84 +        if (line is null)                                     
+       85 +        {                                                     
+       86 +            line = new OrderItem(menuItem.Id, quantity, menuIt
+          +em.Price);                                                    
+       87 +            _items.Add(line);                                 
+       88 +        }                                                     
+       89 +        else                                                  
+       90 +        {                                                     
+       91 +            line.SetQuantity(OrderRules.EnsureQuantity(line.Qu
+          +antity + quantity));                                          
+       92 +        }                                                     
+       93 +                                                              
+       94 +        RecalculateTotals();                                  
+       95 +        return line;                                          
+       96 +    }                                                         
+       97 +                                                              
+       98 +    /// <summary>Sets a line's quantity; the line keeps its lo
+          +cked unit price (rule 8).</summary>                           
+       99 +    /// <exception cref="NotFoundException">The order has no l
+          +ine with <paramref name="itemId"/>.</exception>               
+      100 +    public OrderItem ChangeItemQuantity(int itemId, int quanti
+          +ty)                                                           
+      101 +    {                                                         
+      102 +        EnsureOpen();                                         
+      103 +        var line = FindItem(itemId);                          
+      104 +        line.SetQuantity(OrderRules.EnsureQuantity(quantity));
+      105 +        RecalculateTotals();                                  
+      106 +        return line;                                          
+      107 +    }                                                         
+      108 +                                                              
+      109 +    /// <summary>Removes a line from the order.</summary>     
+      110 +    /// <returns>The removed line, so the caller can delete it
+          +s row.</returns>                                              
+      111 +    /// <exception cref="NotFoundException">The order has no l
+          +ine with <paramref name="itemId"/>.</exception>               
+      112 +    public OrderItem RemoveItem(int itemId)                   
+      113 +    {                                                         
+      114 +        EnsureOpen();                                         
+      115 +        var line = FindItem(itemId);                          
+      116 +        _items.Remove(line);                                  
+      117 +        RecalculateTotals();                                  
+      118 +        return line;                                          
+      119 +    }                                                         
+      120 +                                                              
+      121 +    private OrderItem FindItem(int itemId) =>                 
+      122 +        _items.FirstOrDefault(i => i.Id == itemId) ?? throw ne
+          +w NotFoundException(nameof(OrderItem), itemId);               
+      123 +                                                              
+      124 +    /// <summary>Rule 9: a closed order cannot change.</summar
+          +y>                                                            
+      125 +    private void EnsureOpen()                                 
+      126 +    {                                                         
+      127 +        if (Status != OrderStatus.Open)                       
+      128 +            throw new BusinessRuleException($"Order {Id} is {S
+          +tatus} and can no longer be changed.");                       
+      129 +    }                                                         
+      130 +                                                              
+      131      /// <summary>PostgreSQL timestamps keep microseconds; .NET
+            ticks are 100 ns.</summary>
+      132      private static DateTime TruncateToMicroseconds(DateTime va
+           lue) =>
+      133          value.AddTicks(-(value.Ticks % (TimeSpan.TicksPerMilli
+           second / 1000)));
+
+● Update(src\Reservations.Domain\Entities\OrderItem.cs)
+  ⎿  Added 3 lines
+      24          Quantity = quantity;
+      25          UnitPrice = unitPrice;
+      26      }
+      27 +                                                               
+      28 +    /// <summary>Only the order changes a line, after checking 
+         +the quantity. The unit price never changes.</summary>          
+      29 +    internal void SetQuantity(int quantity) => Quantity = quant
+         +ity;                                                           
+      30  }
+
+● Update(src\Reservations.Domain\Rules\OrderRules.cs)
+  ⎿  Added 1 line, removed 1 line
+       6  namespace Reservations.Domain.Rules;
+       7 
+       8  /// <summary>
+       9 -/// Business rules for opening an order. Each Ensure* method th
+         -rows <see cref="BusinessRuleException"/> (422).                
+       9 +/// Business rules for orders and their lines. Each Ensure* met
+         +hod throws <see cref="BusinessRuleException"/> (422).          
+      10  /// </summary>
+      11  public static class OrderRules
+      12  {
+
+● Update(src\Reservations.Domain\Rules\OrderRules.cs)
+  ⎿  Added 22 lines
+      57      /// <summary>Rule 10: 10% once the customer has at least 5 
+          completed visits at the restaurant, otherwise 0%.</summary>
+      58      public static decimal DiscountPercentFor(int completedVisit
+          s) =>
+      59          completedVisits >= LoyaltyVisitThreshold ? LoyaltyDisco
+          untPercent : 0.00m;
+      60 +                                                               
+      61 +    /// <summary>Most portions of one dish on one order line.</
+         +summary>                                                       
+      62 +    public const int MaxQuantity = 1000;                       
+      63 +                                                               
+      64 +    /// <summary>Rule 7: only an available dish from the order'
+         +s own restaurant can be added.</summary>                       
+      65 +    public static void EnsureDishCanBeOrdered(MenuItem menuItem
+         +, int restaurantId)                                            
+      66 +    {                                                          
+      67 +        if (menuItem.RestaurantId != restaurantId)             
+      68 +            throw new BusinessRuleException(                   
+      69 +                $"Menu item {menuItem.Id} is on the menu of res
+         +taurant {menuItem.RestaurantId}, " +                           
+      70 +                $"not of the order's restaurant {restaurantId}.
+         +");                                                            
+      71 +        if (!menuItem.IsAvailable)                             
+      72 +            throw new BusinessRuleException($"Menu item {menuIt
+         +em.Id} ({menuItem.Name}) is currently unavailable.");          
+      73 +    }                                                          
+      74 +                                                               
+      75 +    /// <summary>A line holds a whole number of portions, from 
+         +1 to <see cref="MaxQuantity"/>.</summary>                      
+      76 +    public static int EnsureQuantity(int quantity)             
+      77 +    {                                                          
+      78 +        if (quantity < 1 || quantity > MaxQuantity)            
+      79 +            throw new BusinessRuleException($"Quantity must be 
+         +between 1 and {MaxQuantity}; got {quantity}.");                
+      80 +        return quantity;                                       
+      81 +    }                                                          
+      82  }
+
+● Now the database backstop for "one line per dish": a unique index on
+  (order_id, menu_item_id), so two concurrent adds of the same dish can't create
+  two lines.
+
+  Read 3 files (ctrl+o to expand)
+
+● Update(src\Reservations.Infrastructure\Persistence\Configurations\OrderItemCon
+        figuration.cs)
+  ⎿  Added 5 lines
+      13          // UnitPrice is numeric(12,2) through the decimal conve
+          ntion.
+      14          builder.HasOne<MenuItem>().WithMany().HasForeignKey(i =
+          > i.MenuItemId);
+      15 
+      16 +        // One line per dish: adding a dish again merges into i
+         +ts line. The unique index is the backstop                      
+      17 +        // against two concurrent requests adding the same dish
+         +.                                                              
+      18 +        builder.HasIndex(i => new { i.OrderId, i.MenuItemId }).
+         +IsUnique()                                                     
+      19 +            .HasDatabaseName(ConstraintNames.OrderItemsOrderMen
+         +uItem);                                                        
+      20 +                                                               
+      21          builder.Ignore(i => i.LineTotal);
+      22      }
+      23  }
+
+● Update(src\Reservations.Infrastructure\Persistence\ConstraintNames.cs)
+  ⎿  Added 1 line
+       9      public const string TablesRestaurantNumber = "ix_tables_res
+          taurant_id_number";
+      10      public const string CustomersPhone = "ix_customers_phone";
+      11      public const string OrdersReservationId = "ix_orders_reserv
+          ation_id";
+      12 +    public const string OrderItemsOrderMenuItem = "ix_order_ite
+         +ms_order_id_menu_item_id";                                     
+      13 
+      14      /// <summary>
+      15      /// Exclusion constraint: no two active (Created / Confirme
+          d) reservations of one table may have
+
+● Update(src\Reservations.Api\ErrorHandling\GlobalExceptionHandler.cs)
+  ⎿  Added 2 lines
+      63          [ConstraintNames.TablesRestaurantNumber] = "This restau
+          rant already has a table with that number.",
+      64          [ConstraintNames.CustomersPhone] = "A customer with tha
+          t phone number already exists.",
+      65          [ConstraintNames.OrdersReservationId] = "This reservati
+          on already has an order.",
+      66 +        [ConstraintNames.OrderItemsOrderMenuItem] =            
+      67 +            "This dish was just added to the order by another r
+         +equest. Reload the order and try again.",                      
+      68      };
+      69 
+      70      private static ProblemDetails Problem(int status, string ti
+          tle, string detail) =>
+
+● Now the API contracts and endpoints.
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(src\Reservations.Api\Contracts\OrderContracts.cs)
+  ⎿  Added 12 lines
+      1  using System.ComponentModel.DataAnnotations;
+      2  using Reservations.Domain.Entities;
+      3 +using Reservations.Domain.Rules;                                
+      4 
+      5  namespace Reservations.Api.Contracts;
+      6 
+     ...
+       8  /// <param name="WaiterId">The waiter serving the table; must b
+          e a waiter of the reservation's restaurant.</param>
+       9  public sealed record CreateOrderRequest([Required, Range(1, int
+          .MaxValue)] int? WaiterId);
+      10 
+      11 +/// <summary>Body for adding a dish to an order.</summary>     
+      12 +/// <param name="MenuItemId">An available dish from the menu of
+         + the order's restaurant.</param>                               
+      13 +/// <param name="Quantity">Portions to add, 1–1000. If the dish
+         + is already in the order, they are added to its line.</param>  
+      14 +public sealed record AddOrderItemRequest(                      
+      15 +    [Required, Range(1, int.MaxValue)] int? MenuItemId,        
+      16 +    [Required, Range(1, OrderRules.MaxQuantity)] int? Quantity)
+         +;                                                              
+      17 +                                                               
+      18 +/// <summary>Body for changing the quantity of an order line.</
+         +summary>                                                       
+      19 +/// <param name="Quantity">The line's new quantity, 1–1000. To 
+         +drop the dish, delete the line instead.</param>                
+      20 +public sealed record ChangeOrderItemRequest([Required, Range(1,
+         + OrderRules.MaxQuantity)] int? Quantity);                      
+      21 +                                                               
+      22  /// <summary>One line of an order.</summary>
+      23  /// <param name="Id">Order line id.</param>
+      24  /// <param name="MenuItemId">The dish.</param>
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 70 lines
+       70          return await ToResponseAsync(order, ct);
+       71      }
+       72 
+       73 +    /// <summary>Adds a dish to an open order and returns the 
+          +updated order.</summary>                                      
+       74 +    /// <remarks>                                             
+       75 +    /// The dish must be available and on the menu of the orde
+          +r's restaurant (422 otherwise). Its current menu              
+       76 +    /// price is copied into the line and later price changes 
+          +don't affect it. Adding a dish that is already in             
+       77 +    /// the order adds to that line's quantity at the price it
+          + was first added at. Subtotal, discount and total             
+       78 +    /// are recalculated, rounded to kopecks.                 
+       79 +    /// </remarks>                                            
+       80 +    /// <param name="id">Order id.</param>                    
+       81 +    /// <param name="request">The dish and how many portions.<
+          +/param>                                                       
+       82 +    /// <param name="ct">Cancellation token.</param>          
+       83 +    [HttpPost("{id:int}/items")]                              
+       84 +    [ProducesResponseType<OrderResponse>(StatusCodes.Status200
+          +OK)]                                                          
+       85 +    [ProducesResponseType<ValidationProblemDetails>(StatusCode
+          +s.Status400BadRequest)]                                       
+       86 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+       87 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +9Conflict)]                                                   
+       88 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+       89 +    public async Task<OrderResponse> AddItem(int id, AddOrderI
+          +temRequest request, CancellationToken ct)                     
+       90 +    {                                                         
+       91 +        var order = await FindForUpdateAsync(id, ct);         
+       92 +        var menuItemId = request.MenuItemId!.Value;           
+       93 +        var menuItem = await db.MenuItems.AsNoTracking().First
+          +OrDefaultAsync(m => m.Id == menuItemId, ct)                   
+       94 +                       ?? throw new NotFoundException(nameof(M
+          +enuItem), menuItemId);                                        
+       95 +                                                              
+       96 +        order.AddItem(menuItem, request.Quantity!.Value);     
+       97 +        await db.SaveChangesAsync(ct);                        
+       98 +        return await ToResponseAsync(order, ct);              
+       99 +    }                                                         
+      100 +                                                              
+      101 +    /// <summary>Changes the quantity of a line of an open ord
+          +er and returns the updated order.</summary>                   
+      102 +    /// <remarks>The line keeps the unit price it locked in wh
+          +en the dish was added.</remarks>                              
+      103 +    /// <param name="id">Order id.</param>                    
+      104 +    /// <param name="itemId">Order line id.</param>           
+      105 +    /// <param name="request">The new quantity.</param>       
+      106 +    /// <param name="ct">Cancellation token.</param>          
+      107 +    [HttpPatch("{id:int}/items/{itemId:int}")]                
+      108 +    [ProducesResponseType<OrderResponse>(StatusCodes.Status200
+          +OK)]                                                          
+      109 +    [ProducesResponseType<ValidationProblemDetails>(StatusCode
+          +s.Status400BadRequest)]                                       
+      110 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+      111 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+      112 +    public async Task<OrderResponse> ChangeItem(int id, int it
+          +emId, ChangeOrderItemRequest request, CancellationToken ct)   
+      113 +    {                                                         
+      114 +        var order = await FindForUpdateAsync(id, ct);         
+      115 +        order.ChangeItemQuantity(itemId, request.Quantity!.Val
+          +ue);                                                          
+      116 +        await db.SaveChangesAsync(ct);                        
+      117 +        return await ToResponseAsync(order, ct);              
+      118 +    }                                                         
+      119 +                                                              
+      120 +    /// <summary>Removes a line from an open order and returns
+          + the updated order.</summary>                                 
+      121 +    /// <param name="id">Order id.</param>                    
+      122 +    /// <param name="itemId">Order line id.</param>           
+      123 +    /// <param name="ct">Cancellation token.</param>          
+      124 +    [HttpDelete("{id:int}/items/{itemId:int}")]               
+      125 +    [ProducesResponseType<OrderResponse>(StatusCodes.Status200
+          +OK)]                                                          
+      126 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+          +4NotFound)]                                                   
+      127 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+          +2UnprocessableEntity)]                                        
+      128 +    public async Task<OrderResponse> RemoveItem(int id, int it
+          +emId, CancellationToken ct)                                   
+      129 +    {                                                         
+      130 +        var order = await FindForUpdateAsync(id, ct);         
+      131 +        var line = order.RemoveItem(itemId);                  
+      132 +        // Every FK is Restrict, so EF won't delete an orphane
+          +d line by itself.                                             
+      133 +        db.OrderItems.Remove(line);                           
+      134 +        await db.SaveChangesAsync(ct);                        
+      135 +        return await ToResponseAsync(order, ct);              
+      136 +    }                                                         
+      137 +                                                              
+      138 +    /// <summary>Loads an order with its lines, tracked for ch
+          +anges.</summary>                                              
+      139 +    private async Task<Order> FindForUpdateAsync(int id, Cance
+          +llationToken ct) =>                                           
+      140 +        await db.Orders.Include(o => o.Items).FirstOrDefaultAs
+          +ync(o => o.Id == id, ct)                                      
+      141 +        ?? throw new NotFoundException(nameof(Order), id);    
+      142 +                                                              
+      143      private async Task<OrderResponse> ToResponseAsync(Order or
+           der, CancellationToken ct)
+      144      {
+      145          var menuItemIds = order.Items.Select(i => i.MenuItemId
+           ).Distinct().ToList();
+
+● Now the domain tests. I'll add id helpers for menu items and order lines to
+  the shared test data, then a new test class.
+
+● Update(tests\Reservations.Domain.Tests\ReservationTestData.cs)
+  ⎿  Added 14 lines
+      58          return employee;
+      59      }
+      60 
+      61 +    /// <summary>Gives a menu item the id the database would as
+         +sign.</summary>                                                
+      62 +    public static MenuItem WithId(this MenuItem menuItem, int i
+         +d)                                                             
+      63 +    {                                                          
+      64 +        typeof(MenuItem).GetProperty(nameof(MenuItem.Id))!.SetV
+         +alue(menuItem, id);                                            
+      65 +        return menuItem;                                       
+      66 +    }                                                          
+      67 +                                                               
+      68 +    /// <summary>Gives an order line the id the database would 
+         +assign.</summary>                                              
+      69 +    public static OrderItem WithId(this OrderItem item, int id)
+      70 +    {                                                          
+      71 +        typeof(OrderItem).GetProperty(nameof(OrderItem.Id))!.Se
+         +tValue(item, id);                                              
+      72 +        return item;                                           
+      73 +    }                                                          
+      74 +                                                               
+      75      /// <summary>Tomorrow (relative to the fake clock) at the g
+          iven local time.</summary>
+      76      public static DateTime Tomorrow(int hour, int minute = 0) =
+          >
+      77          ChainTime.Now(Clock()).Date.AddDays(1).AddHours(hour).A
+          ddMinutes(minute);
+
+● Write(tests\Reservations.Domain.Tests\OrderItemTests.cs)  ⎿  Wrote 224 lines to tests\Reservations.Domain.Tests\OrderItemTests.cs
+       1 using Reservations.Domain.Entities;
+       2 using Reservations.Domain.Exceptions;
+       3 using Reservations.Domain.Rules;
+       4 using static Reservations.Domain.Tests.ReservationTestData;
+       5 
+       6 namespace Reservations.Domain.Tests;
+       7 
+       8 /// <summary>
+       9 /// Rule 7: only available dishes from the order's restaurant ca
+         n be added.
+     … +215 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 195 tests pass. Now the migration for the unique index.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && dotnet ef
+      migrations add OrderItemsOneLinePerDish -p src/Reservations.Infrastructure
+      -s src/Reservat…)
+  ⎿  Build started...
+     Build succeeded.
+     The Entity Framework tools version '10.0.7' is older than that of the
+     … +38 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Migrations\2026120
+     4204202_OrderItemsOneLinePerDish.cs +37
+       1 +using Microsoft.EntityFrameworkCore.Migrations;                
+       2 +                                                               
+       3 +#nullable disable                                              
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Migrations   
+       6 +{                                                              
+       7 +    /// <inheritdoc />                                         
+       8 +    public partial class OrderItemsOneLinePerDish : Migration  
+       9 +    {                                                          
+      10 +        /// <inheritdoc />                                     
+      11 +        protected override void Up(MigrationBuilder migrationBu
+         +ilder)                                                         
+      12 +        {                                                      
+      13 +            migrationBuilder.DropIndex(                        
+      14 +                name: "ix_order_items_order_id",               
+      15 +                table: "order_items");                         
+      16 +                                                               
+      17 +            migrationBuilder.CreateIndex(                      
+      18 +                name: "ix_order_items_order_id_menu_item_id",  
+      19 +                table: "order_items",                          
+      20 +                columns: new[] { "order_id", "menu_item_id" }, 
+      21 +                unique: true);                                 
+      22 +        }                                                      
+      23 +                                                               
+      24 +        /// <inheritdoc />                                     
+      25 +        protected override void Down(MigrationBuilder migration
+         +Builder)                                                       
+      26 +        {                                                      
+      27 +            migrationBuilder.DropIndex(                        
+      28 +                name: "ix_order_items_order_id_menu_item_id",  
+      29 +                table: "order_items");                         
+      30 +                                                               
+      31 +            migrationBuilder.CreateIndex(                      
+      32 +                name: "ix_order_items_order_id",               
+      33 +                table: "order_items",                          
+      34 +                column: "order_id");                           
+      35 +        }                                                      
+      36 +    }                                                          
+      37 +}                                                              
+  ⎿  Updated src\Reservations.Infrastructure\Persistence\Migrations\AppDbCo
+     ntextModelSnapshot.cs +3 -2
+      229                      b.HasIndex("MenuItemId")
+      230                          .HasDatabaseName("ix_order_items_menu_
+           item_id");
+      231 
+      232 -                    b.HasIndex("OrderId")                     
+      233 -                        .HasDatabaseName("ix_order_items_order
+          -_id");                                                        
+      232 +                    b.HasIndex("OrderId", "MenuItemId")       
+      233 +                        .IsUnique()                           
+      234 +                        .HasDatabaseName("ix_order_items_order
+          +_id_menu_item_id");                                           
+      235 
+      236                      b.ToTable("order_items", (string)null);
+      237                  });
+  ⎿  … +1 file changed
+     src\Reservations.Infrastructure\Persistence\Migrations\20261204204202_
+     OrderItemsOneLinePerDish.Designer.cs
+  ⎿  (timeout 5m)
+
+● The migration is clean: the composite index replaces the plain order_id index.
+  Now I'll rebuild the API container and run the endpoints against the real
+  database.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Migration applied. It's 22:42 local time, so I'll book a fresh reservation for
+  23:30 today, confirm it, open an order and run every phase-9 case through it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All cases pass and the database rows match, including the locked 120.50 price
+  after the menu change. I'm checking the rounding against the 10%-discount
+  order from phase 8 next. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The discount on 12.25 is 1.225, which rounds to 1.23 (midpoint away from
+  zero), leaving a total of 11.02. Last step is ticking the plan, matching how
+  the earlier phases updated it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && sed -i 's/^-
+      `OrderItem` (OrderId, MenuItemId, Quantity, UnitPrice). `UnitPrice` is
+      copied from the…)
+  ⎿  ### Acceptance criteria
+
+     - [x] Lines can be added, changed and removed, and the order totals up
+     … +40 lines (ctrl+o to expand)
+  ⎿  Updated PLAN.md +1 -1
+      41  - `Reservation` (CustomerId, TableId, StartsAt, Duration, Guest
+          Count, Status). It keeps a denormalized `RestaurantId` to make
+          filtering and reports fast. `EndsAt` is computed.
+      42  - `MenuItem` (RestaurantId, Name, Category, Price, IsAvailable)
+      43  - `Order` (ReservationId (unique), RestaurantId (copied from th
+          e reservation, like on `Reservation`), WaiterId, Status: Open|C
+          losed, DiscountPercent, CreatedAt, ClosedAt, Subtotal, Total).
+          It has a collection of `OrderItem`.
+      44 -- `OrderItem` (OrderId, MenuItemId, Quantity, UnitPrice). `Unit
+         -Price` is copied from the menu item when the dish is added (rul
+         -e 8).                                                          
+      44 +- `OrderItem` (OrderId, MenuItemId, Quantity, UnitPrice). `Unit
+         +Price` is copied from the menu item when the dish is added (rul
+         +e 8). An order has at most one line per dish, enforced by a uni
+         +que index on `(order_id, menu_item_id)`.                       
+      45 
+      46  Business logic lives on the aggregates as methods, so it can be
+           unit-tested without a database:
+      47  - `ReservationRules` / `Reservation.Create(...)` checks:
+  ⎿  Updated prd\restaurant-chain-reservations-api.md +6 -6
+      187 
+      188  ### Acceptance criteria
+      189 
+      190 -- [ ] Lines can be added, changed and removed, and the order t
+          -otals update correctly                                        
+      191 -- [ ] An unavailable dish, or a dish from another restaurant, 
+          -returns 422                                                   
+      192 -- [ ] Changing the menu price after a dish is added leaves the
+          - order total unchanged                                        
+      193 -- [ ] Adding the same dish again merges it into one line at th
+          -e original price                                              
+      194 -- [ ] A quantity of 0 or less returns 400 or 422              
+      195 -- [ ] Unit tests: rule 7 (unavailable, other restaurant), rule
+          - 8 (price change after adding, repeat add keeps the locked pri
+          -ce), rounding to kopecks at the midpoint                      
+      190 +- [x] Lines can be added, changed and removed, and the order t
+          +otals update correctly                                        
+      191 +- [x] An unavailable dish, or a dish from another restaurant, 
+          +returns 422                                                   
+      192 +- [x] Changing the menu price after a dish is added leaves the
+          + order total unchanged                                        
+      193 +- [x] Adding the same dish again merges it into one line at th
+          +e original price                                              
+      194 +- [x] A quantity of 0 or less returns 400 or 422              
+      195 +- [x] Unit tests: rule 7 (unavailable, other restaurant), rule
+          + 8 (price change after adding, repeat add keeps the locked pri
+          +ce), rounding to kopecks at the midpoint                      
+      196 
+      197  ---
+      198 
+
+● Phase 9 is done. All 195 domain tests pass, and I ran every acceptance check
+  against the rebuilt API and the real database. All six phase-9 boxes are
+  ticked in the plan. I haven't committed anything.
+
+  What you can do now
+  - POST /orders/{id}/items with { menuItemId, quantity } adds a dish to an open
+    order.
+  - PATCH /orders/{id}/items/{itemId} with { quantity } changes how many
+    portions a line has.
+  - DELETE /orders/{id}/items/{itemId} removes a line.
+  - All three return the whole updated order, so the client sees the new
+    subtotal, discount and total straight away.
+
+  How the rules work (code in Order.cs, OrderItem.cs, OrderRules.cs)
+  - Rule 7: an unavailable dish, or a dish from another restaurant, is rejected
+    with 422. This is also checked when the same dish is added a second time.
+  - Rule 8: a line copies the menu price when the dish is first added. Adding
+    the same dish again only raises that line's quantity, at the original price.
+    Changing a quantity never changes the price.
+  - Quantities must be 1–1000. A bad value gets 400 from the API's input checks,
+    and the domain refuses it as well (422).
+  - Totals are recalculated after every change, and the discount is rounded to
+    kopecks with midpoints rounded up.
+  - Closed orders: adding, changing or removing a line on one is already
+    rejected. Phase 10 still has to add closing itself, and block PUT, DELETE
+    and closing a closed order again.
+
+  One addition not in the plan: a new migration, OrderItemsOneLinePerDish, adds
+  a unique index on (order_id, menu_item_id). Without it, two requests adding
+  the same dish at the same moment could create two lines. Now the second one
+  gets a 409. The index replaces the old single-column order_id index, and I
+  noted it in PLAN.md.
+
+  Checked against the running API
+  - Adding Borscht at 120.50, then raising its menu price to 200, left the order
+    unchanged.
+  - Adding Borscht again merged it into the same line at 120.50.
+  - Unavailable dish and other-restaurant dish → 422. Unknown dish or line
+    → 404. Quantity 0 or −1 → 400.
+  - Changing and removing lines updated the totals, and the rows in the database
+    matched the response.
+  - On an order with the 10% discount, a 12.25 dish gave a discount of 1.23 and
+    a total of 11.02, as intended.
+
+  Tests: the new tests are in tests/Reservations.Domain.Tests/OrderItemTests.cs.
+  They cover rule 7, rule 8, quantity limits, the order totals, rounding, and
+  the closed-order guard.
+
+  While testing I created a few restaurants, dishes, a reservation and an order
+  in your local database (named "P9 A/B …"), plus an "Uzvar" dish on an existing
+  restaurant.
+
+✻ Brewed for 3m 57s · done Friday 10:43 PM
+
+※ recap: You're building the restaurant reservations API phase by phase, and phase 9 (adding, changing and removing order lines with locked prices) is finished and tested but not committed. Next is committing it, then starting phase 10 (closing orders). (turn off recaps in /config)
+
+❯ commit                                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed phase 9 on main as 989c0b3, the same way phases 1–8 were
+  committed. It has 15 files: the code, the new migration, the tests, and the
+  PLAN.md and plan updates. Nothing was pushed.
+
+  I left out the two untracked session logs in ai-sessions/ ("Open an order and
+  discount" and "Paged reservation list"). The phase 8 commit didn't include its
+  logs either, and I didn't write these. Tell me if you want them committed
+  too.
+
+✻ Churned for 11s · done 1:42 AM

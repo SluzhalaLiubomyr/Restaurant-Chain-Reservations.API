@@ -32,20 +32,24 @@ public sealed record UpdateReservationRequest(
 /// <summary>A reservation as returned by the API.</summary>
 /// <param name="Id">Reservation id.</param>
 /// <param name="CustomerId">The customer.</param>
+/// <param name="CustomerName">The customer's name.</param>
 /// <param name="TableId">The booked table.</param>
+/// <param name="TableNumber">The table's number within its restaurant.</param>
 /// <param name="RestaurantId">The table's restaurant.</param>
 /// <param name="StartsAt">Start, Europe/Kyiv local time.</param>
 /// <param name="EndsAt">End, Europe/Kyiv local time.</param>
 /// <param name="DurationMinutes">Length of the visit in minutes.</param>
 /// <param name="GuestCount">Number of guests.</param>
 /// <param name="Status">Created, Confirmed, Completed, Cancelled or NoShow.</param>
+/// <param name="OrderId">The reservation's order, or <c>null</c> while none has been opened.</param>
 public sealed record ReservationResponse(
-    int Id, int CustomerId, int TableId, int RestaurantId,
-    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, int GuestCount, ReservationStatus Status)
+    int Id, int CustomerId, string CustomerName, int TableId, int TableNumber, int RestaurantId,
+    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, int GuestCount, ReservationStatus Status,
+    int? OrderId)
 {
-    public static ReservationResponse From(Reservation r) => new(
-        r.Id, r.CustomerId, r.TableId, r.RestaurantId,
-        r.StartsAt, r.EndsAt, (int)r.Duration.TotalMinutes, r.GuestCount, r.Status);
+    public static ReservationResponse From(Reservation r, string customerName, int tableNumber, int? orderId) => new(
+        r.Id, r.CustomerId, customerName, r.TableId, tableNumber, r.RestaurantId,
+        r.StartsAt, r.EndsAt, (int)r.Duration.TotalMinutes, r.GuestCount, r.Status, orderId);
 }
 
 /// <summary>Filters and page for the reservation list. Every filter is optional and they combine with AND.</summary>
@@ -75,6 +79,8 @@ public sealed class ReservationListQuery : PageQuery
 /// <param name="DurationMinutes">Length of the visit in minutes.</param>
 /// <param name="GuestCount">Number of guests.</param>
 /// <param name="Status">Created, Confirmed, Completed, Cancelled or NoShow.</param>
+/// <param name="OrderId">The reservation's order, or <c>null</c> while none has been opened.</param>
 public sealed record ReservationListItem(
     int Id, int RestaurantId, int CustomerId, string CustomerName, int TableId, int TableNumber,
-    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, int GuestCount, ReservationStatus Status);
+    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, int GuestCount, ReservationStatus Status,
+    int? OrderId);

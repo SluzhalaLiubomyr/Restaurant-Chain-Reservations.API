@@ -1,0 +1,175 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+▎ As we enter the new year, take a moment to review your privacy settings in Claude. You can update them anytime.
+▎ https://claude.ai/settings/data-privacy-controls
+
+❯ /write-a-prd A simple web interface for a restaurant administrator:           
+• reservations for a selected day at a selected restaurant;                     
+• creating a reservation with an available-table search;                        
+• a reservation card with its order: add or remove dishes, close the order.     
+tell me about which framework choose for this task and why                      
+
+● I'll start by exploring the backend so the framework recommendation and PRD
+  are based on what the API actually exposes.
+
+● Explore(Explore API for frontend PRD)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● I'm mapping the existing API (endpoints, domain rules, CORS and auth) before
+  recommending a framework. That will take a moment.
+
+✻ Crunched for 7s · done 1:22 AM
+
+● Agent "Explore API for frontend PRD" finished · 1m 16s
+
+● The API covers almost all of this already. There are three gaps: no CORS, no 
+  auth (by design), and no way to get the order for a reservation. GET 
+  /reservations/{id} doesn't return an order id, and there's no GET 
+  /reservations/{id}/order.
+
+  Framework recommendation: React + TypeScript + Vite
+
+  Why this one:
+
+  1. The API is the product. A separate single-page app uses your REST API
+     exactly like any other client would. It goes through the same
+     400/404/409/422 ProblemDetails errors and the same Kyiv-local times. A
+     server-rendered .NET UI could quietly skip the API.
+  2. Types come from your Swagger spec. The API already publishes
+     /swagger/v1/swagger.json with XML comments. openapi-typescript turns it
+     into types for every request and response, so a change to a backend DTO
+     breaks the frontend build instead of failing in the browser.
+  3. No CORS work during development. Vite's dev proxy sends /api/* to
+     localhost:5080, so the browser only ever talks to one address. For
+     production, the built files can go in the API's wwwroot or in an nginx
+     container in your existing docker-compose.
+  4. TanStack Query fits how your API responds. Each change to an order line
+     returns the full updated OrderResponse, which can go straight into the
+     cache. A 409 "Concurrency conflict… reload" becomes "reload the data, then
+     tell the user", which is exactly what your server asks for.
+  5. It's the most common choice for this kind of app. The admin UI needs date
+     pickers, tables and dialogs, and there are many well-tested libraries for
+     them, such as Mantine or shadcn/ui.
+
+  Alternatives I considered:
+  - Blazor WebAssembly is the best choice if you want to write everything in C#.
+    You could share DTOs by moving Contracts into a shared project. The costs
+    are a heavier first load, fewer UI libraries, and a second app on the same
+    stack you're already practising.
+  - Razor Pages is the fastest to build. Its weakness is that it tempts you to
+    skip the API and query AppDbContext directly, which defeats the point of
+    building the API.
+  - Angular works but is heavy for three screens. Vue is about as good as React,
+    just with a smaller ecosystem.
+
+  Next, a few decisions that change what the PRD says:
+
+● Answered Claude's questions:
+  ⎿  · Which frontend framework should the admin web UI use? (Backend is .NET 10
+     REST API with Swagger spec.) → React+TS+Vite (Recommended)
+     · The API has no way to find the order belonging to a reservation (no GET 
+     /reservations/{id}/order, no orderId on the reservation). How should the 
+     PRD handle this? → Add backend endpoint (Recommended)
+     · Where should the frontend live and how is it served outside development? 
+     → Same repo, own container (Recommended)
+     · In the reservation card, which reservation actions besides the order 
+     should the admin have? → Confirm, Cancel / No-show, Edit reservation, 
+     Change waiter
+
+● Answered Claude's questions:
+  ⎿  · When creating a reservation, how does the admin pick the customer? (API: 
+     GET /customers?search= matches name or phone prefix; POST /customers needs 
+     unique E.164 phone.) → Search existing only
+     · How should the day's reservations at a restaurant be shown? (List 
+     endpoint is paged, max 100 per page, ordered by start time.) → Table list +
+     status filter (Recommended)
+     · Which UI component library? → Mantine (Recommended)
+     · What frontend testing should the PRD require? → Vitest + RTL + MSW 
+     (Recommended)
+
+● Answered Claude's questions:
+  ⎿  · Order lines: besides add and remove, should the admin change a line's 
+     quantity directly? (API has PATCH /orders/{id}/items/{itemId}; adding the 
+     same dish again increments the line.) → Yes, +/- and edit (Recommended)
+     · UI language? → English
+     · How should the selected restaurant and day persist? → In the URL 
+     (Recommended)
+     · Available-table search: how does the admin pick a start time? (API 
+     accepts any time, needs 15-min gap, must fit opening hours, within 30 
+     days.) → 15-min step picker (Recommended)
+
+● I have what I need, so I'm writing the PRD now.
+
+● Write(plans\prd-restaurant-admin-web-ui.md)
+  ⎿  Wrote 179 lines to plans\prd-restaurant-admin-web-ui.md
+      1 # PRD: Restaurant Administrator Web UI
+      2 
+      3 ## Problem Statement
+      4 
+      5 A restaurant administrator has no usable interface to the reserva
+        tions system. The only way to work with it is Swagger, which need
+        s raw IDs, hand-written JSON and ISO timestamps, and returns erro
+        rs as bare ProblemDetails. Answering a guest at the front desk ("
+        Do you have a table for four at 19:30?"), checking who is booked
+        tonight, or ringing up a table's order means chaining several API
+     … +175 lines (~21 KB) (ctrl+o to expand)
+
+● I wrote the PRD to plans/prd-restaurant-admin-web-ui.md.
+
+  Framework: React + TypeScript + Vite
+
+  - It's a real client of your API. Swagger is currently the only interface. A
+    separate app has to go through the same endpoints, error codes and
+    Kyiv-local times as any other client, so the UI also tests the API.
+  - Types come from your existing spec. openapi-typescript turns
+    /swagger/v1/swagger.json into frontend types, so a change to a backend DTO
+    breaks the frontend build instead of failing in the browser.
+  - TanStack Query suits how your API responds. Every order change returns the
+    full order, which can go straight into the cache. A 409 conflict becomes
+    "reload the data, then tell the user", which is what your API's own message
+    asks for.
+  - No CORS. In development, Vite's proxy forwards /api to localhost:5080. In
+    docker-compose, an nginx container serves the app and proxies /api to the
+    API, so the browser only talks to one origin.
+  - Mantine provides the date and time pickers, tables, modals and notifications
+    this admin UI needs.
+  - Alternatives I rejected: Blazor WebAssembly loads slower and has fewer UI
+    components, and Razor Pages tempts you to query the database directly
+    instead of going through the API.
+
+  What the PRD decides
+
+  - Three screens:
+    - a day view: a list ordered by start time, with a status filter and paging,
+      and the restaurant and date kept in the URL;
+    - reservation creation: free-table search with a 15-minute time picker
+      limited to opening hours (overnight restaurants included), then a search
+      for an existing customer;
+    - the reservation card: confirm, cancel, no-show and edit, plus the order
+      (open with a waiter, add or remove dishes, change quantities, change the
+      waiter, close).
+  - Backend changes, all additive:
+    - a new GET /reservations/{id}/order endpoint;
+    - orderId on the reservation list item and the reservation detail;
+    - customerName and tableNumber on the reservation detail.
+  - Error handling:
+    - 400 errors show next to the form fields;
+    - 409 reloads the affected data and tells the user what happened;
+    - 422 shows the server's message as is.
+  - Tests: Vitest, React Testing Library and MSW (which mocks the API), with
+    exhaustive unit tests for the Kyiv-time and status-rule logic.
+  - Out of scope: auth, editing restaurants, menus, customers and other
+    reference data, reports, a timeline view, real-time updates, translation,
+    and Playwright tests against the real API.
+
+  Two things to know:
+  - The UI has no login, the same as the API, so the web container should not be
+    exposed publicly as it is.
+  - Your earlier PRDs are in prd/, but this skill writes to plans/. Move the
+    file if you want them together.
+
+  When you're ready, /prd-to-plan can split the PRD into implementation phases.
+
+✻ Crunched for 19m 51s · done 1:41 AM

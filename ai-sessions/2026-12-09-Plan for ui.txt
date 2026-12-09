@@ -1,0 +1,141 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ /prd-to-plan @prd/prd-restaurant-admin-web-ui.md                              
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I've read the PRD and looked through the codebase: controllers and routes,
+  contracts, docker-compose and the existing PLAN.md. Here is my proposed
+  tracer-bullet breakdown. Each phase can be demoed through the docker-compose
+  stack on its own.
+
+  Proposed phases
+
+  1. Skeleton: restaurant picker, end to end. Sets up the frontend folder (Vite,
+     React, TypeScript, Mantine, TanStack Query, Router), the /api proxy in the
+     Vite dev server, the types generated from swagger.json and committed, and
+     the typed fetch wrapper that turns ProblemDetails into a typed error. It
+     also adds the nginx web container to docker-compose and the Vitest/MSW
+     harness. The root route lists restaurants.
+     Stories: 1, 2, 67, 68, 69, part of 63
+  2. Day view: pick a day and see its reservations. Restaurant and date live in
+     the URL. The day defaults to today in Kyiv, with prev/next buttons and a
+     calendar. Opening hours are shown, including "closes after midnight". The
+     list is ordered by start time, with all row fields and status badges, plus
+     empty and error/retry states. This phase starts the time module.
+     Stories: 3–10, 14, 15, 64, 66
+  3. Day view: status filter and paging. Status, page and page size go in the
+     URL, with a total count.
+     Stories: 11, 12
+  4. Reservation card, read-only, plus backend fields. Backend: the reservation
+     detail gains customerName, tableNumber and orderId, and the list item gains
+     orderId, with tests. Types are regenerated. Clicking a row opens
+     /reservations/:id, which shows all fields, a "has order" indicator and a
+     link back to the day view. Final statuses show as read-only, and unknown
+     ids show "not found".
+     Stories: 13, 33, 41, 42, 43 (indicator), the 404 part of 63
+  5. Card status actions. Adds the rules module. Confirm, cancel and no-show are
+     shown only when allowed, and cancel and no-show ask for confirmation
+     first. Buttons are disabled while a change is in flight, 422 and 409 errors
+     are handled, and the list and detail caches are invalidated.
+     Stories: 34–38, 62, 63
+  6. Available-table search. Date, time and duration inputs, with a 15-minute
+     step inside opening hours, overnight handling and the 30-day window.
+     Duration presets and a custom value. Results list, a "no tables free"
+     explanation, and stale results cleared when an input changes. Reached from
+     "New reservation" on the day view, pre-filled.
+     Stories: 16–25
+  7. Book a reservation. Customer search picker with debounce and a "must exist
+     first" message, guests capped at the table's seats, a summary and confirm.
+     Afterwards it lands on the card with a notification. A 409 refreshes
+     availability, a 422 shows the server's detail, and 400 errors appear next
+     to the fields.
+     Stories: 26–32
+  8. Edit a reservation. An edit form on the card that reuses the table search,
+     shown only while the reservation can still be edited.
+     Stories: 39, 40
+  9. Open an order, plus a backend endpoint. Backend: GET 
+     /reservations/{id}/order returns 404 with different detail text for
+     "unknown reservation" and "no order yet", with tests. The card loads the
+     order. "Open order" uses a waiter picker limited to this restaurant's
+     waiters, and is disabled with a reason when the reservation is not
+     Confirmed or not today. The order header shows status, waiter, created time
+     and discount.
+     Stories: 43–47, 55
+  10. Order lines and totals. A menu picker grouped by category and searchable,
+      with prices. Adding a dish that is already on the order increases that
+      line's quantity. Quantity can be changed with +/− or typed in, and lines
+      can be removed. Locked unit prices are noted. Totals come from the server
+      and are written straight into the cache. A 409 reloads the order and tells
+      the admin to redo the change.
+      Stories: 48–54, 56, 61, 62, 65
+  11. Change the waiter and close the order. "Close" is disabled while the order
+      has no lines and asks for confirmation. Afterwards the order is read-only
+      and the reservation shows Completed.
+      Stories: 57–60
+
+  Questions
+  - Does the granularity feel right? Phases 2–3 and 6–7 could each be merged if
+    you'd rather have fewer, thicker slices.
+  - Should any phase be split or merged? Two candidates to split are phase 1
+    (the compose/nginx container could become its own phase) and phase 10
+    (adding lines versus changing quantity and removing lines).
+
+  Once you approve the breakdown or tell me what to change, I'll write it to
+  plans/restaurant-admin-web-ui.md.
+
+✻ Crunched for 25s · done 1:45 AM
+
+※ recap: I'm turning the admin web UI PRD into a phased plan and have proposed 11 vertical-slice phases. Next, tell me whether the granularity is right or what to merge or split, and then I'll write plans/restaurant-admin-web-ui.md. (turn off recaps in /config)
+
+❯ write it to plans                                                             
+
+● Write(plans\restaurant-admin-web-ui.md)
+  ⎿  Wrote 230 lines to plans\restaurant-admin-web-ui.md
+       1 # Plan: Restaurant Administrator Web UI
+       2 
+       3 > Source PRD: `prd/prd-restaurant-admin-web-ui.md`
+       4 
+       5 ## Architectural decisions
+       6 
+       7 Durable decisions that apply across all phases:
+       8 
+       9 - **Stack**: React + TypeScript + Vite, Mantine (core, dates, no
+         tifications, modals), TanStack Query for server state, React Rou
+     … +222 lines (~16 KB) (ctrl+o to expand)
+
+● I wrote the plan to plans/restaurant-admin-web-ui.md. It has the 11 phases as
+  proposed, each with its user stories, what to build and acceptance criteria.
+  The header holds the decisions that apply to every phase:
+
+  - Stack and folder: React, TypeScript, Vite and Mantine, in a new frontend
+    folder next to the .NET solution.
+  - API access: the browser only calls /api, which Vite proxies in development
+    and nginx proxies in docker-compose.
+  - Frontend routes:
+    - /: restaurant picker
+    - /restaurants/:restaurantId/day: day view
+    - /restaurants/:restaurantId/reservations/new: new reservation
+    - /reservations/:reservationId: reservation card
+  - Backend additions: a new GET /reservations/{id}/order endpoint,
+    customerName, tableNumber and orderId on the reservation detail, and orderId
+    on the list item.
+  - Time, money and errors: the Kyiv time rules, UAH formatting and the
+    error-handling contract from the PRD.
+
+  Two things to check:
+  - The frontend route paths are my choice. The PRD names the screens but not
+    their URLs, so change them now if you want different ones.
+  - Two backend assumptions are unchecked. I assumed GET /employees can filter
+    by restaurant and position, and GET /reservations by restaurant, date and
+    status, but I didn't read those controllers. If a filter is missing, the
+    phase that needs it (phase 2 for the reservation list, phase 9 for the
+    waiter picker) will also need a small backend change.
+
+✻ Crunched for 52s · done 3:48 AM
+
+※ recap: I turned the admin web UI PRD into an 11-phase plan, saved as plans/restaurant-admin-web-ui.md. Next, check my proposed frontend route paths and that the employee and reservation list filters exist, then start phase 1. (turn off recaps in /config)

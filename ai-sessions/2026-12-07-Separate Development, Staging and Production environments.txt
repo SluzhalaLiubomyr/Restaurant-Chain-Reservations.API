@@ -1,0 +1,586 @@
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+▎ [✻] [✻] [✻] · Share Claude Code and earn $10 in usage credits · /passes
+
+❯ Hi, how i need to implement 3 diffirent environments(dev, staging,            
+  production) data base in this project?                                        
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The project already has most of what you need. ASP.NET Core picks its settings
+  based on the ASPNETCORE_ENVIRONMENT variable. Right now launchSettings.json
+  sets it to Development and docker-compose.yml sets it to Production. What's
+  missing is a separate config for each environment, and a way to keep passwords
+  out of git.
+
+  1. One settings file per environment
+
+  ASP.NET Core loads appsettings.json first. It then loads
+  appsettings.{Environment}.json on top, and environment variables override
+  both.
+
+  appsettings.json: shared settings only. Remove the connection string from
+  here, so a misconfigured environment fails at startup instead of quietly
+  connecting to your local database. Program.cs:12 already throws if the
+  connection string is missing.
+
+  appsettings.Development.json: committed to git, local database only:
+  {
+    "ConnectionStrings": {
+      "Default": "Host=localhost;Port=5432;Database=reservations_dev;Username=po
+  stgres;Password=postgres"
+    },
+    "Logging": { "LogLevel": { "Microsoft.EntityFrameworkCore.Database.Command":
+  "Information" } }
+  }
+
+  appsettings.Staging.json and appsettings.Production.json: only non-secret
+  settings such as log levels. No connection strings with real passwords. Those
+  come from an environment variable on the server:
+  ConnectionStrings__Default=Host=staging-db;Port=5432;Database=reservations_sta
+  ging;Username=app;Password=***
+  The double underscore __ stands for the : in ConnectionStrings:Default. In the
+  cloud, this value would come from something like Azure Key Vault, AWS Secrets
+  Manager or GitHub Actions secrets.
+
+  2. Use really separate databases
+
+  - Dev: your local Postgres in Docker (reservations_dev), with seed and test
+    data you can wipe.
+  - Staging: its own server or database (reservations_staging), set up as close
+    to production as possible, with its own user and password.
+  - Production: its own server, a user with limited rights, and backups.
+
+  Never share a database user or password between staging and production.
+
+  3. Change when migrations run (important)
+
+  Program.cs calls MigrateDatabaseAsync on every startup, in every environment.
+  That's convenient in dev but risky in production: several instances can
+  migrate at the same time, and a bad migration runs with no review. A common
+  setup:
+
+  if (app.Environment.IsDevelopment()
+      || app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+  {
+      await MigrateDatabaseAsync(app);
+  }
+
+  For staging and production, run migrations as a separate deployment step:
+  # a self-contained migration executable
+  dotnet ef migrations bundle -p src/Reservations.Infrastructure -s
+  src/Reservations.Api -o efbundle.exe
+  ./efbundle.exe --connection "<staging connection string>"
+
+  # or a SQL script someone can review before running it
+  dotnet ef migrations script --idempotent -o migrate.sql
+  Your DesignTimeDbContextFactory with the hard-coded localhost string can stay
+  as it is. --connection overrides it, and the factory is only used for
+  generating migrations.
+
+  4. Docker Compose per environment
+
+  Put variables in docker-compose.yml instead of fixed values:
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${APP_ENV}
+      ConnectionStrings__Default: ${DB_CONNECTION}
+  db:
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  Then keep one env file per environment: .env.dev, .env.staging,
+  .env.production. Your .gitignore covers only .env exactly, so add .env.* to it
+  and commit a .env.example instead. Start an environment with:
+  docker compose --env-file .env.staging -p reservations-staging up -d
+  The -p flag gives each environment its own containers and volumes, so they
+  can't overwrite each other's data.
+
+  5. Small extras
+
+  - Dev secrets: dotnet user-secrets can hold your local password outside the
+    repo.
+  - Swagger: consider turning it on only when !app.Environment.IsProduction().
+  - Local runs: add Staging and Production profiles to launchSettings.json so
+    you can run those configs locally.
+
+  Want me to make these changes in the project? That would be the settings
+  files, the migrate-on-startup flag, compose with env files, the .gitignore
+  update and a README section.
+
+✻ Churned for 26s · done 7:25 PM
+
+❯ yes, implement it                                                             
+
+  Searched for 1 pattern, read 2 files (ctrl+o to expand)
+
+● I've read the setup. Now the settings files:
+
+● Write(src\Reservations.Api\appsettings.json)
+  ⎿  Added 2 lines, removed 2 lines
+      1  {
+      2 -  "ConnectionStrings": {                                        
+      3 -    "Default": "Host=localhost;Port=5432;Database=reservations;U
+        -sername=postgres;Password=postgres"                             
+      2 +  "Database": {                                                 
+      3 +    "MigrateOnStartup": false                                   
+      4    },
+      5    "Logging": {
+      6      "LogLevel": {
+
+● Write(src\Reservations.Api\appsettings.Development.json)
+  ⎿  Wrote 13 lines to src\Reservations.Api\appsettings.Development.json
+       1 {
+       2   "ConnectionStrings": {
+       3     "Default": "Host=localhost;Port=5432;Database=reservations_d
+         ev;Username=postgres;Password=postgres"
+       4   },
+       5   "Database": {
+       6     "MigrateOnStartup": true
+       7   },
+       8   "Logging": {
+       9     "LogLevel": {
+     … +4 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Api\appsettings.Staging.json)
+  ⎿  Wrote 7 lines to src\Reservations.Api\appsettings.Staging.json
+      1 {
+      2   "Logging": {
+      3     "LogLevel": {
+      4       "Default": "Information"
+      5     }
+      6   }
+      7 }
+
+● Write(src\Reservations.Api\appsettings.Production.json)
+  ⎿  Wrote 8 lines to src\Reservations.Api\appsettings.Production.json
+      1 {
+      2   "Logging": {
+      3     "LogLevel": {
+      4       "Default": "Warning",
+      5       "Microsoft.Hosting.Lifetime": "Information"
+      6     }
+      7   }
+      8 }
+
+● Now Program.cs: the migrate-on-startup flag, a --migrate-only mode for deploy
+  steps, and Swagger off in Production.
+
+● Update(src\Reservations.Api\Program.cs)
+  ⎿  Added 8 lines, removed 2 lines
+       7  using Reservations.Infrastructure;
+       8  using Reservations.Infrastructure.Persistence;
+       9 
+      10 -var builder = WebApplication.CreateBuilder(args);              
+      10 +// `--migrate-only` applies pending migrations and exits: the d
+         +eployment step for Staging/Production.                         
+      11 +const string MigrateOnlyArg = "--migrate-only";                
+      12 +var migrateOnly = args.Contains(MigrateOnlyArg);               
+      13 
+      14 +var builder = WebApplication.CreateBuilder(args.Where(a => a !=
+         + MigrateOnlyArg).ToArray());                                   
+      15 +                                                               
+      16  var connectionString = builder.Configuration.GetConnectionStrin
+          g("Default")
+      13 -    ?? throw new InvalidOperationException("Connection string '
+         -Default' is not configured.");                                 
+      17 +    ?? throw new InvalidOperationException(                    
+      18 +        $"Connection string 'Default' is not configured for env
+         +ironment '{builder.Environment.EnvironmentName}'. " +          
+      19 +        "Set it in appsettings.Development.json (local) or the 
+         +ConnectionStrings__Default environment variable.");            
+      20 
+      21  builder.Services.AddInfrastructure(connectionString);
+      22  builder.Services.AddSingleton(TimeProvider.System);
+
+● Update(src\Reservations.Api\Program.cs)
+  ⎿  Added 14 lines, removed 4 lines
+      51 
+      52  var app = builder.Build();
+      53 
+      54 -await MigrateDatabaseAsync(app);                               
+      54 +if (migrateOnly)                                               
+      55 +{                                                              
+      56 +    await MigrateDatabaseAsync(app);                           
+      57 +    return;                                                    
+      58 +}                                                              
+      59 
+      60 +if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup
+         +"))                                                            
+      61 +    await MigrateDatabaseAsync(app);                           
+      62 +                                                               
+      63  app.UseExceptionHandler();
+      64  app.UseStatusCodePages();
+      65 
+      59 -app.UseSwagger();                                              
+      60 -app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v
+         -1/swagger.json", "Restaurant Chain Reservations API v1"));     
+      66 +if (!app.Environment.IsProduction())                           
+      67 +{                                                              
+      68 +    app.UseSwagger();                                          
+      69 +    app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagg
+         +er/v1/swagger.json", "Restaurant Chain Reservations API v1")); 
+      70 +    app.MapGet("/", () => Results.Redirect("/swagger")).Exclude
+         +FromDescription();                                             
+      71 +}                                                              
+      72 
+      62 -app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFrom
+         -Description();                                                 
+      73  app.MapControllers();
+      74 
+      75  app.Run();
+
+● Now docker-compose with per-environment variables, defaulting to dev:
+
+● Write(docker-compose.yml)
+  ⎿  Added 26 lines, removed 10 lines
+       1 +# One file for every environment; values come from an env file:
+       2 +#   docker compose up --build                                  
+         +                    # dev (defaults below)                     
+       3 +#   docker compose --env-file .env.staging    -p reservations-s
+         +taging    up -d --build                                        
+       4 +#   docker compose --env-file .env.production -p reservations-p
+         +roduction up -d --build                                        
+       5 +# -p gives each environment its own containers, network and dat
+         +a volume.                                                      
+       6 +                                                               
+       7  services:
+       8    db:
+       9      image: postgres:17
+      10      environment:
+       5 -      POSTGRES_DB: reservations                                
+       6 -      POSTGRES_USER: postgres                                  
+       7 -      POSTGRES_PASSWORD: postgres                              
+      11 +      POSTGRES_DB: ${POSTGRES_DB:-reservations_dev}            
+      12 +      POSTGRES_USER: ${POSTGRES_USER:-postgres}                
+      13 +      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}        
+      14      ports:
+       9 -      - "5432:5432"                                            
+      15 +      - "127.0.0.1:${DB_PORT:-5432}:5432"                      
+      16      volumes:
+      17        - pgdata:/var/lib/postgresql/data
+      18      healthcheck:
+      13 -      test: ["CMD-SHELL", "pg_isready -U postgres -d reservatio
+         -ns"]                                                           
+      19 +      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $
+         +${POSTGRES_DB}"]                                               
+      20        interval: 2s
+      21        timeout: 3s
+      22        retries: 30
+      23 
+      18 -  api:                                                         
+      24 +  # Applies EF Core migrations, then exits. The API starts only
+         + after it succeeds.                                            
+      25 +  migrate:                                                     
+      26      build: .
+      27 +    command: ["--migrate-only"]                                
+      28 +    restart: "no"                                              
+      29      depends_on:
+      30        db:
+      31          condition: service_healthy
+      23 -    environment:                                               
+      24 -      ASPNETCORE_ENVIRONMENT: Production                       
+      25 -      ConnectionStrings__Default: "Host=db;Port=5432;Database=r
+         -eservations;Username=postgres;Password=postgres"               
+      32 +    environment: &api-env                                      
+      33 +      ASPNETCORE_ENVIRONMENT: ${APP_ENV:-Development}          
+      34 +      ConnectionStrings__Default: "Host=db;Port=5432;Database=$
+         +{POSTGRES_DB:-reservations_dev};Username=${POSTGRES_USER:-postg
+         +res};Password=${POSTGRES_PASSWORD:-postgres}"                  
+      35 +                                                               
+      36 +  api:                                                         
+      37 +    build: .                                                   
+      38 +    depends_on:                                                
+      39 +      migrate:                                                 
+      40 +        condition: service_completed_successfully              
+      41 +    environment: *api-env                                      
+      42      ports:
+      27 -      - "8080:8080"                                            
+      43 +      - "${API_PORT:-8080}:8080"                               
+      44 
+      45  volumes:
+      46    pgdata:
+
+● Write(.env.example)
+  ⎿  Wrote 13 lines to .env.example
+      1 # Copy to .env.staging or .env.production (both git-ignored) and
+        fill in real values:
+      2 #   docker compose --env-file .env.staging -p reservations-stagin
+        g up -d --build
+      3 
+      4 # Development | Staging | Production
+      5 APP_ENV=Staging
+      6 
+      7 POSTGRES_DB=reservations_staging
+      8 POSTGRES_USER=reservations_app
+     … +5 lines (ctrl+o to expand)
+
+● Update(.gitignore)
+  ⎿  Added 3 lines, removed 1 line
+       3  ##
+       4  ## Get latest from `dotnet new gitignore`
+       5 
+       6 -# dotenv files                                                 
+       6 +# dotenv files (real values per environment); only the template
+         + is committed                                                  
+       7  .env
+       8 +.env.*                                                         
+       9 +!.env.example                                                  
+      10 
+      11  # User-specific files
+      12  *.rsuser
+
+● Keep env files out of the Docker build context, then update the README:
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && printf
+      '.env\n.env.*\n' >> .dockerignore && tail -3 .dockerignore)
+  ⎿  .dockerignore
+     .env
+     .env.*
+  ⎿  Updated .dockerignore +2
+      12  docker-compose*.yml
+      13  Dockerfile
+      14  .dockerignore
+      15 +.env                                                           
+      16 +.env.*                                                         
+
+● Update(README.md)
+  ⎿  Added 36 lines, removed 3 lines
+       9  ```
+      10 
+      11  - Swagger UI: http://localhost:8080/swagger
+      12 -- PostgreSQL: `localhost:5432`, database `reservations`, user a
+         -nd password `postgres`                                         
+      12 +- PostgreSQL: `localhost:5432`, database `reservations_dev`, us
+         +er and password `postgres`                                     
+      13 
+      14 -The API applies EF Core migrations at startup, so the schema is
+         - created on first start.                                       
+      14 +A one-shot `migrate` container applies EF Core migrations befor
+         +e the API starts.                                              
+      15 
+      16 +## Environments                                                
+      17 +                                                               
+      18 +There are three environments: `Development`, `Staging` and `Pro
+         +duction`. `ASPNETCORE_ENVIRONMENT` selects one, and each has it
+         +s own database.                                                
+      19 +                                                               
+      20 +| | Development | Staging | Production |                       
+      21 +|---|---|---|---|                                              
+      22 +| Settings | `appsettings.Development.json` | `appsettings.Stag
+         +ing.json` | `appsettings.Production.json` |                    
+      23 +| Database | `reservations_dev` on localhost | `reservations_st
+         +aging` | `reservations` (own server) |                         
+      24 +| Connection string | in `appsettings.Development.json` | `Conn
+         +ectionStrings__Default` env var | `ConnectionStrings__Default` 
+         +env var |                                                      
+      25 +| Migrations | at API startup | `--migrate-only` deploy step | 
+         +`--migrate-only` deploy step |                                 
+      26 +| Swagger | on | on | off |                                    
+      27 +                                                               
+      28 +`appsettings.json` has no connection string. If an environment 
+         +has none configured, the API refuses to start instead of connec
+         +ting to the wrong database. Never commit Staging or Production 
+         +passwords.                                                     
+      29 +                                                               
+      30 +Run Staging or Production with Docker Compose:                 
+      31 +                                                               
+      32 +```bash                                                        
+      33 +cp .env.example .env.staging          # fill in real values; .e
+         +nv.* files are git-ignored                                     
+      34 +docker compose --env-file .env.staging -p reservations-staging 
+         +up -d --build                                                  
+      35 +```                                                            
+      36 +                                                               
+      37 +`-p` gives each environment its own containers and data volume.
+         + Give each environment its own `API_PORT` and `DB_PORT` if seve
+         +ral run on one machine.                                        
+      38 +                                                               
+      39 +To migrate a database outside Compose, for example in a CI/CD d
+         +eploy step, run the same image or build:                       
+      40 +                                                               
+      41 +```bash                                                        
+      42 +dotnet src/Reservations.Api/bin/Release/net10.0/Reservations.Ap
+         +i.dll --migrate-only   # with ConnectionStrings__Default and AS
+         +PNETCORE_ENVIRONMENT set                                       
+      43 +# or produce a reviewable SQL script:                          
+      44 +dotnet ef migrations script --idempotent -p src/Reservations.In
+         +frastructure -s src/Reservations.Infrastructure -o migrate.sql 
+      45 +```                                                            
+      46 +                                                               
+      47 +To run migrations at startup in Staging as well, set `Database_
+         +_MigrateOnStartup=true`.                                       
+      48 +                                                               
+      49  ## Develop
+      50 
+      51  ```bash
+      52  dotnet build
+      53  dotnet test
+      21 -dotnet run --project src/Reservations.Api      # needs Postgres
+         - on localhost:5432, e.g. `docker compose up db`                
+      54 +dotnet run --project src/Reservations.Api      # Development; n
+         +eeds Postgres on localhost:5432, e.g. `docker compose up db`   
+      55  ```
+      56 
+      57  Add a migration:
+
+● Now let me verify: build, tests, compose config for dev and staging, and a
+  real end-to-end run.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Config renders correctly. Now an end-to-end staging run under a throwaway
+  project name, so it doesn't touch your dev data:
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Docker Desktop isn't running, so I can't do the container run. I'll check the
+  startup behaviour directly instead:
+
+  No result recorded for 1 call (ctrl+o to expand)
+  ⎿  $ cd "C:/Programs/study/Restaurant Chain Reservations.API/src/Reservations.Api/bin/Debug/net10.0" && rm -f "C:/Users/tryha/AppData/Local/Temp/claude/s/592811337455/scratchpad/.env.staging"; ls appsettings*; echo "--- Production, no connection string:"; ASPNETCORE_ENVIRONMENT=Production timeout 20 d…
+  ⎿  Interrupted · What should Claude do instead?
+❯ try again with docker                                                         
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Docker is up now. Running the staging stack under a throwaway project name:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The test env file in the scratchpad is gone, so I'll recreate it and run
+  again:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Migrations ran and the API is up as Staging. Two lines need checking: the
+  failed DbCommand, and the 404 on /api/restaurants.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both errors are harmless: the failed command is EF's normal first-run check on
+  a new database, and the 404 was my wrong route, /restaurants rather than
+  /api/restaurants. I'm checking the correct URL, then switching to Production
+  to confirm Swagger is off. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Everything works. Cleaning up the test stack and its volume (my throwaway
+  project only; your dev data isn't touched):
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The project now has separate dev, staging and production configs, each with
+  its own database. I tested it end to end in Docker and it works.
+
+  Test results: the build passes and all 195 tests pass. I started the full
+  stack with staging settings under a throwaway project name. The migrate
+  container created all 8 tables in reservations_staging and exited cleanly,
+  then the API started in Staging. /restaurants returned 200 and Swagger was
+  available. I then switched the same stack to Production: /restaurants still
+  returned 200 and Swagger returned 404, as intended. I removed the test
+  containers and volume afterwards, and your dev data wasn't touched.
+
+  What changed:
+  - Settings files: appsettings.json no longer has a connection string.
+    Development's settings file holds the local one, pointing at
+    reservations_dev. Staging and Production must get theirs from the
+    ConnectionStrings__Default environment variable; without it, the API stops
+    at startup with a clear error.
+  - Program.cs:
+    - Migrations run at startup only when Database:MigrateOnStartup is true,
+      which is set for Development only.
+    - A new --migrate-only option applies migrations and exits. Use it as the
+      deploy step for staging and production.
+    - Swagger is turned off in Production.
+  - docker-compose.yml: values now come from an env file, and plain docker 
+    compose up still runs as dev. A new one-shot migrate service runs before the
+    API starts. The Postgres port is now reachable only from your own machine.
+  - .env.example: a template you copy to .env.staging or .env.production. Those
+    copies are ignored by git and by Docker builds.
+  - README: new "Environments" section with a comparison table and the commands
+    for each environment.
+
+  Your dev database has a new name: it's now reservations_dev instead of
+  reservations. Your existing dev volume still has the old reservations
+  database, and on the next start EF creates reservations_dev next to it, empty.
+  If you need the old dev data, change the name back in
+  appsettings.Development.json and in the defaults in docker-compose.yml.
+
+  Two more things:
+  - On the first run against an empty database, EF logs a "Failed executing
+    DbCommand" error. That's its normal check for the migration history table,
+    not a problem.
+  - The libgssapi_krb5 message in the logs is a known harmless warning from the
+    .NET runtime image.
+
+  Nothing is committed yet. Tell me if you want a commit.
+
+✻ Churned for 4m 52s · done 7:36 PM
+
+※ recap: You wanted separate dev, staging and production databases; that's implemented and tested end to end in Docker. Next, review the changes and tell me whether to commit them (nothing is committed yet). (turn off recaps in /config)
+
+❯ commit                                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed the changes as 09da8d0 "Separate Development, Staging and
+  Production environments". It's on a new branch called environments, not on
+  main; I made it so the change stays separate until you choose to merge it.
+  Your earlier phases went straight onto main, so if you'd rather keep doing
+  that, run git switch main && git merge environments.
+
+  - The commit has only the environment changes. Your three ai-sessions/*.txt
+    files are still uncommitted, as they were before.
+  - Nothing was pushed.
+  - The "LF will be replaced by CRLF" messages are Git's normal Windows
+    line-ending warnings and don't need any action.
+
+✻ Churned for 9s · done 9:09 PM
+
+❯ merge it into main                                                            
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && git switch
+      main && git merge --ff-only environments && git branch -d environments &&
+      git log --oneli…)
+  ⎿  Your branch is ahead of 'origin/main' by 3 commits.
+       (use "git push" to publish your local commits)
+     Switched to branch 'main'
+     … +24 lines (ctrl+o to expand)
+  ⎿  Updated .dockerignore +16 -16
+  ⎿  Updated .env.example +13 -13
+  ⎿  Updated README.md +81 -81
+  ⎿  Updated docker-compose.yml +46 -46
+  ⎿  Updated src\Reservations.Api\Program.cs +101 -101
+  ⎿  … +4 files changed
+     src\Reservations.Api\appsettings.Development.json
+     src\Reservations.Api\appsettings.Production.json
+     src\Reservations.Api\appsettings.Staging.json
+     +1 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● The environments commit (09da8d0) is now on main. It went in cleanly with no
+  merge commit, and I deleted the environments branch.
+
+  Nothing has been pushed. Your local main is now 3 commits ahead of
+  origin/main: this one plus two earlier commits that were already waiting to be
+  pushed. Run git push when you want to publish them. Your ai-sessions/*.txt
+  files are still uncommitted.
+
+✻ Cooked for 6s · done 9:10 PM
+
+❯ push it                                                                       
+
+  Pushed to main (ctrl+o to expand)
+
+● I pushed main to GitHub, and your local main now matches origin/main.
+
+  That was 4 commits: phases 7, 8 and 9, plus the new environments commit.
+  Before the merge, main was 3 commits ahead of GitHub, so the earlier phases
+  hadn't been pushed yet either. Your ai-sessions/*.txt files are still only on
+  your machine and uncommitted.
+
+✻ Churned for 8s · done 9:11 PM

@@ -1,0 +1,863 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 3                                
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Write(web\src\features\day-view\dayViewParams.ts)
+  ⎿  Wrote 77 lines to web\src\features\day-view\dayViewParams.ts
+       1 import { RESERVATION_STATUSES, type ReservationStatus } from '..
+         /../api/reservations';
+       2 import { isIsoDate } from '../../lib/time';
+       3 
+       4 export const DEFAULT_PAGE_SIZE = 20;
+       5 export const MAX_PAGE_SIZE = 100;
+       6 export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+       7 
+       8 /** The day view's state as read from the URL. Missing or malfor
+         med values fall back to defaults. */
+     … +69 lines (ctrl+o to expand)
+
+● Adding URL-backed status/page/pageSize params for the day view; now wiring
+  them into the page and list.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python; I'll use Edit.
+
+● Update(web\src\features\day-view\DayViewPage.tsx)
+  ⎿  Added 2 lines, removed 1 line
+       7  import { queryKeys } from '../../api/queryKeys';
+       8  import { isApiError } from '../../api/errors';
+       9  import { ErrorState } from '../../components/ErrorState';
+      10 -import { addDays, formatDate, formatOpeningHours, isIsoDate, to
+         -dayInKyiv } from '../../lib/time';                             
+      10 +import { addDays, formatDate, formatOpeningHours, todayInKyiv }
+         + from '../../lib/time';                                        
+      11  import { DayReservationList } from './DayReservationList';
+      12 +import { invalidDayViewParams, readDayViewParams, withDayViewCh
+         +anges, type DayViewChanges } from './dayViewParams';           
+      13 
+      14  /** The day view: one restaurant's reservations for one Kyiv da
+          y. Restaurant and date live in the URL. */
+      15  export function DayViewPage() {
+
+● Update(web\src\features\day-view\DayViewPage.tsx)
+  ⎿  Added 15 lines, removed 22 lines
+      23 
+      24  function DayView({ restaurantId }: { restaurantId: number }) {
+      25    const [searchParams, setSearchParams] = useSearchParams();
+      26 -  const dateParam = searchParams.get('date');                  
+      26    const today = todayInKyiv();
+      28 -  const date = isIsoDate(dateParam) ? dateParam : today;       
+      27 +  const { date, status, page, pageSize } = readDayViewParams(se
+         +archParams, today);                                            
+      28 +  const invalid = invalidDayViewParams(searchParams).join(',');
+      29 
+      30 -  // A malformed date in a hand-edited or old link is dropped, 
+         -so the URL matches what is shown.                              
+      30 +  // Malformed values in a hand-edited or old link are dropped,
+         + so the URL matches what is shown.                             
+      31    useEffect(() => {
+      32 -    if (dateParam !== null && !isIsoDate(dateParam)) {         
+      33 -      setSearchParams(                                         
+      34 -        (prev) => {                                            
+      35 -          const next = new URLSearchParams(prev);              
+      36 -          next.delete('date');                                 
+      37 -          return next;                                         
+      38 -        },                                                     
+      39 -        { replace: true },                                     
+      40 -      );                                                       
+      41 -    }                                                          
+      42 -  }, [dateParam, setSearchParams]);                            
+      32 +    if (invalid === '') return;                                
+      33 +    setSearchParams(                                           
+      34 +      (prev) => {                                              
+      35 +        const next = new URLSearchParams(prev);                
+      36 +        for (const name of invalid.split(',')) next.delete(name
+         +);                                                             
+      37 +        return next;                                           
+      38 +      },                                                       
+      39 +      { replace: true },                                       
+      40 +    );                                                         
+      41 +  }, [invalid, setSearchParams]);                              
+      42 
+      44 -  const goToDate = (nextDate: string) => {                     
+      45 -    setSearchParams((prev) => {                                
+      46 -      const next = new URLSearchParams(prev);                  
+      47 -      next.set('date', nextDate);                              
+      48 -      next.delete('page'); // a new day starts on its first pag
+         -e                                                              
+      49 -      return next;                                             
+      50 -    });                                                        
+      51 -  };                                                           
+      43 +  const change = (changes: DayViewChanges) => setSearchParams((
+         +prev) => withDayViewChanges(prev, changes));                   
+      44 +  const goToDate = (nextDate: string) => change({ date: nextDat
+         +e });                                                          
+      45 
+      46    const restaurant = useQuery({
+      47      queryKey: queryKeys.restaurant(restaurantId),
+
+● Update(web\src\features\day-view\DayViewPage.tsx)
+  ⎿  Added 6 lines, removed 1 line
+      117          )}
+      118        </Title>
+      119 
+      120 -      <DayReservationList restaurantId={restaurantId} date={da
+          -te} />                                                        
+      120 +      <DayReservationList                                     
+      121 +        filter={{ restaurantId, date, status, page, pageSize }
+          +}                                                             
+      122 +        onStatusChange={(next) => change({ status: next ?? nul
+          +l })}                                                         
+      123 +        onPageChange={(next) => change({ page: next })}       
+      124 +        onPageSizeChange={(next) => change({ pageSize: next })
+          +}                                                             
+      125 +      />                                                      
+      126      </Stack>
+      127    );
+      128  }
+
+● Update(web\src\features\day-view\dayViewParams.ts)
+  ⎿  Added 3 lines, removed 4 lines
+      53   * A copy of `search` with `changes` applied. Defaults (page 1,
+           the default page size, all statuses)
+      54   * are left out of the URL. Changing the day, the status or the
+           page size starts again on page 1.
+      55   */
+      56 -export function withDayViewChanges(                            
+      57 -  search: URLSearchParams,                                     
+      58 -  changes: Partial<{ date: string; status: ReservationStatus | 
+         -null; page: number; pageSize: number }>,                       
+      59 -): URLSearchParams {                                           
+      56 +export type DayViewChanges = Partial<{ date: string; status: Re
+         +servationStatus | null; page: number; pageSize: number }>;     
+      57 +                                                               
+      58 +export function withDayViewChanges(search: URLSearchParams, cha
+         +nges: DayViewChanges): URLSearchParams {                       
+      59    const next = new URLSearchParams(search);
+      60    if (changes.date !== undefined) next.set('date', changes.date
+          );
+      61    if (changes.status !== undefined) {
+
+● Write(web\src\features\day-view\DayReservationList.tsx)
+  ⎿  Added 106 lines, removed 40 lines
+       1 -import { Center, Loader, Table, Text } from '@mantine/core';   
+       1 +import { Center, Group, Loader, NativeSelect, Pagination, Segme
+         +ntedControl, Stack, Table, Text } from '@mantine/core';        
+       2  import { useQuery } from '@tanstack/react-query';
+       3 -import { listDayReservations, type DayReservationsFilter } from
+         - '../../api/reservations';                                     
+       3 +import {                                                       
+       4 +  listDayReservations,                                         
+       5 +  RESERVATION_STATUSES,                                        
+       6 +  type DayReservationsFilter,                                  
+       7 +  type ReservationStatus,                                      
+       8 +} from '../../api/reservations';                               
+       9  import { queryKeys } from '../../api/queryKeys';
+      10  import { ErrorState } from '../../components/ErrorState';
+      11  import { formatDuration, formatTime } from '../../lib/time';
+       7 -import { StatusBadge } from '../reservations/StatusBadge';     
+      12 +import { StatusBadge, statusLabel } from '../reservations/Statu
+         +sBadge';                                                       
+      13 +import { PAGE_SIZE_OPTIONS } from './dayViewParams';           
+      14 
+       9 -const DEFAULT_PAGE_SIZE = 20;                                  
+      15 +const ALL = 'all';                                             
+      16 
+      11 -/** The day's reservations as a table, in the server's order (b
+         -y start time). */                                              
+      12 -export function DayReservationList({ restaurantId, date }: { re
+         -staurantId: number; date: string }) {                          
+      13 -  const filter: DayReservationsFilter = { restaurantId, date, p
+         -age: 1, pageSize: DEFAULT_PAGE_SIZE };                         
+      17 +type Props = {                                                 
+      18 +  filter: DayReservationsFilter;                               
+      19 +  onStatusChange: (status: ReservationStatus | undefined) => vo
+         +id;                                                            
+      20 +  onPageChange: (page: number) => void;                        
+      21 +  onPageSizeChange: (pageSize: number) => void;                
+      22 +};                                                             
+      23 +                                                               
+      24 +/** The day's reservations as a table, in the server's order (b
+         +y start time), with a status filter and paging. */             
+      25 +export function DayReservationList({ filter, onStatusChange, on
+         +PageChange, onPageSizeChange }: Props) {                       
+      26 +  return (                                                     
+      27 +    <Stack gap="sm">                                           
+      28 +      <SegmentedControl                                        
+      29 +        aria-label="Status filter"                             
+      30 +        value={filter.status ?? ALL}                           
+      31 +        onChange={(value) => onStatusChange(value === ALL ? und
+         +efined : (value as ReservationStatus))}                        
+      32 +        data={[{ value: ALL, label: 'All' }, ...RESERVATION_STA
+         +TUSES.map((s) => ({ value: s, label: statusLabel(s) }))]}      
+      33 +        style={{ alignSelf: 'flex-start', maxWidth: '100%' }}  
+      34 +      />                                                       
+      35 +      <ReservationPage filter={filter} onPageChange={onPageChan
+         +ge} onPageSizeChange={onPageSizeChange} />                     
+      36 +    </Stack>                                                   
+      37 +  );                                                           
+      38 +}                                                              
+      39 +                                                               
+      40 +function ReservationPage({ filter, onPageChange, onPageSizeChan
+         +ge }: Omit<Props, 'onStatusChange'>) {                         
+      41    const reservations = useQuery({
+      42      queryKey: queryKeys.dayReservations(filter),
+      43      queryFn: ({ signal }) => listDayReservations(filter, signal
+          ),
+     ...
+       66    if (totalCount === 0) {
+       67      return (
+       68        <Text c="dimmed" py="lg" ta="center">
+       42 -        No reservations on this day.                          
+       69 +        {filter.status                                        
+       70 +          ? `No ${statusLabel(filter.status)} reservations on 
+          +this day.`                                                    
+       71 +          : 'No reservations on this day.'}                   
+       72        </Text>
+       73      );
+       74    }
+       75 
+       76 +  const totalPages = Math.max(1, Math.ceil(totalCount / filter
+          +.pageSize));                                                  
+       77 +  const first = (filter.page - 1) * filter.pageSize + 1;      
+       78 +  const last = first + items.length - 1;                      
+       79 +  const noun = filter.status ? `${statusLabel(filter.status)} 
+          +reservation` : 'reservation';                                 
+       80 +                                                              
+       81    return (
+       82      <>
+       49 -      <Text size="sm" c="dimmed">                             
+       50 -        {totalCount === 1 ? '1 reservation' : `${totalCount} r
+          -eservations`}                                                 
+       51 -        {items.length < totalCount && ` · showing the first ${
+          -items.length}`}                                               
+       83 +      <Text size="sm" c="dimmed" data-testid="reservation-coun
+          +t">                                                           
+       84 +        {totalCount === 1 ? `1 ${noun}` : `${totalCount} ${nou
+          +n}s`}                                                         
+       85 +        {items.length > 0 && totalPages > 1 && ` · showing ${f
+          +irst}–${last}`}                                               
+       86        </Text>
+       53 -      <Table.ScrollContainer minWidth={640}>                  
+       54 -        <Table striped highlightOnHover verticalSpacing="sm" a
+          -ria-label="Reservations">                                     
+       55 -          <Table.Thead>                                       
+       56 -            <Table.Tr>                                        
+       57 -              <Table.Th>Time</Table.Th>                       
+       58 -              <Table.Th>Table</Table.Th>                      
+       59 -              <Table.Th>Customer</Table.Th>                   
+       60 -              <Table.Th>Guests</Table.Th>                     
+       61 -              <Table.Th>Duration</Table.Th>                   
+       62 -              <Table.Th>Status</Table.Th>                     
+       63 -            </Table.Tr>                                       
+       64 -          </Table.Thead>                                      
+       65 -          <Table.Tbody>                                       
+       66 -            {items.map((r) => (                               
+       67 -              <Table.Tr key={r.id}>                           
+       68 -                <Table.Td style={{ whiteSpace: 'nowrap' }}>   
+       69 -                  {formatTime(r.startsAt)}–{formatTime(r.endsA
+          -t)}                                                           
+       70 -                </Table.Td>                                   
+       71 -                <Table.Td>#{r.tableNumber}</Table.Td>         
+       72 -                <Table.Td>{r.customerName}</Table.Td>         
+       73 -                <Table.Td>{r.guestCount}</Table.Td>           
+       74 -                <Table.Td>{formatDuration(r.durationMinutes)}<
+          -/Table.Td>                                                    
+       75 -                <Table.Td>                                    
+       76 -                  <StatusBadge status={r.status} />           
+       77 -                </Table.Td>                                   
+       87 +                                                              
+       88 +      {items.length === 0 ? (                                 
+       89 +        <Text c="dimmed" py="lg" ta="center">                 
+       90 +          Page {filter.page} is empty. There {totalPages === 1
+          + ? 'is 1 page' : `are ${totalPages} pages`}.                  
+       91 +        </Text>                                               
+       92 +      ) : (                                                   
+       93 +        <Table.ScrollContainer minWidth={640}>                
+       94 +          <Table striped highlightOnHover verticalSpacing="sm"
+          + aria-label="Reservations">                                   
+       95 +            <Table.Thead>                                     
+       96 +              <Table.Tr>                                      
+       97 +                <Table.Th>Time</Table.Th>                     
+       98 +                <Table.Th>Table</Table.Th>                    
+       99 +                <Table.Th>Customer</Table.Th>                 
+      100 +                <Table.Th>Guests</Table.Th>                   
+      101 +                <Table.Th>Duration</Table.Th>                 
+      102 +                <Table.Th>Status</Table.Th>                   
+      103                </Table.Tr>
+       79 -            ))}                                               
+       80 -          </Table.Tbody>                                      
+       81 -        </Table>                                              
+       82 -      </Table.ScrollContainer>                                
+      104 +            </Table.Thead>                                    
+      105 +            <Table.Tbody>                                     
+      106 +              {items.map((r) => (                             
+      107 +                <Table.Tr key={r.id}>                         
+      108 +                  <Table.Td style={{ whiteSpace: 'nowrap' }}> 
+      109 +                    {formatTime(r.startsAt)}–{formatTime(r.end
+          +sAt)}                                                         
+      110 +                  </Table.Td>                                 
+      111 +                  <Table.Td>#{r.tableNumber}</Table.Td>       
+      112 +                  <Table.Td>{r.customerName}</Table.Td>       
+      113 +                  <Table.Td>{r.guestCount}</Table.Td>         
+      114 +                  <Table.Td>{formatDuration(r.durationMinutes)
+          +}</Table.Td>                                                  
+      115 +                  <Table.Td>                                  
+      116 +                    <StatusBadge status={r.status} />         
+      117 +                  </Table.Td>                                 
+      118 +                </Table.Tr>                                   
+      119 +              ))}                                             
+      120 +            </Table.Tbody>                                    
+      121 +          </Table>                                            
+      122 +        </Table.ScrollContainer>                              
+      123 +      )}                                                      
+      124 +                                                              
+      125 +      <Group justify="space-between" wrap="wrap" gap="sm">    
+      126 +        <Pagination                                           
+      127 +          total={totalPages}                                  
+      128 +          value={Math.min(filter.page, totalPages)}           
+      129 +          onChange={onPageChange}                             
+      130 +          getControlProps={(control) => ({ 'aria-label': `${co
+          +ntrol[0]!.toUpperCase()}${control.slice(1)} page` })}         
+      131 +          getItemProps={(page) => ({ 'aria-label': `Page ${pag
+          +e}` })}                                                       
+      132 +        />                                                    
+      133 +        <NativeSelect                                         
+      134 +          label="Rows per page"                               
+      135 +          value={String(filter.pageSize)}                     
+      136 +          onChange={(e) => onPageSizeChange(Number(e.currentTa
+          +rget.value))}                                                 
+      137 +          data={pageSizeChoices(filter.pageSize)}             
+      138 +          w={130}                                             
+      139 +          size="xs"                                           
+      140 +        />                                                    
+      141 +      </Group>                                                
+      142      </>
+      143    );
+      144  }
+      145 +                                                              
+      146 +/** The preset sizes, plus the current one if a link set some 
+          +other valid size. */                                          
+      147 +function pageSizeChoices(current: number): string[] {         
+      148 +  const sizes: number[] = [...PAGE_SIZE_OPTIONS];             
+      149 +  if (!sizes.includes(current)) sizes.push(current);          
+      150 +  return sizes.sort((a, b) => a - b).map(String);             
+      151 +}                                                             
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Passes in isolation (looks like a timing flake under full-suite load; I'll
+  recheck). Now the tests.
+
+● Write(web\src\features\day-view\dayViewParams.test.ts)
+  ⎿  Wrote 68 lines to web\src\features\day-view\dayViewParams.test.ts
+       1 import { describe, expect, it } from 'vitest';
+       2 import { invalidDayViewParams, readDayViewParams, withDayViewCha
+         nges } from './dayViewParams';
+       3 
+       4 const q = (s: string) => new URLSearchParams(s);
+       5 const TODAY = '2026-12-10';
+       6 
+       7 describe('readDayViewParams', () => {
+       8   it('uses defaults when the URL is empty', () => {
+       9     expect(readDayViewParams(q(''), TODAY)).toEqual({ date: TODA
+     … +60 lines (~2 KB) (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web"; cat >>
+      src/features/day-view/DayViewPage.test.tsx <<'EOF'…)
+  ⎿  292:    await waitFor(() => expect(screen.getByTestId('reservation-cou
+     nt')).toHaveTextContent(/^18 Confirmed reservations$/));
+     303:    await waitFor(() => expect(screen.getByTestId('reservation-cou
+     … +2 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\day-view\DayViewPage.test.tsx +149 -1
+      1 -import { screen, within } from '@testing-library/react';        
+      1 +import { screen, waitFor, within } from '@testing-library/react'
+        +;                                                               
+      2  import userEvent from '@testing-library/user-event';
+      3  import { http, HttpResponse } from 'msw';
+      4  import { afterEach, beforeEach, describe, expect, it, vi } from
+         'vitest';
+     ...
+      221      expect(screen.getByRole('link', { name: 'Back to restauran
+           ts' })).toHaveAttribute('href', '/');
+      222    });
+      223  });
+      224 +                                                              
+      225 +describe('Day view status filter and paging', () => {         
+      226 +  beforeEach(() => {                                          
+      227 +    vi.useFakeTimers({ toFake: ['Date'] });                   
+      228 +    vi.setSystemTime(new Date('2026-12-09T22:30:00Z'));       
+      229 +  });                                                         
+      230 +  afterEach(() => {                                           
+      231 +    vi.useRealTimers();                                       
+      232 +  });                                                         
+      233 +                                                              
+      234 +  const statuses = ['Created', 'Confirmed', 'Confirmed', 'Canc
+          +elled', 'Completed'] as const;                                
+      235 +  /** 45 reservations every 5 minutes from 18:00; every 5th ro
+          +w from index 1 and 2 is Confirmed (18 in all). */             
+      236 +  const busyDay = Array.from({ length: 45 }, (_, i) => {      
+      237 +    const minutes = 18 * 60 + i * 5;                          
+      238 +    const hhmm = `${String(Math.floor(minutes / 60)).padStart(
+          +2, '0')}:${String(minutes % 60).padStart(2, '0')}`;           
+      239 +    return row({ id: 100 + i, customerName: `Guest ${i + 1}`, 
+          +tableNumber: (i % 9) + 1, startsAt: `2026-12-10T${hhmm}:00`, s
+          +tatus: statuses[i % 5] });                                    
+      240 +  });                                                         
+      241 +                                                              
+      242 +  /** A server that filters by Status and pages like the real 
+          +list endpoint. */                                             
+      243 +  function serveBusyDay() {                                   
+      244 +    const requests: URLSearchParams[] = [];                   
+      245 +    server.use(                                               
+      246 +      http.get(apiUrl('/restaurants/1'), () => HttpResponse.js
+          +on(kyiv)),                                                    
+      247 +      http.get(apiUrl('/reservations'), ({ request }) => {    
+      248 +        const query = new URL(request.url).searchParams;      
+      249 +        requests.push(query);                                 
+      250 +        const status = query.get('Status');                   
+      251 +        const page = Number(query.get('Page') ?? 1);          
+      252 +        const pageSize = Number(query.get('PageSize') ?? 20); 
+      253 +        const matching = query.get('Date') === '2026-12-10' ? 
+          +busyDay.filter((r) => !status || r.status === status) : [];   
+      254 +        return HttpResponse.json({                            
+      255 +          items: matching.slice((page - 1) * pageSize, page * 
+          +pageSize),                                                    
+     … +116 lines (ctrl+o to expand)
+  ⎿  (timeout 5m)
+
+● All passing. Full suite, typecheck and build:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Build passes and the full suite passed twice. Now ticking off Phase 3 in the
+  plan.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API"; sed -i -e 's/^-
+      \[ \] Filtering by status requests only that status and updates the
+      URL\./- [x] Filter…)
+  ⎿  - [x] Filtering by status requests only that status and updates the UR
+     L.
+     - [x] The pager shows the total count and navigates between pages. Pag
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated plans\restaurant-admin-web-ui.md +4 -4
+      76 
+      77  ### Acceptance criteria
+      78 
+      79 -- [ ] Filtering by status requests only that status and updates
+         - the URL.                                                      
+      80 -- [ ] The pager shows the total count and navigates between pag
+         -es. Page size can be chosen up to 100.                         
+      81 -- [ ] Changing the filter or the day resets the page to 1.     
+      82 -- [ ] A flow test covers load → filter → page against MSW.     
+      79 +- [x] Filtering by status requests only that status and updates
+         + the URL.                                                      
+      80 +- [x] The pager shows the total count and navigates between pag
+         +es. Page size can be chosen up to 100.                         
+      81 +- [x] Changing the filter or the day resets the page to 1.     
+      82 +- [x] A flow test covers load → filter → page against MSW.     
+      83 
+      84  ---
+      85 
+
+● Phase 3 is done: the day view now has a status filter and paging, and all of
+  it is kept in the URL. The full suite (72 tests) passes, as do the typecheck
+  and the production build.
+
+  What it does
+  - Status filter: a row of buttons (All / Created / Confirmed / Completed /
+    Cancelled / No-show) above the list. Picking one asks the API for only that
+    status and sets status= in the URL.
+  - Paging: page buttons with first/previous/next/last, and a total count such
+    as "45 reservations · showing 21–40". A "Rows per page" picker offers 10,
+    20, 50 and 100, with 20 as the default.
+  - URL:
+    - date, status, page and pageSize all live in the URL, so reloading, the
+      back button and shared links all work.
+    - Default values stay out of the URL: page 1, page size 20 and "All" leave
+      no parameter.
+    - Changing the day, the status or the page size goes back to page 1.
+    - Bad values in a link (an unknown status, page=0, pageSize=500, a malformed
+      date) are ignored and removed from the URL.
+  - Empty states: an empty filtered day says, for example, "No Confirmed
+    reservations on this day." If a link points past the last page, the page
+    says it is empty and how many pages there are, and the pager is still there
+    to go back.
+
+  Code
+  - New: web/src/features/day-view/dayViewParams.ts reads the four values from
+    the URL and builds the next URL when one changes. It has its own unit tests
+    in dayViewParams.test.ts.
+  - Changed: DayViewPage.tsx takes its state from these helpers, and
+    DayReservationList.tsx now shows the filter, the pager and the page-size
+    picker.
+  - Tests: new flow tests in DayViewPage.test.tsx run against a mock API that
+    filters and pages like the real list endpoint. They cover load, page 2,
+    filtering (which resets to page 1), changing the page size, the next page,
+    back to All, changing the day, restoring from a link, sizes up to 100, and a
+    page past the end.
+  - Plan: the four Phase 3 checkboxes in plans/restaurant-admin-web-ui.md are
+    ticked.
+
+  Flaky test: one existing Phase 2 test, "jumps to a day picked from the
+  calendar", failed once during a full run. It passed when run on its own and in
+  two more full runs, so it looks like a timing flake under load, not something
+  this change broke.
+
+  Nothing is committed.
+
+✻ Cooked for 2m 48s · done 7:35 PM
+
+❯ Look at what is causing this problem and fix it.                              
+
+● Let me look at the failing test and how the calendar is set up in tests.
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Now let me measure how long that test actually takes, alone and in the full
+  suite.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Normally it takes about 200 ms against a 3 s timeout, so this isn't just a
+  slow machine. Something else must be going on. I'll repeat the full suite
+  until it fails and keep the DOM dump.
+
+  Ran 3 shell commands (ctrl+o to expand)
+● The calendar shows December 2026, but the dump cuts off before the day buttons
+  and repeats the header. I'm adding temporary diagnostics to print the day
+  buttons and their accessibility state when the lookup fails. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web"; cp
+      src/features/day-view/DayViewPage.test.tsx
+      "C:/Users/tryha/AppData/Local/Temp/claude/s/41756191…)
+  ⎿  run 1 ok
+     run 2 ok
+     run 3 ok
+     … +21 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\day-view\DayViewPage.test.tsx +19 -1
+      136      await screen.findByText('No reservations on this day.');
+      137 
+      138      await user.click(screen.getByRole('button', { name: 'Day'
+           }));
+      139 -    await user.click(await screen.findByRole('button', { name:
+          - '24 December 2026' }, { timeout: 3000 }));                   
+      139 +    const t0 = performance.now();                             
+      140 +    let dayBtn: HTMLElement;                                  
+      141 +    try {                                                     
+      142 +      dayBtn = await screen.findByRole('button', { name: '24 D
+          +ecember 2026' }, { timeout: 3000 });                          
+      143 +    } catch (e) {                                             
+      144 +      const all = [...document.querySelectorAll('button')].fil
+          +ter((b) => /24/.test(b.textContent ?? '') || /24 December/.tes
+          +t(b.getAttribute('aria-label') ?? ''));                       
+      145 +      const info = all.map((b) => {                           
+      146 +        const chain: string[] = [];                           
+      147 +        for (let el: HTMLElement | null = b; el; el = el.paren
+          +tElement) {                                                   
+      148 +          const cs = getComputedStyle(el);                    
+      149 +          if (cs.display === 'none' || cs.visibility === 'hidd
+          +en' || el.hidden || el.getAttribute('aria-hidden') === 'true' 
+          +|| el.hasAttribute('inert'))                                  
+      150 +            chain.push(`${el.tagName}.${el.className.toString(
+          +).slice(0, 60)} display=${cs.display} vis=${cs.visibility} hid
+          +den=${el.hidden} aria-hidden=${el.getAttribute('aria-hidden')}
+          + inert=${el.hasAttribute('inert')} style=${el.getAttribute('st
+          +yle')}`);                                                     
+      151 +        }                                                     
+      152 +        return `BTN label=${b.getAttribute('aria-label')} text
+          +=${b.textContent} disabled=${b.disabled} attrs=${[...b.attribu
+          +tes].map((a) => a.name + '=' + a.value).join(' ')}\n   hiddenB
+          +y: ${chain.join('\n      ')}`;                                
+      153 +      });                                                     
+      154 +      const dropdowns = [...document.querySelectorAll('[class*
+          +="Popover-dropdown"],[class*="DatePickerInput-dropdown"]')].ma
+          +p((d) => `DROPDOWN style=${d.getAttribute('style')} attrs=${[.
+          +..d.attributes].map((a) => a.name).join(',')}`);              
+      155 +      throw new Error(`elapsed=${Math.round(performance.now() 
+          +- t0)}ms\n${dropdowns.join('\n')}\n${info.join('\n')}\n${Strin
+          +g(e).slice(0, 200)}`);                                        
+      156 +    }                                                         
+      157 +    await user.click(dayBtn);                                 
+      158 
+      159      expect(location()).toBe('/restaurants/1/day?date=2026-12-2
+           4');
+      160      expect(await screen.findByText('Olena Kovalenko')).toBeInT
+           heDocument();
+  ⎿  (timeout 10m)
+
+● The 24 December button is in place, but the popover's dropdown is stuck at
+  display: none, so it never shows. I'm reading Mantine's transition code to
+  find out why. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The dropdown has both the transition styles and display: none, so the display
+  comes from somewhere else. Let me check Popover's dropdown.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The test fails because floating-ui hides the dropdown in jsdom, where
+  everything measures as zero-size, and the async positioning sometimes finishes
+  before the test clicks. I'll restore the test and pass env="test" to
+  MantineProvider in the test renderer, which disables that hiding. · summary
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web"; cp
+      "C:/Users/tryha/AppData/Local/Temp/claude/s/417561918042/scratchpad/DayVie
+      wPage.test.bak" src/f…)
+  ⎿  41:    /** Environment at which the provider is used, `'test'` environ
+     ment disables all transitions and portals */
+     42:    env?: 'default' | 'test';
+     … +14 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\day-view\DayViewPage.test.tsx +1 -19
+      136      await screen.findByText('No reservations on this day.');
+      137 
+      138      await user.click(screen.getByRole('button', { name: 'Day'
+           }));
+      139 -    const t0 = performance.now();                             
+      140 -    let dayBtn: HTMLElement;                                  
+      141 -    try {                                                     
+      142 -      dayBtn = await screen.findByRole('button', { name: '24 D
+          -ecember 2026' }, { timeout: 3000 });                          
+      143 -    } catch (e) {                                             
+      144 -      const all = [...document.querySelectorAll('button')].fil
+          -ter((b) => /24/.test(b.textContent ?? '') || /24 December/.tes
+          -t(b.getAttribute('aria-label') ?? ''));                       
+      145 -      const info = all.map((b) => {                           
+      146 -        const chain: string[] = [];                           
+      147 -        for (let el: HTMLElement | null = b; el; el = el.paren
+          -tElement) {                                                   
+      148 -          const cs = getComputedStyle(el);                    
+      149 -          if (cs.display === 'none' || cs.visibility === 'hidd
+          -en' || el.hidden || el.getAttribute('aria-hidden') === 'true' 
+          -|| el.hasAttribute('inert'))                                  
+      150 -            chain.push(`${el.tagName}.${el.className.toString(
+          -).slice(0, 60)} display=${cs.display} vis=${cs.visibility} hid
+          -den=${el.hidden} aria-hidden=${el.getAttribute('aria-hidden')}
+          - inert=${el.hasAttribute('inert')} style=${el.getAttribute('st
+          -yle')}`);                                                     
+      151 -        }                                                     
+      152 -        return `BTN label=${b.getAttribute('aria-label')} text
+          -=${b.textContent} disabled=${b.disabled} attrs=${[...b.attribu
+          -tes].map((a) => a.name + '=' + a.value).join(' ')}\n   hiddenB
+          -y: ${chain.join('\n      ')}`;                                
+      153 -      });                                                     
+      154 -      const dropdowns = [...document.querySelectorAll('[class*
+          -="Popover-dropdown"],[class*="DatePickerInput-dropdown"]')].ma
+          -p((d) => `DROPDOWN style=${d.getAttribute('style')} attrs=${[.
+          -..d.attributes].map((a) => a.name).join(',')}`);              
+      155 -      throw new Error(`elapsed=${Math.round(performance.now() 
+          -- t0)}ms\n${dropdowns.join('\n')}\n${info.join('\n')}\n${Strin
+          -g(e).slice(0, 200)}`);                                        
+      156 -    }                                                         
+      157 -    await user.click(dayBtn);                                 
+      139 +    await user.click(await screen.findByRole('button', { name:
+          + '24 December 2026' }, { timeout: 3000 }));                   
+      140 
+      141      expect(location()).toBe('/restaurants/1/day?date=2026-12-2
+           4');
+      142      expect(await screen.findByText('Olena Kovalenko')).toBeInT
+           heDocument();
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web"; cat >
+      src/app/AppProviders.tsx <<'EOF'
+      import type { ReactNode } from 'react';…)
+  ⎿  5:import { AppProviders } from '../app/AppProviders';
+     18:      <AppProviders queryClient={queryClient} env="test">
+           Tests  72 passed (72)
+  ⎿  Updated web\src\app\AppProviders.tsx +13 -2
+       4  import { QueryClientProvider, type QueryClient } from '@tanstac
+          k/react-query';
+       5  import { theme } from './theme';
+       6 
+       7 +type Props = {                                                 
+       8 +  queryClient: QueryClient;                                    
+       9 +  /**                                                          
+      10 +   * Mantine's `'test'` environment, for jsdom. It turns off tr
+         +ansitions, portals and Popover's                               
+      11 +   * hide-when-detached check. jsdom has no layout, so that che
+         +ck would otherwise hide dropdowns                              
+      12 +   * at random once floating-ui's async positioning finishes.  
+      13 +   */                                                          
+      14 +  env?: 'default' | 'test';                                    
+      15 +  children: ReactNode;                                         
+      16 +};                                                             
+      17 +                                                               
+      18  /** Everything except the router, so tests can wrap a MemoryRou
+          ter around the same providers. */
+       8 -export function AppProviders({ queryClient, children }: { query
+         -Client: QueryClient; children: ReactNode }) {                  
+      19 +export function AppProviders({ queryClient, env = 'default', ch
+         +ildren }: Props) {                                             
+      20    return (
+      10 -    <MantineProvider theme={theme}>                            
+      21 +    <MantineProvider theme={theme} env={env}>                  
+      22        <Notifications position="top-right" />
+      23        <QueryClientProvider client={queryClient}>{children}</Que
+          ryClientProvider>
+      24      </MantineProvider>
+  ⎿  Updated web\src\test\render.tsx +1 -1
+      15    return {
+      16      queryClient,
+      17      ...render(
+      18 -      <AppProviders queryClient={queryClient}>                 
+      18 +      <AppProviders queryClient={queryClient} env="test">      
+      19          <MemoryRouter initialEntries={[route]}>
+      20            {ui}
+      21            <RouterProbe />
+  ⎿  (timeout 5m)
+
+● All 72 tests pass; next I'll add a 300 ms wait after opening the calendar to
+  confirm the floating-ui timing cause directly. · summary
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web";
+      f=src/features/day-view/DayViewPage.test.tsx; cp $f /tmp/dv.bak
+      2>/dev/null || cp $f "C:/Users/try…)
+  ⎿  with fix:
+           Tests  1 passed | 16 skipped (17)
+     without fix:
+     … +15 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\day-view\DayViewPage.test.tsx +1
+      136      await screen.findByText('No reservations on this day.');
+      137 
+      138      await user.click(screen.getByRole('button', { name: 'Day'
+           }));
+      139 +    await new Promise((r) => setTimeout(r, 300));             
+      140      await user.click(await screen.findByRole('button', { name:
+            '24 December 2026' }, { timeout: 3000 }));
+      141 
+      142      expect(location()).toBe('/restaurants/1/day?date=2026-12-2
+           4');
+  ⎿  (timeout 5m)
+
+● The fix is confirmed: the test fails without it and passes with it. I'm
+  removing the temporary delay line by hand next, since my backup went to a
+  different folder, then checking the file against the original. · summary
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web";
+      f=src/features/day-view/DayViewPage.test.tsx; sed -i '/await new
+      Promise((r) => setTimeout(r, 300)…)
+  ⎿  identical
+     failures in 15 full runs: 0
+           Tests  72 passed (72)
+     ✓ built in 332ms
+  ⎿  Updated web\src\features\day-view\DayViewPage.test.tsx -1
+      136      await screen.findByText('No reservations on this day.');
+      137 
+      138      await user.click(screen.getByRole('button', { name: 'Day'
+           }));
+      139 -    await new Promise((r) => setTimeout(r, 300));             
+      139      await user.click(await screen.findByRole('button', { name:
+            '24 December 2026' }, { timeout: 3000 }));
+      140 
+      141      expect(location()).toBe('/restaurants/1/day?date=2026-12-2
+           4');
+  ⎿  (timeout 10m)
+
+● I've fixed the intermittent failure in "jumps to a day picked from the
+  calendar". The full suite then passed 15 times in a row, where before it
+  failed about once every 4 runs. The production build still passes.
+
+  Cause: the app was fine; the problem was in the test setup.
+  - Mantine places the date picker's dropdown with floating-ui, which hides the
+    dropdown (display: none) if it thinks the date input is off-screen.
+  - jsdom, the fake browser the tests run in, has no real layout, so every
+    element measures as a zero-size box at (0,0). floating-ui therefore decides
+    the input is off-screen.
+  - That check runs asynchronously. Usually the test clicks "24 December 2026"
+    before it finishes, so the test passed. When the machine was busy, the check
+    finished first, the dropdown was hidden, and the test could never find the
+    day button.
+
+  How I confirmed it:
+  - I made the test print what was on the page when it failed. The day button
+    was there with the right label, but the dropdown around it had display: 
+    none.
+  - I added a temporary 300 ms wait after opening the calendar, so the check
+    always finishes first. Without the fix the test then failed every time; with
+    the fix it passed. I removed the wait afterwards, and the test file is back
+    to its original content.
+
+  Fix: Mantine has a built-in setting for test environments, env="test" on
+  MantineProvider. It turns off that check, animations and portals.
+  - web/src/app/AppProviders.tsx takes an optional env prop, defaulting to
+    'default', with a comment explaining why it exists. The real app is
+    unchanged.
+  - web/src/test/render.tsx passes env="test", so every test that uses renderApp
+    gets it.
+
+  Nothing is committed.
+
+✻ Churned for 4m 8s · done 7:44 PM
+
+❯ /export                                                                       
+  ⎿  Export cancelled
+
+※ recap: You're building the admin web UI phase by phase: Phase 3 (status filter and paging) is done, and the flaky calendar test is fixed and passed 15 full runs in a row. Next is to review and commit, since nothing is committed yet, then start Phase 4. (turn off recaps in /config)
+
+❯ where i can check how it works                                                
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● You can try it in the running app in two ways. Either way the database gets
+  demo data (300,000 reservations), so most days have enough bookings to show
+  paging.
+
+  Option 1: Docker (one command)
+
+  From the repository root:
+  docker compose up --build
+  Then open http://localhost:3000 (the web port defaults to 3000; set WEB_PORT
+  to change it). On first start the demo data takes about 30 seconds to load.
+
+  Option 2: Dev server (picks up code changes immediately)
+
+  1. Start the database and API, for example docker compose up db migrate seed 
+     api, or run the API from your IDE on http://localhost:5080.
+  2. In a second terminal:
+  cd web
+  npm run dev
+  3. Open http://localhost:5173.
+
+  The dev server sends /api calls to http://localhost:5080. If your API runs on
+  another port, set API_URL.
+
+  What to try
+
+  1. Pick a restaurant. The day view opens on today.
+  2. Status filter: click "Confirmed" above the list. The list reloads with only
+     confirmed bookings and ?status=Confirmed appears in the URL.
+  3. Paging: under the list are the page buttons and "Rows per page"
+     (10/20/50/100). The line above the table shows the total, such as "57
+     reservations · showing 21–40".
+  4. Back to page 1:
+     - Go to page 2, then change the status or press ‹ / › to change the day.
+       You're back on page 1.
+     - Change "Rows per page". You're back on page 1.
+  5. URL:
+     - Reload the page, or copy the URL into a new tab. You get the same filter,
+       page and page size.
+     - Try a bad link such as /restaurants/1/day?status=Bogus&page=0. The bad
+       values are ignored and removed from the URL.
+
+  Automated tests
+
+  cd web
+  npm test
+  The Phase 3 flow tests are in web/src/features/day-view/DayViewPage.test.tsx,
+  in the "Day view status filter and paging" block.
+
+✻ Churned for 9s · done 8:00 PM
+
+※ recap: You're building the restaurant admin web UI phase by phase; Phase 3 (status filter and paging) is done and the flaky calendar test is fixed, all uncommitted. Next, try it at http://localhost:3000 via `docker compose up --build`, then commit. (turn off recaps in /config)

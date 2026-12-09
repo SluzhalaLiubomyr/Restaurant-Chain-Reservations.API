@@ -1,0 +1,544 @@
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API\src\Reservat…
+
+
+❯ @prd\restaurant-chain-reservations-api.md Do phase 11                         
+  ⎿  Read prd\restaurant-chain-reservations-api.md (252 lines)
+
+● I'll start by looking at the repo layout, the plan's seed section, and the
+  schema.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Compose now has a migrate service, so the seed can depend on it. I'm checking
+  the migrations for constraints and the domain's time and money conventions
+  next. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The seed must satisfy the exclusion constraint and match Total = Subtotal − 
+  round(Subtotal × pct / 100). Next I'll check the enum spellings and whether
+  Docker is available for a real run.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Docker is up and the user's dev stack is running. I'll test under a separate
+  compose project so their dev volume isn't touched. Now the seed script:
+
+● Write(C:\Programs\study\Restaurant Chain Reservations.API\scripts\seed.sql)
+  ⎿  Wrote 300 lines to C:\Programs\study\Restaurant Chain 
+     Reservations.API\scripts\seed.sql
+       1 -- Seed data for the Restaurant Chain Reservations API.
+       2 --
+       3 -- Plain PostgreSQL for psql (it uses \gset, \if and \echo). Eve
+         ry row is generated inside the database,
+       4 -- so nothing passes through the API. Run it against a database 
+         the API has already migrated:
+       5 --
+       6 --   psql -h localhost -U postgres -d reservations_dev -f script
+         s/seed.sql
+       7 --
+     … +293 lines (ctrl+o to expand)
+
+● Write(C:\Programs\study\Restaurant Chain Reservations.API\scripts\seed.sh)
+  ⎿  Wrote 35 lines to C:\Programs\study\Restaurant Chain 
+     Reservations.API\scripts\seed.sh
+       1 #!/bin/sh
+       2 # Runs seed.sql once the schema exists. Used by the `seed` compo
+         se service (postgres image, psql client);
+       3 # connection settings come from the standard PGHOST / PGPORT / P
+         GUSER / PGPASSWORD / PGDATABASE variables.
+       4 #
+       5 # Fake data never goes into Production. Other environments are s
+         eeded only in Development,
+       6 # unless SEED_DATABASE=true (seed) or SEED_DATABASE=false (skip)
+          says otherwise.
+     … +29 lines (ctrl+o to expand)
+
+● Write(C:\Programs\study\Restaurant Chain Reservations.API\.gitattributes)
+  ⎿  Wrote 3 lines to C:\Programs\study\Restaurant Chain 
+     Reservations.API\.gitattributes
+      1 # Scripts run inside Linux containers; CRLF line endings would br
+        eak them.
+      2 *.sh text eol=lf
+      3 *.sql text eol=lf
+
+● Now the compose service:
+
+● Update(C:\Programs\study\Restaurant Chain Reservations.API\docker-compose.yml)
+  ⎿  Added 20 lines
+      42      ports:
+      43        - "${API_PORT:-8080}:8080"
+      44 
+      45 +  # Fills an empty database with demo data (scripts/seed.sql), 
+         +then exits. Skips when data already exists.                    
+      46 +  # Seeds Development only, unless SEED_DATABASE=true; never se
+         +eds Production.                                                
+      47 +  seed:                                                        
+      48 +    image: postgres:17                                         
+      49 +    entrypoint: ["sh", "/scripts/seed.sh"]                     
+      50 +    restart: "no"                                              
+      51 +    depends_on:                                                
+      52 +      migrate:                                                 
+      53 +        condition: service_completed_successfully              
+      54 +    volumes:                                                   
+      55 +      - ./scripts:/scripts:ro                                  
+      56 +    environment:                                               
+      57 +      APP_ENV: ${APP_ENV:-Development}                         
+      58 +      SEED_DATABASE: ${SEED_DATABASE:-}                        
+      59 +      PGHOST: db                                               
+      60 +      PGPORT: "5432"                                           
+      61 +      PGDATABASE: ${POSTGRES_DB:-reservations_dev}             
+      62 +      PGUSER: ${POSTGRES_USER:-postgres}                       
+      63 +      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}               
+      64 +                                                               
+      65  volumes:
+      66    pgdata:
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && sed -i 's/^#
+      Host ports;/# Demo data: seeded automatically only in Development. true
+      seeds this envi…)
+  ⎿  # Copy to .env.staging or .env.production (both git-ignored) and fill
+     in real values:
+     #   docker compose --env-file .env.staging -p reservations-staging up
+     … +17 lines (ctrl+o to expand)
+  ⎿  Updated C:\Programs\study\Restaurant Chain 
+     Reservations.API\.env.example +3
+       8  POSTGRES_USER=reservations_app
+       9  POSTGRES_PASSWORD=change-me
+      10 
+      11 +# Demo data: seeded automatically only in Development. true see
+         +ds this environment too (never Production).                    
+      12 +SEED_DATABASE=false                                            
+      13 +                                                               
+      14  # Host ports; use different ones per environment if they run on
+           the same machine.
+      15  API_PORT=8081
+      16  DB_PORT=5433
+
+● Now a real run on a fresh, isolated project (separate volume and ports, so the
+  dev stack is untouched):
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Seed passed its built-in checks. Next: the rerun skip, discount spread, and
+  the list response time against this seeded API.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Warm list queries run 10–160 ms, with the 420 ms outlier being the API's first
+  cold-start request. I'm next checking the script by running it by hand with
+  psql -f on a second fresh database and comparing the data to the first byte. 
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Git Bash rewrote the container path /tmp/seed.sql. Retrying with path
+  conversion turned off:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The two databases are identical: same fingerprint over every row. The seed
+  takes about 30 seconds. Now the cleanup: put the count table in a fixed order,
+  remove the test stacks, and update the docs.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Python isn't installed here, so I'll make that edit with the Edit tool. The
+  test stacks are already removed.
+
+● Update(C:\Programs\study\Restaurant Chain Reservations.API\scripts\seed.sql)
+  ⎿  Added 12 lines, removed 8 lines
+      288 
+      289  \echo 'Seed complete. Row counts:'
+      290  \unset QUIET
+      291 -SELECT 'restaurants' AS "table", count(*) AS "rows" FROM resta
+          -urants                                                        
+      292 -UNION ALL SELECT 'tables', count(*) FROM tables               
+      293 -UNION ALL SELECT 'employees', count(*) FROM employees         
+      294 -UNION ALL SELECT 'menu_items', count(*) FROM menu_items       
+      295 -UNION ALL SELECT 'customers', count(*) FROM customers         
+      296 -UNION ALL SELECT 'reservations', count(*) FROM reservations   
+      297 -UNION ALL SELECT 'orders', count(*) FROM orders               
+      298 -UNION ALL SELECT 'order_items', count(*) FROM order_items;    
+      291 +SELECT c.name AS "table", c.n AS "rows"                       
+      292 +FROM (                                                        
+      293 +    SELECT 1, 'restaurants', count(*) FROM restaurants        
+      294 +    UNION ALL SELECT 2, 'tables', count(*) FROM tables        
+      295 +    UNION ALL SELECT 3, 'employees', count(*) FROM employees  
+      296 +    UNION ALL SELECT 4, 'menu_items', count(*) FROM menu_items
+      297 +    UNION ALL SELECT 5, 'customers', count(*) FROM customers  
+      298 +    UNION ALL SELECT 6, 'reservations', count(*) FROM reservat
+          +ions                                                          
+      299 +    UNION ALL SELECT 7, 'orders', count(*) FROM orders        
+      300 +    UNION ALL SELECT 8, 'order_items', count(*) FROM order_ite
+          +ms                                                            
+      301 +) AS c(ord, name, n)                                          
+      302 +ORDER BY c.ord;                                               
+      303 
+      304  SELECT status, count(*) AS "rows" FROM reservations GROUP BY s
+           tatus ORDER BY status;
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Count query works. The dev DB already holds 1 restaurant, so the seed will
+  skip there; I'll point that out at the end. Now the docs and the plan
+  checkboxes:
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && sed -i 's/^A
+      one-shot `migrate` container applies EF Core migrations before the API
+      starts\.$/A one-…)
+  ⎿  warning: in the working copy of '.env.example', LF will be replaced by
+      CRLF the next time Git touches it
+     warning: in the working copy of 'PLAN.md', LF will be replaced by CRLF
+     … +34 lines (ctrl+o to expand)
+  ⎿  Updated C:\Programs\study\Restaurant Chain Reservations.API\PLAN.md +3
+     -2
+      143  ## Docker
+      144  - `docker-compose.yml` has three services:
+      145    - `db`: postgres:17, with a healthcheck and a named volume.
+      146 -  - `api`: a multi-stage .NET 10 build, depends on db being he
+          -althy, listens on port 8080, migrates at startup.             
+      147 -  - `seed`: uses the `postgres:17` image only for its `psql` c
+          -lient, with `scripts/` mounted into it. It runs `seed.sh`, whi
+          -ch loops until the `restaurants` table exists (meaning the API
+          - has applied migrations), then runs `psql -v ON_ERROR_STOP=1 -
+          -f seed.sql` and exits.                                        
+      146 +  - `migrate`: the API image run with `--migrate-only`; applie
+          +s migrations and exits.                                       
+      147 +  - `api`: a multi-stage .NET 10 build, starts after `migrate`
+          + succeeds, listens on port 8080.                              
+      148 +  - `seed`: uses the `postgres:17` image only for its `psql` c
+          +lient, with `scripts/` mounted into it. It starts after `migra
+          +te` succeeds and runs `seed.sh`, which also waits for the sche
+          +ma when run on its own, skips unless the environment is Develo
+          +pment (or `SEED_DATABASE=true`; never Production), then runs `
+          +psql -v ON_ERROR_STOP=1 -f seed.sql` and exits.               
+      149  - The `seed` service waits for the schema itself, so the API i
+           mage needs no healthcheck. It doesn't have curl, which a healt
+           hcheck would usually need.
+      150  - You can also run the script by hand against any database tha
+           t has the schema: `psql -h localhost -U postgres -d reservatio
+           ns -f scripts/seed.sql`.
+      151  - The whole stack starts with `docker compose up --build`, and
+            Swagger is then at `http://localhost:8080/swagger`.
+  ⎿  Updated C:\Programs\study\Restaurant Chain Reservations.API\README.md
+     +4 -1
+      11  - Swagger UI: http://localhost:8080/swagger
+      12  - PostgreSQL: `localhost:5432`, database `reservations_dev`, us
+          er and password `postgres`
+      13 
+      14 -A one-shot `migrate` container applies EF Core migrations befor
+         -e the API starts.                                              
+      14 +A one-shot `migrate` container applies EF Core migrations befor
+         +e the API starts. A one-shot `seed` container then fills an emp
+         +ty Development database with demo data ([scripts/seed.sql](scri
+         +pts/seed.sql)): 20 restaurants, 500 tables, 240 employees, 800 
+         +menu items, 50,000 customers, 300,000 reservations over the pas
+         +t year and the next 30 days, and a Closed order for every Compl
+         +eted reservation. It takes about 30 seconds, prints the row cou
+         +nts and exits. If the database already has restaurants, it prin
+         +ts that it is skipping. To start again from scratch, run `docke
+         +r compose down -v`, which deletes the database volume.         
+      15 +                                                               
+      16 +Run the seed by hand against any migrated database: `psql -h lo
+         +calhost -U postgres -d reservations_dev -f scripts/seed.sql`. S
+         +taging is seeded only with `SEED_DATABASE=true`, and Production
+         + never is.                                                     
+      17 
+      18  ## Environments
+      19 
+     ...
+      70  | `src/Reservations.Infrastructure` | `AppDbContext`, Fluent co
+          nfigurations, migrations |
+      71  | `src/Reservations.Api` | Controllers, request/response record
+          s, ProblemDetails error handling, Swagger |
+      72  | `tests/Reservations.Domain.Tests` | xUnit tests for the domai
+          n |
+      73 +| `scripts` | `seed.sql` (demo data) and `seed.sh` (the `seed` 
+         +service entry point) |                                         
+      74 
+      75  ## Errors
+      76 
+  ⎿  Updated C:\Programs\study\Restaurant Chain 
+     Reservations.API\prd\restaurant-chain-reservations-api.md +7 -7
+      154  - [x] Each row shows `customerName` and `tableNumber`
+      155  - [x] pageSize is limited to a sensible maximum, and invalid p
+           aging returns 400
+      156  - [x] The indexes exist in the migration
+      157 -- [ ] The response time of roughly 200 ms or less is checked o
+          -n the seeded data in phase 11                                 
+      157 +- [x] The response time of roughly 200 ms or less is checked o
+          +n the seeded data in phase 11                                 
+      158 
+      159  ---
+      160 
+     ...
+      225 
+      226  ### Acceptance criteria
+      227 
+      228 -- [ ] `docker compose up --build` from a clean volume ends wit
+          -h the seed printing 20 / 500 / 50,000 / 300,000 and the other 
+          -row counts                                                    
+      229 -- [ ] A second `docker compose up` prints that the seed is ski
+          -pped, with no duplicate rows                                  
+      230 -- [ ] Two runs on fresh volumes produce identical data        
+      231 -- [ ] The script also runs by hand with `psql -f scripts/seed.
+          -sql`                                                          
+      232 -- [ ] The SQL checks pass: no active overlaps within 15 minute
+          -s, exactly one Closed order per Completed reservation, every o
+          -rder total equals its line sum minus the discount             
+      233 -- [ ] The filtered, paged reservation list responds in about 2
+          -00 ms or less on the seeded data                              
+      228 +- [x] `docker compose up --build` from a clean volume ends wit
+          +h the seed printing 20 / 500 / 50,000 / 300,000 and the other 
+          +row counts                                                    
+      229 +- [x] A second `docker compose up` prints that the seed is ski
+          +pped, with no duplicate rows                                  
+      230 +- [x] Two runs on fresh volumes produce identical data        
+      231 +- [x] The script also runs by hand with `psql -f scripts/seed.
+          +sql`                                                          
+      232 +- [x] The SQL checks pass: no active overlaps within 15 minute
+          +s, exactly one Closed order per Completed reservation, every o
+          +rder total equals its line sum minus the discount             
+      233 +- [x] The filtered, paged reservation list responds in about 2
+          +00 ms or less on the seeded data                              
+      234 
+      235  ---
+      236 
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && sed -i 's/^-
+      The `seed` service waits for the schema itself, so the API image needs no
+      healthcheck\.…)  ⎿  - The `seed` service waits on the `migrate` service, not on the API, s
+     o the API image needs no healthcheck. It doesn't have curl, which a he
+     althcheck would usually need.
+     … +13 lines (ctrl+o to expand)
+  ⎿  Updated C:\Programs\study\Restaurant Chain Reservations.API\PLAN.md +1
+     -1
+      146    - `migrate`: the API image run with `--migrate-only`; applie
+           s migrations and exits.
+      147    - `api`: a multi-stage .NET 10 build, starts after `migrate`
+            succeeds, listens on port 8080.
+      148    - `seed`: uses the `postgres:17` image only for its `psql` c
+           lient, with `scripts/` mounted into it. It starts after `migra
+           te` succeeds and runs `seed.sh`, which also waits for the sche
+           ma when run on its own, skips unless the environment is Develo
+           pment (or `SEED_DATABASE=true`; never Production), then runs `
+           psql -v ON_ERROR_STOP=1 -f seed.sql` and exits.
+      149 -- The `seed` service waits for the schema itself, so the API i
+          -mage needs no healthcheck. It doesn't have curl, which a healt
+          -hcheck would usually need.                                    
+      149 +- The `seed` service waits on the `migrate` service, not on th
+          +e API, so the API image needs no healthcheck. It doesn't have 
+          +curl, which a healthcheck would usually need.                 
+      150  - You can also run the script by hand against any database tha
+           t has the schema: `psql -h localhost -U postgres -d reservatio
+           ns -f scripts/seed.sql`.
+      151  - The whole stack starts with `docker compose up --build`, and
+            Swagger is then at `http://localhost:8080/swagger`.
+      152 
+
+● Phase 11 is done. I ran the whole thing on fresh, separate test stacks and
+  every phase 11 criterion passed; all its boxes in the plan are now ticked,
+  plus the 200 ms check left over from phase 7. Nothing is committed.
+
+  Test results
+  - Fresh start: docker compose up --build ran the seed, which printed 20
+    restaurants, 500 tables, 240 employees, 800 menu items, 50,000 customers,
+    300,000 reservations, 235,453 orders and 942,395 order items. It takes about
+    30 seconds.
+  - Second start: it printed "Seed skipped: the database already has
+    restaurants." and added nothing.
+  - Same data every time: I ran the script by hand with psql -f on a second
+    fresh database. A checksum over every row in every table matched the first
+    database exactly. This holds for runs on the same day; dates are counted
+    from today, so a run on another day shifts them.
+  - Data checks: the script checks before saving that no active bookings on a
+    table are within 15 minutes of each other, that every Completed reservation
+    has exactly one Closed order and no other reservation has one, and that
+    every order total equals its lines minus the discount. If any check fails,
+    nothing is saved. I also checked by hand that every order line uses the same
+    restaurant's dish at its menu price.
+  - Reservation list speed: filtered and paged queries took 10–160 ms once the
+    API was warm. The API's very first request took about 420 ms because of
+    startup.
+
+  What I added
+  - scripts/seed.sql generates all the data inside PostgreSQL, in one
+    transaction with a fixed random seed. Restaurant hours vary, and several
+    close after midnight.
+  - Each restaurant has 100 regular customers who make about 20% of the
+    bookings. Without them, a customer would average 0.3 visits per restaurant
+    and almost nobody would reach the 5 visits needed for the loyalty discount.
+    With them, 16% of orders get the 10% discount.
+  - scripts/seed.sh and a new seed service in docker-compose.yml. It starts
+    after the migrate service (added in your environments commit), which
+    replaces the plan's "wait for the API" step.
+
+  Things I added or changed beyond the plan
+  - Production is never seeded. The same compose file now runs Staging and
+    Production, so the seed only runs in Development unless SEED_DATABASE=true
+    is set, and it always skips Production. I documented SEED_DATABASE in
+    .env.example.
+  - .gitattributes makes *.sh and *.sql files always use Unix line endings. Your
+    git converts line endings to Windows style on checkout, which would break
+    seed.sh inside the Linux container.
+  - Order totals are worked out before the orders are inserted, instead of the
+    separate UPDATE step in PLAN.md. The result is the same.
+  - I updated the README and the Docker section of PLAN.md to describe the seed
+    and the migrate service.
+
+  Your dev database won't be seeded as it is. It already has 1 restaurant, so
+  the seed will skip it. To get the demo data, run docker compose down -v and
+  then docker compose up --build. This deletes your current dev database.
+
+✻ Sautéed for 5m 52s · done 12:34 AM
+
+※ recap: Phase 11 is finished: the seed script and seed service were tested on fresh stacks and passed every check, but nothing is committed. Next, run `docker compose down -v` and then `docker compose up --build` to load the data, which wipes your dev database. (turn off recaps in /config)
+
+❯ after running docker compose up --build                                       
+                                                                                
+  Error response from daemon: Ports are not available: exposing port TCP        
+  127.0.0.1:5432 -> 127.0.0.1:0: listen tcp 127.0.0.1:5432: bind: An attempt    
+  was made to access a socket in a way forbidden by its access permissions.     
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● I haven't changed anything yet. Docker can't use port 5432 because a
+  PostgreSQL 17 installed directly on Windows is already using it. That's the
+  Windows service postgresql-x64-17, and it seems to start automatically with
+  Windows. This port clash has nothing to do with the phase 11 changes: the db
+  service has always published port 5432. Your stack ran earlier, so the Windows
+  PostgreSQL probably started after it, for example after a reboot.
+
+  There are two ways to fix it.
+
+  1. Stop the Windows PostgreSQL (if you don't need it while working on this
+  project). Run these in PowerShell as Administrator:
+  Stop-Service postgresql-x64-17
+  Set-Service postgresql-x64-17 -StartupType Manual   # optional: stops it 
+  starting with Windows
+  docker compose up --build
+
+  2. Keep both and move the Docker database to another port. Create a .env file
+  in the repo root containing:
+  DB_PORT=5433
+  docker compose up --build picks the port up automatically, and the API and
+  seed still work because they connect to the database inside Docker. One catch:
+  appsettings.Development.json points dotnet run at localhost:5432, which would
+  now reach the Windows PostgreSQL. If you use dotnet run, change that
+  connection string to port 5433 too.
+
+  I'd go with option 1 unless you use that Windows PostgreSQL for something
+  else. It needs no changes to the project.
+
+  Your containers were created but didn't start, so your dev database is still
+  there. It has 1 restaurant, so the seed will print that it is skipping. To get
+  the 300,000-reservation demo data, run docker compose down -v before up; this
+  deletes the current dev database.
+
+✻ Churned for 21s · done 12:40 AM
+
+※ recap: Phase 11 (seed script and seed service) is done and tested; `docker compose up` failed only because a PostgreSQL installed on Windows already uses port 5432. Next, stop that Windows PostgreSQL service, or set `DB_PORT=5433` in a `.env` file, then rerun. (turn off recaps in /config)
+
+❯ how i can test project in docker?                                             
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● You can test it in four stages: start the stack, check the seed, use the API
+  through Swagger, then inspect the database directly. Unit tests run separately
+  (step 5). First, fix the port clash from before, either by stopping the
+  Windows PostgreSQL service or by putting DB_PORT=5433 in a .env file.
+
+  1. Start from a clean database
+
+  docker compose down -v          # deletes the old dev database, so the seed 
+  can fill a fresh one
+  docker compose up --build -d
+  docker compose logs -f seed     # wait for the row counts, then press Ctrl+C
+  You should see 20 restaurants, 500 tables, 50,000 customers and 300,000
+  reservations. The seed takes about 30 seconds. docker compose ps -a should
+  show migrate and seed as exited with code 0, and db and api as running.
+
+  To check that a second run skips, run docker compose up -d, then docker 
+  compose logs seed. It should say "Seed skipped".
+
+  2. Try the API in Swagger
+
+  Open http://localhost:8080/swagger, then:
+
+  1. Browse: GET /restaurants, then GET 
+     /reservations?restaurantId=1&status=Completed&page=1&pageSize=20.
+  2. Search: GET /restaurants/1/available-tables. Use today's date for date, a
+     time about 2 hours from now in Kyiv time for time (e.g. 20:00), and 2 for
+     guests.
+  3. Book one of the returned tables with POST /reservations:
+  { "customerId": 1, "tableId": <table id>, "startsAt": "<today>T20:00:00",
+  "guestCount": 2 }
+  4. Confirm: POST /reservations/{id}/confirm
+  5. Open an order: POST /reservations/{id}/order with { "waiterId": <id> }.
+     Find a waiter in GET /employees; it must be a Waiter at restaurant 1. This
+     step only works on the reservation's own day, which is why step 2 uses
+     today.
+  6. Add dishes: POST /orders/{orderId}/items with { "menuItemId": <id>, 
+     "quantity": 2 }. Pick dishes from GET /restaurants/1/menu-items.
+  7. Check the price lock: change that dish's price with PUT 
+     /restaurants/1/menu-items/{id}, then run GET /orders/{orderId}. The order
+     total should not change.
+  8. Close: POST /orders/{orderId}/close. The reservation should now be
+     Completed.
+  9. Check closed orders are locked: try adding another item to the closed
+     order. It should return 422.
+
+  Some negative tests worth trying:
+
+  ┌────────────────────────────────────────────┬──────────┐
+  │                  Request                   │ Expected │
+  ├────────────────────────────────────────────┼──────────┤
+  │ Book the same table at an overlapping time │ 422      │
+  ├────────────────────────────────────────────┼──────────┤
+  │ guestCount larger than the table's seats   │ 422      │
+  ├────────────────────────────────────────────┼──────────┤
+  │ durationMinutes: 10                        │ 400      │
+  ├────────────────────────────────────────────┼──────────┤
+  │ An id that doesn't exist                   │ 404      │
+  ├────────────────────────────────────────────┼──────────┤
+  │ Delete a restaurant that has tables        │ 409      │
+  └────────────────────────────────────────────┴──────────┘
+
+  The report endpoints don't exist yet; they come in phase 12.
+
+  3. Inspect the database
+
+  docker compose exec db psql -U postgres -d reservations_dev
+  For example:
+  SELECT status, count(*) FROM reservations GROUP BY status;
+  SELECT discount_percent, count(*) FROM orders GROUP BY 1;
+
+  4. Check the list's response time
+
+  curl.exe -s -o NUL -w "%{time_total}s`n" "http://localhost:8080/reservations?r
+  estaurantId=1&status=Completed&page=1&pageSize=50"
+  Run it a few times. The first call is slower while the API warms up; after
+  that it should be under about 0.2 s.
+
+  5. Unit tests
+
+  The Docker image doesn't include the test project. The simplest way is to run
+  them on Windows:
+  dotnet test
+  To run them inside Docker instead:
+  docker run --rm -v "${PWD}:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0
+  dotnet test
+  If that fails because of the Windows bin/obj folders mounted into the
+  container, delete them first, or just use dotnet test on Windows.
+
+  Stop the stack
+
+  - docker compose down stops it and keeps the data.
+  - docker compose down -v stops it and deletes the database.
+
+✻ Crunched for 20s · done 12:45 AM
+
+※ recap: Phase 11's seed script and seed service are built and passed testing in isolated stacks, and I gave you a guide for testing the project in Docker. Next, free port 5432 by stopping the Windows PostgreSQL service, then run docker compose down -v and docker compose up --build. (turn off recaps in /config)

@@ -1,0 +1,535 @@
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd\restaurant-chain-reservations-api.md Do phase 12                         
+  ⎿  Read prd\restaurant-chain-reservations-api.md (252 lines)
+
+● I'll start by exploring the existing code structure.
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+● Context gathered; now writing the report queries in Infrastructure, the
+  controller and contracts, plus an orders(restaurant_id, closed_at) index.
+
+● Write(src\Reservations.Infrastructure\Reports\ReportQueries.cs)
+  ⎿  Wrote 86 lines to
+     src\Reservations.Infrastructure\Reports\ReportQueries.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Reservations.Domain.Common;
+       3 using Reservations.Domain.Entities;
+       4 using Reservations.Infrastructure.Persistence;
+       5 
+       6 namespace Reservations.Infrastructure.Reports;
+       7 
+       8 /// <summary>A restaurant's revenue over a closed-at range.</sum
+         mary>
+       9 /// <param name="OrderCount">Closed orders in the range.</param>
+     … +77 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python; using the Edit tool instead.
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(src\Reservations.Infrastructure\DependencyInjection.cs)
+  ⎿  Added 1 line
+      1  using Microsoft.EntityFrameworkCore;
+      2  using Microsoft.Extensions.DependencyInjection;
+      3  using Reservations.Infrastructure.Persistence;
+      4 +using Reservations.Infrastructure.Reports;                      
+      5 
+      6  namespace Reservations.Infrastructure;
+      7 
+
+● Update(src\Reservations.Infrastructure\DependencyInjection.cs)
+  ⎿  Added 1 line
+      10      public static IServiceCollection AddInfrastructure(this ISe
+          rviceCollection services, string connectionString)
+      11      {
+      12          services.AddDbContext<AppDbContext>(options => Configur
+          eDbContext(options, connectionString));
+      13 +        services.AddScoped<ReportQueries>();                   
+      14          return services;
+      15      }
+      16 
+
+● Update(src\Reservations.Infrastructure\Persistence\Configurations\OrderConfigu
+        ration.cs)
+  ⎿  Added 2 lines
+      24          builder.HasIndex(o => o.ReservationId).IsUnique().HasDa
+          tabaseName(ConstraintNames.OrdersReservationId);
+      25 
+      26          builder.HasOne<Restaurant>().WithMany().HasForeignKey(o
+           => o.RestaurantId);
+      27 +        // Reports: a restaurant's closed orders in a closed-at
+         + range. Also serves the restaurant FK.                         
+      28 +        builder.HasIndex(o => new { o.RestaurantId, o.ClosedAt 
+         +});                                                            
+      29          builder.HasOne<Employee>().WithMany().HasForeignKey(o =
+          > o.WaiterId);
+      30          // Average check by waiter: a waiter's closed orders in
+           a closed-at range. Also serves the waiter FK.
+      31          builder.HasIndex(o => new { o.WaiterId, o.ClosedAt });
+
+● Now the API contracts and controller.
+
+● Write(src\Reservations.Api\Contracts\ReportContracts.cs)
+  ⎿  Wrote 79 lines to src\Reservations.Api\Contracts\ReportContracts.cs
+       1 using System.ComponentModel.DataAnnotations;
+       2 
+       3 namespace Reservations.Api.Contracts;
+       4 
+       5 /// <summary>A restaurant and an inclusive range of days (Europe
+         /Kyiv local time).</summary>
+       6 public sealed class ReportPeriodQuery : IValidatableObject
+       7 {
+       8     /// <summary>The restaurant.</summary>
+       9     [Required, Range(1, int.MaxValue)]
+     … +70 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Api\Controllers\ReportsController.cs)
+  ⎿  Wrote 76 lines to
+     src\Reservations.Api\Controllers\ReportsController.cs
+       1 using Microsoft.AspNetCore.Mvc;
+       2 using Reservations.Api.Contracts;
+       3 using Reservations.Api.Persistence;
+       4 using Reservations.Infrastructure.Persistence;
+       5 using Reservations.Infrastructure.Reports;
+       6 
+       7 namespace Reservations.Api.Controllers;
+       8 
+       9 /// <summary>Owner reports, read-only.</summary>
+      10 /// <remarks>
+     … +66 lines (ctrl+o to expand)
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● from is a query keyword inside LINQ expressions; renaming the parameters.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" &&
+      f=src/Reservations.Infrastructure/Reports/ReportQueries.cs && sed -i -E
+      's/DateTime from, DateTime t…)
+  ⎿  21:/// (Europe/Kyiv local time). Every range is half-open: <c>[start,
+     end)</c>.
+     29:        int restaurantId, DateTime start, DateTime end, Cancellatio
+     … +47 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Migrations\2026120
+     8010625_ReportIndexes.cs +36
+       1 +using Microsoft.EntityFrameworkCore.Migrations;                
+       2 +                                                               
+       3 +#nullable disable                                              
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Migrations   
+       6 +{                                                              
+       7 +    /// <inheritdoc />                                         
+       8 +    public partial class ReportIndexes : Migration             
+       9 +    {                                                          
+      10 +        /// <inheritdoc />                                     
+      11 +        protected override void Up(MigrationBuilder migrationBu
+         +ilder)                                                         
+      12 +        {                                                      
+      13 +            migrationBuilder.DropIndex(                        
+      14 +                name: "ix_orders_restaurant_id",               
+      15 +                table: "orders");                              
+      16 +                                                               
+      17 +            migrationBuilder.CreateIndex(                      
+      18 +                name: "ix_orders_restaurant_id_closed_at",     
+      19 +                table: "orders",                               
+      20 +                columns: new[] { "restaurant_id", "closed_at" }
+         +);                                                             
+      21 +        }                                                      
+      22 +                                                               
+      23 +        /// <inheritdoc />                                     
+      24 +        protected override void Down(MigrationBuilder migration
+         +Builder)                                                       
+      25 +        {                                                      
+      26 +            migrationBuilder.DropIndex(                        
+      27 +                name: "ix_orders_restaurant_id_closed_at",     
+      28 +                table: "orders");                              
+      29 +                                                               
+      30 +            migrationBuilder.CreateIndex(                      
+      31 +                name: "ix_orders_restaurant_id",               
+      32 +                table: "orders",                               
+      33 +                column: "restaurant_id");                      
+      34 +        }                                                      
+      35 +    }                                                          
+      36 +}                                                              
+  ⎿  Updated src\Reservations.Infrastructure\Persistence\Migrations\AppDbCo
+     ntextModelSnapshot.cs +2 -2
+      194                          .IsUnique()
+      195                          .HasDatabaseName("ix_orders_reservatio
+           n_id");
+      196 
+      197 -                    b.HasIndex("RestaurantId")                
+      198 -                        .HasDatabaseName("ix_orders_restaurant
+          -_id");                                                        
+      197 +                    b.HasIndex("RestaurantId", "ClosedAt")    
+      198 +                        .HasDatabaseName("ix_orders_restaurant
+          +_id_closed_at");                                              
+      199 
+      200                      b.HasIndex("WaiterId", "ClosedAt")
+      201                          .HasDatabaseName("ix_orders_waiter_id_
+           closed_at");
+  ⎿  Updated src\Reservations.Infrastructure\Reports\ReportQueries.cs +9 -9
+      18 
+      19  /// <summary>
+      20  /// Read-only owner reports. Only Closed orders count, and an o
+          rder falls in the period of its closed-at time
+      21 -/// (Europe/Kyiv local time). Every range is half-open: <c>[fro
+         -m, toExclusive)</c>.                                           
+      21 +/// (Europe/Kyiv local time). Every range is half-open: <c>[sta
+         +rt, end)</c>.                                                  
+      22  /// </summary>
+      23  public sealed class ReportQueries(AppDbContext db)
+      24  {
+     ...
+      26 
+      27      /// <summary>Number of closed orders and the sum of their t
+          otals (after discount).</summary>
+      28      public async Task<RevenueRow> RevenueAsync(
+      29 -        int restaurantId, DateTime from, DateTime toExclusive, 
+         -CancellationToken ct)                                          
+      29 +        int restaurantId, DateTime start, DateTime end, Cancell
+         +ationToken ct)                                                 
+      30      {
+      31 -        var orders = ClosedOrders(restaurantId, from, toExclusi
+         -ve);                                                           
+      31 +        var orders = ClosedOrders(restaurantId, start, end);   
+      32 
+      33          // One aggregate query; SUM over no rows is NULL, hence
+           the nullable cast.
+      34          var totals = await orders
+     ...
+      41 
+      42      /// <summary>Every waiter with closed orders in the range: 
+          order count and average total, highest average first.</summary>
+      43      public async Task<IReadOnlyList<WaiterAverageCheckRow>> Ave
+          rageCheckByWaiterAsync(
+      44 -        int restaurantId, DateTime from, DateTime toExclusive, 
+         -CancellationToken ct)                                          
+      44 +        int restaurantId, DateTime start, DateTime end, Cancell
+         +ationToken ct)                                                 
+      45      {
+      46          var rows = await (
+      47 -                from o in ClosedOrders(restaurantId, from, toEx
+         -clusive)                                                       
+      47 +                from o in ClosedOrders(restaurantId, start, end
+         +)                                                              
+      48                  join e in db.Employees on o.WaiterId equals e.I
+          d
+      49                  group o by new { e.Id, e.Name } into g
+      50                  select new { g.Key.Id, g.Key.Name, Count = g.Co
+          unt(), Average = g.Average(o => o.Total) })
+     ...
+      60 
+      61      /// <summary>The <see cref="TopDishesLimit"/> dishes with t
+          he highest quantity sold, ties broken by id.</summary>
+      62      public async Task<IReadOnlyList<TopDishRow>> TopDishesAsync
+          (
+      63 -        int restaurantId, DateTime from, DateTime toExclusive, 
+         -CancellationToken ct)                                          
+      63 +        int restaurantId, DateTime start, DateTime end, Cancell
+         +ationToken ct)                                                 
+      64      {
+      65          var top =
+      66              from i in db.OrderItems
+      67 -            join o in ClosedOrders(restaurantId, from, toExclus
+         -ive) on i.OrderId equals o.Id                                  
+     … +15 lines (ctrl+o to expand)
+  ⎿  … +1 file changed
+     src\Reservations.Infrastructure\Persistence\Migrations\20261208010625_
+     ReportIndexes.Designer.cs
+  ⎿  (timeout 5m)
+
+● Build passes and the migration is generated. Next I'll start the stack to
+  check the reports against seeded data.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The existing volume likely already holds the seeded data, so I'll rebuild and
+  start the stack (this applies the new migration).
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● All three reports match the hand-written SQL. Now timings on a full year, plus
+  the error cases.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Three 500s: MVC validation reads every public property, so the computed
+  ToExclusive/MonthStart getters throw before validation can reject the input.
+  I'll turn them into methods.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" &&
+      f=src/Reservations.Api/Contracts/ReportContracts.cs && sed -i -E 's/public
+      DateTime FromStart =>/pub…)
+  ⎿  21:    public DateTime FromStart() => From!.Value.ToDateTime(TimeOnly.
+     MinValue);
+     24:    public DateTime ToExclusive() => To!.Value.ToDateTime(TimeOnly.
+     … +12 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Api\Contracts\ReportContracts.cs +4 -4
+      18      public DateOnly? To { get; init; }
+      19 
+      20      /// <summary>Start of the first day.</summary>
+      21 -    public DateTime FromStart => From!.Value.ToDateTime(TimeOnl
+         -y.MinValue);                                                   
+      21 +    public DateTime FromStart() => From!.Value.ToDateTime(TimeO
+         +nly.MinValue);                                                 
+      22 
+      23      /// <summary>Start of the day after the last day: the exclu
+          sive upper bound.</summary>
+      24 -    public DateTime ToExclusive => To!.Value.ToDateTime(TimeOnl
+         -y.MinValue).AddDays(1);                                        
+      24 +    public DateTime ToExclusive() => To!.Value.ToDateTime(TimeO
+         +nly.MinValue).AddDays(1);                                      
+      25 
+      26      public IEnumerable<ValidationResult> Validate(ValidationCon
+          text validationContext)
+      27      {
+     ...
+      51      public int? Month { get; init; }
+      52 
+      53      /// <summary>Start of the month's first day.</summary>
+      54 -    public DateTime MonthStart => new(Year!.Value, Month!.Value
+         -, 1);                                                          
+      54 +    public DateTime MonthStart() => new(Year!.Value, Month!.Val
+         +ue, 1);                                                        
+      55 
+      56      /// <summary>Start of the next month: the exclusive upper b
+          ound.</summary>
+      57 -    public DateTime MonthEnd => MonthStart.AddMonths(1);       
+      57 +    public DateTime MonthEnd() => MonthStart().AddMonths(1);   
+      58  }
+      59 
+      60  /// <summary>A restaurant's revenue for a period.</summary>
+  ⎿  Updated src\Reservations.Api\Controllers\ReportsController.cs +3 -3
+      29          var restaurantId = query.RestaurantId!.Value;
+      30          await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      31 
+      32 -        var row = await reports.RevenueAsync(restaurantId, quer
+         -y.FromStart, query.ToExclusive, ct);                           
+      32 +        var row = await reports.RevenueAsync(restaurantId, quer
+         +y.FromStart(), query.ToExclusive(), ct);                       
+      33          return new RevenueReport(restaurantId, query.From!.Valu
+          e, query.To!.Value, row.OrderCount, row.Revenue);
+      34      }
+      35 
+     ...
+      50          var restaurantId = query.RestaurantId!.Value;
+      51          await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      52 
+      53 -        var rows = await reports.AverageCheckByWaiterAsync(rest
+         -aurantId, query.FromStart, query.ToExclusive, ct);             
+      53 +        var rows = await reports.AverageCheckByWaiterAsync(rest
+         +aurantId, query.FromStart(), query.ToExclusive(), ct);         
+      54          return rows.Select(r => new WaiterAverageCheck(r.Waiter
+          Id, r.WaiterName, r.OrderCount, r.AverageCheck)).ToList();
+      55      }
+      56 
+     ...
+      70          var restaurantId = query.RestaurantId!.Value;
+      71          await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      72 
+      73 -        var rows = await reports.TopDishesAsync(restaurantId, q
+         -uery.MonthStart, query.MonthEnd, ct);                          
+      73 +        var rows = await reports.TopDishesAsync(restaurantId, q
+         +uery.MonthStart(), query.MonthEnd(), ct);                      
+      74          return rows.Select(r => new TopDish(r.MenuItemId, r.Nam
+          e, r.Quantity)).ToList();
+      75      }
+      76  }
+
+● Rebuilding, then I'll check the open-order exclusion end to end: book tonight,
+  open an order (revenue must not change), close it (revenue must rise by its
+  total on today's date).
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Open orders are excluded and the closed order counts on its closed-at date.
+  Running the test suite and checking the docs.
+
+  Ran 1 shell command (ctrl+o to expand)
+● Tests pass (208). Updating PLAN.md's index list and report notes, then ticking
+  the phase 12 boxes.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(PLAN.md)
+  ⎿  Added 2 lines, removed 2 lines
+      65    - `reservations(restaurant_id, starts_at)`
+      66    - `reservations(table_id, starts_at)`
+      67    - `reservations(customer_id, restaurant_id, status)`
+      68 -  - `orders(waiter_id)`                                        
+      69 -  - `orders(closed_at)`                                        
+      68 +  - `orders(waiter_id, closed_at)`                             
+      69 +  - `orders(restaurant_id, closed_at)` (all three reports filte
+         +r on a restaurant's closed-at range)                           
+      70    - `order_items(menu_item_id)`
+      71  - Optimistic concurrency on `Order` via Postgres `xmin`, so two
+           concurrent item edits can't overwrite each other.
+      72  - The API applies migrations at startup (`Database.MigrateAsync
+          ()`).
+
+● Update(PLAN.md)
+  ⎿  Added 2 lines, removed 2 lines
+      103  - `POST /orders/{id}/close`
+      104  - `PUT` / `DELETE` on orders follow the same rule 9 guard as t
+           he item edits.
+      105 
+      106 -Reports (only Closed orders count):                           
+      107 -- `GET /reports/revenue?restaurantId=&from=&to=` returns the s
+          -um of `Total`.                                                
+      106 +Reports (only Closed orders count; an order falls in the perio
+          +d of its `closed_at` day; `from` and `to` are inclusive days; 
+          +the queries live in `Infrastructure/Reports/ReportQueries.cs`)
+          +:                                                             
+      107 +- `GET /reports/revenue?restaurantId=&from=&to=` returns the o
+          +rder count and the sum of `Total`.                            
+      108  - `GET /reports/average-check-by-waiter?restaurantId=&from=&to
+           =` returns waiter name, order count and average total.
+      109  - `GET /reports/top-dishes?restaurantId=&year=&month=` returns
+            the top 10 by `SUM(quantity)`.
+      110 
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" &&
+      f=prd/restaurant-chain-reservations-api.md && sed -i '247,252s/- \[ \]/-
+      [x]/' $f && sed -n 245,253p…)
+  ⎿  ### Acceptance criteria
+
+     - [x] Revenue matches a hand-written SQL sum over the seeded data for
+     … +26 lines (ctrl+o to expand)
+  ⎿  Updated prd\restaurant-chain-reservations-api.md +6 -6
+      244 
+      245  ### Acceptance criteria
+      246 
+      247 -- [ ] Revenue matches a hand-written SQL sum over the seeded d
+          -ata for the same range                                        
+      248 -- [ ] Average check per waiter lists every waiter with closed 
+          -orders in the range, with correct counts and averages rounded 
+          -to kopecks                                                    
+      249 -- [ ] Top dishes returns at most 10 rows, ordered by quantity 
+          -descending                                                    
+      250 -- [ ] Open orders are excluded, and an order counts in the per
+          -iod of its closed-at date                                     
+      251 -- [ ] An unknown restaurant returns 404, and an invalid range 
+          -or month returns 400                                          
+      252 -- [ ] Each report responds interactively (well under a second)
+          - on a year of seeded data                                     
+      247 +- [x] Revenue matches a hand-written SQL sum over the seeded d
+          +ata for the same range                                        
+      248 +- [x] Average check per waiter lists every waiter with closed 
+          +orders in the range, with correct counts and averages rounded 
+          +to kopecks                                                    
+      249 +- [x] Top dishes returns at most 10 rows, ordered by quantity 
+          +descending                                                    
+      250 +- [x] Open orders are excluded, and an order counts in the per
+          +iod of its closed-at date                                     
+      251 +- [x] An unknown restaurant returns 404, and an invalid range 
+          +or month returns 400                                          
+      252 +- [x] Each report responds interactively (well under a second)
+          + on a year of seeded data                                     
+
+● I've added the three owner reports, and all phase 12 acceptance criteria are
+  now ticked in the PRD. I ran each check against the seeded database in Docker.
+  The build succeeds and all 208 domain tests pass. Nothing is committed.
+
+  Endpoints (src/Reservations.Api/Controllers/ReportsController.cs):
+  - GET /reports/revenue?restaurantId=&from=&to= returns the number of closed
+    orders and the sum of their totals after discount.
+  - GET /reports/average-check-by-waiter?restaurantId=&from=&to= lists each
+    waiter with closed orders in the period: id, name, order count and average
+    check, highest average first.
+  - GET /reports/top-dishes?restaurantId=&year=&month= returns at most 10 dishes
+    by quantity sold, highest first.
+
+  Only Closed orders count, and each order falls on the day it was closed. from
+  and to are whole days, and both are included. The restaurant id is required,
+  as the PRD says.
+
+  Other changes:
+  - Queries: they live in
+    src/Reservations.Infrastructure/Reports/ReportQueries.cs and only read data.
+    Averages are rounded to kopecks the same way as the rest of the app.
+  - Input checks (Contracts/ReportContracts.cs): a missing value, from after to,
+    a month outside 1–12 or an out-of-range year returns 400. An unknown
+    restaurant returns 404.
+  - New migration ReportIndexes: it replaces the orders(restaurant_id) index
+    with orders(restaurant_id, closed_at), since all three reports filter on
+    that. It was applied when the stack started.
+  - PLAN.md: I updated the index list and the reports section.
+
+  Results on the seeded data:
+  - Matches hand-written SQL: revenue for restaurant 1 over Jan–Nov 2026 is
+    10,693 orders and 20,500,651.30 in both. The waiter averages and November's
+    top-10 dishes and quantities also match exactly.
+  - Speed: over a full year, each report took 10–60 ms once warmed up. The very
+    first call took 0.44 s.
+  - Open orders: I booked a slot for tonight, opened an order and added a dish
+    (302.40). Today's revenue stayed at 0 while the order was open and became 1
+    order / 302.40 after I closed it.
+
+  My first version returned 500 instead of 400 when to or the month was missing.
+  That's fixed, and I re-tested those cases.
+
+  The open-order test left real rows in your local database: reservation 300001
+  (now Completed) and closed order 235454 for restaurant 1. Delete them or reset
+  the volume if you want only seed data there.
+
+✻ Sautéed for 3m 46s · done 3:08 AM
+
+❯ commit                                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Phase 11 (seed script, compose service, README) is uncommitted too, alongside
+  PLAN.md and the PRD changes from both phases. I'll commit those as two commits
+  and leave out ai-sessions, which has never been committed. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll stage the phase 11 files plus PLAN.md and the PRD, then take the phase 12
+  hunks back out of the index.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The index now holds exactly the phase 11 changes. A quick look at .env.example
+  and seed.sh for secrets before committing:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The only credentials are placeholders and dev defaults. Committing phase 11,
+  then phase 12.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I made two commits on main, because the phase 11 seed work was also still
+  uncommitted:
+
+  - 66539c2 phase 11: the seed script and its shell runner (scripts/), the seed
+    service in docker-compose.yml, the SEED_DATABASE setting in .env.example,
+    the README section on seeding, and .gitattributes. It also includes the
+    phase 11 parts of PLAN.md and the PRD.
+  - 7bdbdcb phase 12: the reports controller, request and response types, report
+    queries, the new index and its migration, and the phase 12 parts of PLAN.md
+    and the PRD.
+
+  PLAN.md and the PRD each had changes from both phases, so I split them by
+  section between the two commits.
+
+  The ai-sessions/*.txt files are still uncommitted, since none of them have
+  ever been committed. Nothing was pushed.
+
+✻ Baked for 29s · done 3:11 AM
+
+❯ push it                                                                       
+
+  Pushed to main (ctrl+o to expand)
+
+● I pushed main to GitHub, and the local branch now matches origin/main. The
+  push also included the phase 10 commit (2ad7fc7), which hadn't been pushed
+  before, so three commits went up: phases 10, 11 and 12.
+
+✻ Worked for 6s · done 3:13 AM

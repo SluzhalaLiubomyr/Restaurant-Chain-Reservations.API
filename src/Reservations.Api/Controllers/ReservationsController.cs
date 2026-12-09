@@ -15,7 +15,8 @@ namespace Reservations.Api.Controllers;
 [Produces("application/json")]
 public sealed class ReservationsController(AppDbContext db, TimeProvider clock) : ControllerBase
 {
-    /// <summary>Lists reservations page by page, ordered by start time, with the customer's name and the table number.</summary>
+    /// <summary>Lists reservations page by page, ordered by start time, with the customer's name, the table number
+    /// and the order id (null while no order is open).</summary>
     /// <remarks>
     /// Filters are optional and combine: restaurant, day of the start (Europe/Kyiv) and status.
     /// <c>totalCount</c> is the number of reservations matching the filters across all pages.
@@ -60,6 +61,7 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
                 {
                     r.Id, r.RestaurantId, r.CustomerId, CustomerName = c.Name, r.TableId, TableNumber = t.Number,
                     r.StartsAt, r.Duration, r.GuestCount, r.Status,
+                    OrderId = db.Orders.Where(o => o.ReservationId == r.Id).Select(o => (int?)o.Id).FirstOrDefault(),
                 })
             .Skip(query.Skip)
             .Take(query.PageSize)
@@ -68,13 +70,15 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
         var items = rows
             .Select(x => new ReservationListItem(
                 x.Id, x.RestaurantId, x.CustomerId, x.CustomerName, x.TableId, x.TableNumber,
-                x.StartsAt, x.StartsAt + x.Duration, (int)x.Duration.TotalMinutes, x.GuestCount, x.Status))
+                x.StartsAt, x.StartsAt + x.Duration, (int)x.Duration.TotalMinutes, x.GuestCount, x.Status,
+                x.OrderId))
             .ToList();
 
         return new PagedResponse<ReservationListItem>(items, query.Page, query.PageSize, total);
     }
 
-    /// <summary>Gets one reservation with its status.</summary>
+    /// <summary>Gets one reservation with its status, the customer's name, the table number and the order id
+    /// (null while no order is open).</summary>
     /// <param name="id">Reservation id.</param>
     /// <param name="ct">Cancellation token.</param>
     [HttpGet("{id:int}", Name = nameof(GetReservation))]
@@ -84,7 +88,7 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
     {
         var reservation = await db.Reservations.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct)
                           ?? throw new NotFoundException(nameof(Reservation), id);
-        return ReservationResponse.From(reservation);
+        return await ToResponseAsync(reservation, ct);
     }
 
     /// <summary>Books a table for a customer. The reservation starts in the Created status.</summary>
@@ -126,7 +130,7 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
         db.Reservations.Add(reservation);
         await db.SaveChangesAsync(ct);
 
-        return CreatedAtRoute(nameof(GetReservation), new { id = reservation.Id }, ReservationResponse.From(reservation));
+        return CreatedAtRoute(nameof(GetReservation), new { id = reservation.Id }, await ToResponseAsync(reservation, ct));
     }
 
     /// <summary>Changes a reservation's table, start, duration or guest count.</summary>
@@ -160,7 +164,7 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
 
         reservation.Update(table, restaurant, startsAt, duration, request.GuestCount!.Value, tableBookings, clock);
         await db.SaveChangesAsync(ct);
-        return ReservationResponse.From(reservation);
+        return await ToResponseAsync(reservation, ct);
     }
 
     /// <summary>Deletes a reservation.</summary>
@@ -239,7 +243,24 @@ public sealed class ReservationsController(AppDbContext db, TimeProvider clock) 
             await EnsureNoOrderAsync(id, orderBlocks, ct);
         change(reservation);
         await db.SaveChangesAsync(ct);
-        return ReservationResponse.From(reservation);
+        return await ToResponseAsync(reservation, ct);
+    }
+
+    /// <summary>The response for a reservation, with the customer's name, the table number and the order id.</summary>
+    private async Task<ReservationResponse> ToResponseAsync(Reservation reservation, CancellationToken ct)
+    {
+        var extra = await (
+                from c in db.Customers
+                from t in db.Tables
+                where c.Id == reservation.CustomerId && t.Id == reservation.TableId
+                select new
+                {
+                    CustomerName = c.Name,
+                    TableNumber = t.Number,
+                    OrderId = db.Orders.Where(o => o.ReservationId == reservation.Id).Select(o => (int?)o.Id).FirstOrDefault(),
+                })
+            .FirstAsync(ct);
+        return ReservationResponse.From(reservation, extra.CustomerName, extra.TableNumber, extra.OrderId);
     }
 
     /// <summary>

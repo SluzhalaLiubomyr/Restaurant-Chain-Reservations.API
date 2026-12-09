@@ -1,0 +1,427 @@
+ ▐▛███▛█   Claude Code v2.1.336
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd\restaurant-chain-reservations-api.md Do phase 7                          
+  ⎿  Read prd\restaurant-chain-reservations-api.md (252 lines)
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● Now the code. Indexes first:
+
+● Update(src\Reservations.Infrastructure\Persistence\Configurations\ReservationC
+        onfiguration.cs)
+  ⎿  Added 7 lines
+      19          builder.HasOne<Restaurant>().WithMany().HasForeignKey(r
+           => r.RestaurantId);
+      20 
+      21          builder.Ignore(r => r.EndsAt);
+      22 +                                                               
+      23 +        // List filtered by restaurant and day, ordered by star
+         +t.                                                             
+      24 +        builder.HasIndex(r => new { r.RestaurantId, r.StartsAt 
+         +});                                                            
+      25 +        // Overlap check and availability search: a table's boo
+         +kings around a time.                                           
+      26 +        builder.HasIndex(r => new { r.TableId, r.StartsAt });  
+      27 +        // Loyalty discount: a customer's Completed visits at o
+         +ne restaurant.                                                 
+      28 +        builder.HasIndex(r => new { r.CustomerId, r.RestaurantI
+         +d, r.Status });                                                
+      29      }
+      30  }
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && cat >>
+      src/Reservations.Api/Contracts/ReservationContracts.cs <<'EOF'…)
+  ⎿  Updated src\Reservations.Api\Contracts\ReservationContracts.cs +31
+      47          r.Id, r.CustomerId, r.TableId, r.RestaurantId,
+      48          r.StartsAt, r.EndsAt, (int)r.Duration.TotalMinutes, r.G
+          uestCount, r.Status);
+      49  }
+      50 +                                                               
+      51 +/// <summary>Filters and page for the reservation list. Every f
+         +ilter is optional and they combine with AND.</summary>         
+      52 +public sealed class ReservationListQuery : PageQuery           
+      53 +{                                                              
+      54 +    /// <summary>Only reservations of this restaurant.</summary
+         +>                                                              
+      55 +    [Range(1, int.MaxValue)]                                   
+      56 +    public int? RestaurantId { get; init; }                    
+      57 +                                                               
+      58 +    /// <summary>Only reservations starting on this day (Europe
+         +/Kyiv local time), e.g. <c>2026-12-05</c>.</summary>           
+      59 +    public DateOnly? Date { get; init; }                       
+      60 +                                                               
+      61 +    /// <summary>Only reservations in this status: Created, Con
+         +firmed, Completed, Cancelled or NoShow.</summary>              
+      62 +    [EnumDataType(typeof(ReservationStatus))]                  
+      63 +    public ReservationStatus? Status { get; init; }            
+      64 +}                                                              
+      65 +                                                               
+      66 +/// <summary>One row of the reservation list.</summary>        
+      67 +/// <param name="Id">Reservation id.</param>                   
+      68 +/// <param name="RestaurantId">The restaurant.</param>         
+      69 +/// <param name="CustomerId">The customer.</param>             
+      70 +/// <param name="CustomerName">The customer's name.</param>    
+      71 +/// <param name="TableId">The booked table.</param>            
+      72 +/// <param name="TableNumber">The table's number within its res
+         +taurant.</param>                                               
+      73 +/// <param name="StartsAt">Start, Europe/Kyiv local time.</para
+         +m>                                                             
+      74 +/// <param name="EndsAt">End, Europe/Kyiv local time.</param>  
+      75 +/// <param name="DurationMinutes">Length of the visit in minute
+         +s.</param>                                                     
+      76 +/// <param name="GuestCount">Number of guests.</param>         
+      77 +/// <param name="Status">Created, Confirmed, Completed, Cancell
+         +ed or NoShow.</param>                                          
+      78 +public sealed record ReservationListItem(                      
+      79 +    int Id, int RestaurantId, int CustomerId, string CustomerNa
+         +me, int TableId, int TableNumber,                              
+      80 +    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, in
+         +t GuestCount, ReservationStatus Status);                       
+
+● Now the endpoint:
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 59 lines
+      15  [Produces("application/json")]
+      16  public sealed class ReservationsController(AppDbContext db, Tim
+          eProvider clock) : ControllerBase
+      17  {
+      18 +    /// <summary>Lists reservations page by page, ordered by st
+         +art time, with the customer's name and the table number.</summa
+         +ry>                                                            
+      19 +    /// <remarks>                                              
+      20 +    /// Filters are optional and combine: restaurant, day of th
+         +e start (Europe/Kyiv) and status.                              
+      21 +    /// <c>totalCount</c> is the number of reservations matchin
+         +g the filters across all pages.                                
+      22 +    /// Returns 404 for an unknown restaurant and 400 for inval
+         +id filters or paging (pageSize is at most 100).                
+      23 +    /// </remarks>                                             
+      24 +    /// <param name="query">Optional restaurant, date and statu
+         +s filters, page and page size.</param>                         
+      25 +    /// <param name="ct">Cancellation token.</param>           
+      26 +    [HttpGet]                                                  
+      27 +    [ProducesResponseType<PagedResponse<ReservationListItem>>(S
+         +tatusCodes.Status200OK)]                                       
+      28 +    [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+         +.Status400BadRequest)]                                         
+      29 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+         +NotFound)]                                                     
+      30 +    public async Task<PagedResponse<ReservationListItem>> List(
+         +[FromQuery] ReservationListQuery query, CancellationToken ct)  
+      31 +    {                                                          
+      32 +        var reservations = db.Reservations.AsNoTracking();     
+      33 +                                                               
+      34 +        if (query.RestaurantId is { } restaurantId)            
+      35 +        {                                                      
+      36 +            if (!await db.Restaurants.AnyAsync(r => r.Id == res
+         +taurantId, ct))                                                
+      37 +                throw new NotFoundException(nameof(Restaurant),
+         + restaurantId);                                                
+      38 +            reservations = reservations.Where(r => r.Restaurant
+         +Id == restaurantId);                                           
+      39 +        }                                                      
+      40 +                                                               
+      41 +        if (query.Date is { } date)                            
+      42 +        {                                                      
+      43 +            // A half-open range rather than a date cast, so th
+         +e (restaurant_id, starts_at) index is usable.                  
+      44 +            var dayStart = date.ToDateTime(TimeOnly.MinValue); 
+      45 +            var nextDayStart = dayStart.AddDays(1);            
+      46 +            reservations = reservations.Where(r => r.StartsAt >
+         += dayStart && r.StartsAt < nextDayStart);                      
+      47 +        }                                                      
+      48 +                                                               
+      49 +        if (query.Status is { } status)                        
+      50 +            reservations = reservations.Where(r => r.Status == 
+         +status);                                                       
+      51 +                                                               
+      52 +        var total = await reservations.CountAsync(ct);         
+      53 +                                                               
+      54 +        var rows = await (                                     
+      55 +                from r in reservations                         
+      56 +                join c in db.Customers on r.CustomerId equals c
+         +.Id                                                            
+      57 +                join t in db.Tables on r.TableId equals t.Id   
+      58 +                orderby r.StartsAt, r.Id                       
+      59 +                select new                                     
+      60 +                {                                              
+      61 +                    r.Id, r.RestaurantId, r.CustomerId, Custome
+         +rName = c.Name, r.TableId, TableNumber = t.Number,             
+      62 +                    r.StartsAt, r.Duration, r.GuestCount, r.Sta
+         +tus,                                                           
+      63 +                })                                             
+      64 +            .Skip(query.Skip)                                  
+      65 +            .Take(query.PageSize)                              
+      66 +            .ToListAsync(ct);                                  
+      67 +                                                               
+      68 +        var items = rows                                       
+      69 +            .Select(x => new ReservationListItem(              
+      70 +                x.Id, x.RestaurantId, x.CustomerId, x.CustomerN
+         +ame, x.TableId, x.TableNumber,                                 
+      71 +                x.StartsAt, x.StartsAt + x.Duration, (int)x.Dur
+         +ation.TotalMinutes, x.GuestCount, x.Status))                   
+      72 +            .ToList();                                         
+      73 +                                                               
+      74 +        return new PagedResponse<ReservationListItem>(items, qu
+         +ery.Page, query.PageSize, total);                              
+      75 +    }                                                          
+      76 +                                                               
+      77      /// <summary>Gets one reservation with its status.</summary
+          >
+      78      /// <param name="id">Reservation id.</param>
+      79      /// <param name="ct">Cancellation token.</param>
+
+● Guard against (Page - 1) * PageSize overflowing for huge page numbers (would
+  otherwise be a 500):
+
+● Update(src\Reservations.Api\Contracts\PagingContracts.cs)
+  ⎿  Added 4 lines, removed 1 line
+       7  {
+       8      public const int MaxPageSize = 100;
+       9 
+      10 +    /// <summary>Largest page number; keeps the row offset with
+         +in <see cref="int"/>.</summary>                                
+      11 +    public const int MaxPage = int.MaxValue / MaxPageSize;     
+      12 +                                                               
+      13      /// <summary>1-based page number.</summary>
+      11 -    [Range(1, int.MaxValue)]                                   
+      14 +    [Range(1, MaxPage)]                                        
+      15      public int Page { get; init; } = 1;
+      16 
+      17      /// <summary>Rows per page, 1–100.</summary>
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && dotnet ef
+      migrations add ReservationListIndexes -p src/Reservations.Infrastructure
+      -s src/Reservatio…)
+  ⎿  Build started...
+     Build succeeded.
+     The Entity Framework tools version '10.0.7' is older than that of the
+     … +73 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Migrations\2026120
+     4192334_ReservationListIndexes.Designer.cs +313
+        1 +// <auto-generated />                                         
+        2 +using System;                                                 
+        3 +using Microsoft.EntityFrameworkCore;                          
+        4 +using Microsoft.EntityFrameworkCore.Infrastructure;           
+        5 +using Microsoft.EntityFrameworkCore.Migrations;               
+        6 +using Microsoft.EntityFrameworkCore.Storage.ValueConversion;  
+        7 +using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;         
+        8 +using Reservations.Infrastructure.Persistence;                
+        9 +                                                              
+       10 +#nullable disable                                             
+       11 +                                                              
+       12 +namespace Reservations.Infrastructure.Persistence.Migrations  
+       13 +{                                                             
+       14 +    [DbContext(typeof(AppDbContext))]                         
+       15 +    [Migration("20261204192334_ReservationListIndexes")]      
+       16 +    partial class ReservationListIndexes                      
+       17 +    {                                                         
+       18 +        /// <inheritdoc />                                    
+       19 +        protected override void BuildTargetModel(ModelBuilder 
+          +modelBuilder)                                                 
+       20 +        {                                                     
+       21 +#pragma warning disable 612, 618                              
+       22 +            modelBuilder                                      
+       23 +                .HasAnnotation("ProductVersion", "10.0.15")   
+       24 +                .HasAnnotation("Relational:MaxIdentifierLength
+          +", 63);                                                       
+       25 +                                                              
+       26 +            NpgsqlModelBuilderExtensions.HasPostgresExtension(
+          +modelBuilder, "btree_gist");                                  
+       27 +            NpgsqlModelBuilderExtensions.UseIdentityByDefaultC
+          +olumns(modelBuilder);                                         
+       28 +                                                              
+       29 +            modelBuilder.Entity("Reservations.Domain.Entities.
+          +Customer", b =>                                               
+       30 +                {                                             
+       31 +                    b.Property<int>("Id")                     
+       32 +                        .ValueGeneratedOnAdd()                
+       33 +                        .HasColumnType("integer")             
+       34 +                        .HasColumnName("id");                 
+       35 +                                                              
+       36 +                    NpgsqlPropertyBuilderExtensions.UseIdentit
+          +yByDefaultColumn(b.Property<int>("Id"));                      
+       37 +                                                              
+       38 +                    b.Property<string>("Name")                
+       39 +                        .IsRequired()                         
+       40 +                        .HasMaxLength(200)                    
+     … +273 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Migrations\2026120
+     4192334_ReservationListIndexes.cs +72
+       1 +using Microsoft.EntityFrameworkCore.Migrations;                
+       2 +                                                               
+       3 +#nullable disable                                              
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Migrations   
+       6 +{                                                              
+       7 +    /// <inheritdoc />                                         
+       8 +    public partial class ReservationListIndexes : Migration    
+       9 +    {                                                          
+      10 +        /// <inheritdoc />                                     
+      11 +        protected override void Up(MigrationBuilder migrationBu
+         +ilder)                                                         
+      12 +        {                                                      
+      13 +            migrationBuilder.DropIndex(                        
+      14 +                name: "ix_reservations_customer_id",           
+      15 +                table: "reservations");                        
+      16 +                                                               
+      17 +            migrationBuilder.DropIndex(                        
+      18 +                name: "ix_reservations_restaurant_id",         
+      19 +                table: "reservations");                        
+      20 +                                                               
+      21 +            migrationBuilder.DropIndex(                        
+      22 +                name: "ix_reservations_table_id",              
+      23 +                table: "reservations");                        
+      24 +                                                               
+      25 +            migrationBuilder.CreateIndex(                      
+      26 +                name: "ix_reservations_customer_id_restaurant_i
+         +d_status",                                                     
+      27 +                table: "reservations",                         
+      28 +                columns: new[] { "customer_id", "restaurant_id"
+         +, "status" });                                                 
+      29 +                                                               
+      30 +            migrationBuilder.CreateIndex(                      
+      31 +                name: "ix_reservations_restaurant_id_starts_at"
+         +,                                                              
+      32 +                table: "reservations",                         
+      33 +                columns: new[] { "restaurant_id", "starts_at" }
+         +);                                                             
+      34 +                                                               
+      35 +            migrationBuilder.CreateIndex(                      
+      36 +                name: "ix_reservations_table_id_starts_at",    
+      37 +                table: "reservations",                         
+      38 +                columns: new[] { "table_id", "starts_at" });   
+      39 +        }                                                      
+      40 +                                                               
+     … +32 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Infrastructure\Persistence\Migrations\AppDbCo
+     ntextModelSnapshot.cs +6 -6
+      173                      b.HasKey("Id")
+      174                          .HasName("pk_reservations");
+      175 
+      176 -                    b.HasIndex("CustomerId")                  
+      177 -                        .HasDatabaseName("ix_reservations_cust
+          -omer_id");                                                    
+      176 +                    b.HasIndex("RestaurantId", "StartsAt")    
+      177 +                        .HasDatabaseName("ix_reservations_rest
+          +aurant_id_starts_at");                                        
+      178 
+      179 -                    b.HasIndex("RestaurantId")                
+      180 -                        .HasDatabaseName("ix_reservations_rest
+          -aurant_id");                                                  
+      179 +                    b.HasIndex("TableId", "StartsAt")         
+      180 +                        .HasDatabaseName("ix_reservations_tabl
+          +e_id_starts_at");                                             
+      181 
+      182 -                    b.HasIndex("TableId")                     
+      183 -                        .HasDatabaseName("ix_reservations_tabl
+          -e_id");                                                       
+      182 +                    b.HasIndex("CustomerId", "RestaurantId", "
+          +Status")                                                      
+      183 +                        .HasDatabaseName("ix_reservations_cust
+          +omer_id_restaurant_id_status");                               
+      184 
+      185                      b.ToTable("reservations", (string)null);
+      186                  });
+
+● Migration looks right (the composites lead with each FK column, so the
+  single-column FK indexes become redundant). Build, test, and rebuild the
+  container:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Everything returns the right status. Now checking that totalCount matches the
+  database for each filter and for combinations:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All counts match the SQL group-by above. Ticking off the plan:
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" &&
+      f=prd/restaurant-chain-reservations-api.md && sed -i -e 's/^- \[ \] Each
+      filter works alone/- [x] Ea…)
+  ⎿  ### Acceptance criteria
+
+     - [x] Each filter works alone and combined with the others, and `total
+     … +17 lines (ctrl+o to expand)
+  ⎿  Updated prd\restaurant-chain-reservations-api.md +4 -4
+      150 
+      151  ### Acceptance criteria
+      152 
+      153 -- [ ] Each filter works alone and combined with the others, an
+          -d `totalCount` matches the filter                             
+      154 -- [ ] Each row shows `customerName` and `tableNumber`         
+      155 -- [ ] pageSize is limited to a sensible maximum, and invalid p
+          -aging returns 400                                             
+      156 -- [ ] The indexes exist in the migration                      
+      153 +- [x] Each filter works alone and combined with the others, an
+          +d `totalCount` matches the filter                             
+      154 +- [x] Each row shows `customerName` and `tableNumber`         
+      155 +- [x] pageSize is limited to a sensible maximum, and invalid p
+          +aging returns 400                                             
+      156 +- [x] The indexes exist in the migration                      
+      157  - [ ] The response time of roughly 200 ms or less is checked o
+           n the seeded data in phase 11
+      158 
+      159  ---
+
+● Phase 7 is done. GET /reservations now returns a filtered, paged list. I
+  rebuilt the API container and checked it against the running database, and all
+  160 domain tests still pass.
+
+  What I added
+  - The endpoint (ReservationsController.List): the restaurant, date and status
+    filters are all optional and can be combined. Results are sorted by start
+    time, then id. Each page returns items, page, pageSize and totalCount. Each
+    row includes customerName and tableNumber, read with a no-tracking query
+    joined to customers and tables.
+  - Date filter: it uses a "from midnight to the next midnight" range instead of
+    converting the start time to a date, so the (restaurant_id, starts_at)
+    index can still be used.
+  - Contracts: ReservationListQuery and ReservationListItem in
+    ReservationContracts.cs.
+  - Migration ReservationListIndexes: adds indexes on (restaurant_id, 
+    starts_at), (table_id, starts_at) and (customer_id, restaurant_id, status).
+    EF dropped the old single-column foreign-key indexes because each new index
+    starts with that column. I confirmed the new indexes exist in Postgres.
+
+  Choices I made that the plan didn't specify
+  - An unknown restaurantId returns 404, the same as the other endpoints.
+  - An invalid status, including a number like 99, returns 400.
+  - I capped page at int.MaxValue / 100. This also changes the existing
+    customers list. Before, a huge page number could overflow the row offset and
+    cause a 500 error; now it returns 400.
+
+  Checked by hand
+  - Each filter alone and in combination returns a totalCount that matches a SQL
+    count of the same data.
+  - pageSize=101, page=0, status=Bogus, status=99 and date=xx each return 400.
+
+  I ticked 4 of the 5 acceptance criteria in the plan. The remaining one, a
+  response time of about 200 ms or less, needs the seeded data and is checked in
+  phase 11.
+
+  Nothing is committed yet. Let me know if you want it committed like the
+  earlier phases.
+
+✻ Baked for 1m 49s · done 9:24 PM
+
+※ recap: Phase 7 of the reservations API is finished: the filtered, paged GET /reservations endpoint and its three new indexes are built and tested, and the plan's checkboxes are ticked. Next, decide whether to commit it like the earlier phases. (turn off recaps in /config)
+
+❯ comit changes                                                                 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed the phase 7 changes to main as 6ccc6c0 Restaurant chain 
+  reservations API: phase 7, using the same message style as the earlier phases.
+  The working tree is now clean.
+
+  I haven't pushed it. Git printed warnings that a few files will switch from LF
+  to CRLF line endings the next time Git touches them. That's only how they're
+  saved on Windows, so the code doesn't change.
+
+✻ Worked for 5s · done 9:46 PM

@@ -42,6 +42,16 @@ services:
     ports:
       - "${API_PORT:-8080}:8080"
 
+  # Admin web UI (web/): static files served by nginx, which proxies /api to the API (same origin, no CORS).
+  web:
+    build: ./web
+    depends_on:
+      - api
+    environment:
+      API_UPSTREAM: http://api:8080
+    ports:
+      - "${WEB_PORT:-3000}:80"
+
   # Fills an empty database with demo data (scripts/seed.sql), then exits. Skips when data already exists.
   # Seeds Development only, unless SEED_DATABASE=true; never seeds Production.
   seed:

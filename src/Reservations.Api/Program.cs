@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using Reservations.Api.ErrorHandling;
+using Reservations.Api.OpenApi;
 using Reservations.Infrastructure;
 using Reservations.Infrastructure.Persistence;
 
@@ -45,7 +46,12 @@ builder.Services.AddSwaggerGen(options =>
         Example = JsonValue.Create("18:00"),
     });
 
-    var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    // Precise contract for generated clients (web/): non-nullable C# members are non-nullable in the
+    // schema, and every response property is required.
+    options.SupportNonNullableReferenceTypes();
+    options.SchemaFilter<ResponsePropertiesRequiredFilter>();
+
+    var xmlFile =$"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
     options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, xmlFile));
 });
 

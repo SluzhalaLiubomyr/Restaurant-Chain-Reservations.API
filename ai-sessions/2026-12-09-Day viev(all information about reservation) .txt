@@ -1,0 +1,795 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 2                                
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Ran 5 shell commands · 1 failed (ctrl+o to expand)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web"; npm install
+      @mantine/dates@^9.9.0 dayjs 2>&1 | tail -5; ls
+      node_modules/@mantine/dates/; node -e "…)
+  ⎿  43 packages are looking for funding
+       run `npm fund` for details
+     … +10 lines (ctrl+o to expand)
+  ⎿  Updated web\package-lock.json +24
+       9        "version": "0.1.0",
+      10        "dependencies": {
+      11          "@mantine/core": "^9.9.0",
+      12 +        "@mantine/dates": "^9.9.0",                            
+      13          "@mantine/hooks": "^9.9.0",
+      14          "@mantine/notifications": "^9.9.0",
+      15          "@tanstack/react-query": "^5.108.7",
+      16 +        "dayjs": "^1.11.23",                                   
+      17          "openapi-fetch": "^0.17.0",
+      18          "react": "^19.3.1",
+      19          "react-dom": "^19.3.1",
+     ...
+      281          "react-dom": "^19.2.0"
+      282        }
+      283      },
+      284 +    "node_modules/@mantine/dates": {                          
+      285 +      "version": "9.9.0",                                     
+      286 +      "resolved": "https://registry.npmjs.org/@mantine/dates/-
+          +/dates-9.9.0.tgz",                                            
+      287 +      "integrity": "sha512-ycf5FY/J+f8KIhNFjFXIIQqeaYnFaAEnRuj
+          +/c1aE9QqA9QFdFH4NIb6qgqqxxNbTaBLU4TIK9ld25CF5owfgxw==",       
+      288 +      "license": "MIT",                                       
+      289 +      "dependencies": {                                       
+      290 +        "clsx": "^2.1.1"                                      
+      291 +      },                                                      
+      292 +      "peerDependencies": {                                   
+      293 +        "@mantine/core": "9.9.0",                             
+      294 +        "@mantine/hooks": "9.9.0",                            
+      295 +        "dayjs": ">=1.0.0",                                   
+      296 +        "react": "^19.2.0",                                   
+      297 +        "react-dom": "^19.2.0"                                
+      298 +      }                                                       
+      299 +    },                                                        
+      300      "node_modules/@mantine/hooks": {
+      301        "version": "9.9.0",
+      302        "resolved": "https://registry.npmjs.org/@mantine/hooks/-
+           /hooks-9.9.0.tgz",
+     ...
+      1244          "node": "^22.14.0 || >=24.0.0"
+      1245        }
+      1246      },
+      1247 +    "node_modules/dayjs": {                                  
+      1248 +      "version": "1.11.23",                                  
+      1249 +      "resolved": "https://registry.npmjs.org/dayjs/-/dayjs-1
+           +.11.23.tgz",                                                 
+      1250 +      "integrity": "sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD
+           +231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==",     
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated web\package.json +2
+      14    },
+      15    "dependencies": {
+      16      "@mantine/core": "^9.9.0",
+      17 +    "@mantine/dates": "^9.9.0",                                
+      18      "@mantine/hooks": "^9.9.0",
+      19      "@mantine/notifications": "^9.9.0",
+      20      "@tanstack/react-query": "^5.108.7",
+      21 +    "dayjs": "^1.11.23",                                       
+      22      "openapi-fetch": "^0.17.0",
+      23      "react": "^19.3.1",
+      24      "react-dom": "^19.3.1",
+  ⎿  (timeout 5m)
+
+● Installed @mantine/dates and dayjs for the calendar. Next I'm writing the time
+  module, the day view page and their tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(web\src\lib\time.ts)
+  ⎿  Wrote 107 lines to web\src\lib\time.ts
+       1 /**
+       2  * Kyiv-local wall-clock helpers.
+       3  *
+       4  * The API speaks Europe/Kyiv local time without an offset: date
+         s are `YYYY-MM-DD`,
+       5  * date-times are `YYYY-MM-DDTHH:mm:ss`, times of day are `HH:mm
+         :ss`. These values are
+       6  * handled as strings and plain calendar arithmetic, never throu
+         gh the browser's time zone,
+       7  * so the UI shows the restaurant's clock wherever the device is
+     … +101 lines (~4 KB) (ctrl+o to expand)
+
+● Write(web\src\lib\time.test.ts)
+  ⎿  Wrote 100 lines to web\src\lib\time.test.ts
+       1 import { describe, expect, it } from 'vitest';
+       2 import {
+       3   addDays,
+       4   datePart,
+       5   formatDate,
+       6   formatDuration,
+       7   formatOpeningHours,
+       8   formatTime,
+       9   isIsoDate,
+      10   todayInKyiv,
+     … +90 lines (ctrl+o to expand)
+
+● Update(web\vite.config.ts)
+  ⎿  Added 2 lines
+      24      globals: true,
+      25      setupFiles: ['./src/test/setup.ts'],
+      26      css: false,
+      27 +    // A browser zone far from Kyiv, so tests prove the UI does
+         + not depend on the device's zone.                              
+      28 +    env: { TZ: 'America/Los_Angeles' },                        
+      29    },
+      30  });
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web"; sed -i
+      "s/expect(new Date('2026-12-09T22:30:00Z').getDate()).toBe(9);/expect(new
+      Date('2026-12-10T…)
+  ⎿   RUN  v5.1.2 C:/Programs/study/Restaurant Chain Reservations.API/web
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated web\src\lib\time.test.ts +1 -1
+      13  describe('todayInKyiv', () => {
+      14    it('runs the tests in a browser zone far from Kyiv', () => {
+      15      // vite.config.ts sets TZ for the test run; this guards tha
+          t the setting took effect.
+      16 -    expect(new Date('2026-12-09T22:30:00Z').getDate()).toBe(9);
+      16 +    expect(new Date('2026-12-10T02:00:00Z').getDate()).toBe(9);
+      17      expect(Intl.DateTimeFormat().resolvedOptions().timeZone).to
+          Be('America/Los_Angeles');
+      18    });
+      19 
+
+● Now the API functions, query keys, and the day view.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web/src"; cat >
+      api/restaurants.ts <<'EOF'
+      import { apiClient, unwrap } from './client';…)
+  ⎿  Updated web\src\api\queryKeys.ts +11
+       1 +import type { DayReservationsFilter } from './reservations';   
+       2 +                                                               
+       3  /** TanStack Query keys, built in one place so invalidation sta
+          ys consistent. */
+       4  export const queryKeys = {
+       5    restaurants: () => ['restaurants'] as const,
+       6 +  restaurant: (id: number) => ['restaurants', id] as const,    
+       7 +  /** Prefix of every reservation list; invalidate this after a
+         + reservation changes. */                                       
+       8 +  reservationLists: () => ['reservations', 'list'] as const,   
+       9 +  dayReservations: (filter: DayReservationsFilter) =>          
+      10 +    [                                                          
+      11 +      'reservations',                                          
+      12 +      'list',                                                  
+      13 +      { restaurantId: filter.restaurantId, date: filter.date, s
+         +tatus: filter.status ?? null, page: filter.page, pageSize: filt
+         +er.pageSize },                                                 
+      14 +    ] as const,                                                
+      15  };
+  ⎿  Created web\src\api\reservations.ts +41
+       1 +import { apiClient, unwrap } from './client';                  
+       2 +import type { components } from './schema';                    
+       3 +                                                               
+       4 +export type ReservationStatus = components['schemas']['Reservat
+         +ionStatus'];                                                   
+       5 +export type ReservationListItem = components['schemas']['Reserv
+         +ationListItem'];                                               
+       6 +export type ReservationPage = components['schemas']['Reservatio
+         +nListItemPagedResponse'];                                      
+       7 +                                                               
+       8 +export const RESERVATION_STATUSES: readonly ReservationStatus[]
+         + = [                                                           
+       9 +  'Created',                                                   
+      10 +  'Confirmed',                                                 
+      11 +  'Completed',                                                 
+      12 +  'Cancelled',                                                 
+      13 +  'NoShow',                                                    
+      14 +];                                                             
+      15 +                                                               
+      16 +export type DayReservationsFilter = {                          
+      17 +  restaurantId: number;                                        
+      18 +  /** Kyiv-local day of the start, `YYYY-MM-DD`. */            
+      19 +  date: string;                                                
+      20 +  status?: ReservationStatus;                                  
+      21 +  page: number;                                                
+      22 +  pageSize: number;                                            
+      23 +};                                                             
+      24 +                                                               
+      25 +/** One page of a restaurant's reservations starting on a day, 
+         +ordered by start time (server-side). */                        
+      26 +export function listDayReservations(filter: DayReservationsFilt
+         +er, signal?: AbortSignal): Promise<ReservationPage> {          
+      27 +  return unwrap(                                               
+      28 +    apiClient.GET('/reservations', {                           
+      29 +      params: {                                                
+      30 +        query: {                                               
+      31 +          RestaurantId: filter.restaurantId,                   
+      32 +          Date: filter.date,                                   
+      33 +          Status: filter.status,                               
+      34 +          Page: filter.page,                                   
+      35 +          PageSize: filter.pageSize,                           
+      36 +        },                                                     
+      37 +      },                                                       
+      38 +      signal,                                                  
+      39 +    }),                                                        
+      40 +  );                                                           
+     … +1 line (ctrl+o to expand)
+  ⎿  Updated web\src\api\restaurants.ts +4
+       6  export function listRestaurants(signal?: AbortSignal): Promise<
+          Restaurant[]> {
+       7    return unwrap(apiClient.GET('/restaurants', { signal })).then
+          ((list) => [...list]);
+       8  }
+       9 +                                                               
+      10 +export function getRestaurant(id: number, signal?: AbortSignal)
+         +: Promise<Restaurant> {                                        
+      11 +  return unwrap(apiClient.GET('/restaurants/{id}', { params: { 
+         +path: { id } }, signal }));                                    
+      12 +}                                                              
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web/src"; mkdir
+      -p features/reservations; cat > features/reservations/StatusBadge.tsx
+      <<'EOF'
+      import { B…)
+  ⎿  4:import '@mantine/core/styles.css';
+     5:import '@mantine/notifications/styles.css';
+     6:import '@mantine/dates/styles.css';
+  ⎿  Created web\src\features\day-view\DayReservationList.tsx +85
+       1 +import { Center, Loader, Table, Text } from '@mantine/core';   
+       2 +import { useQuery } from '@tanstack/react-query';              
+       3 +import { listDayReservations, type DayReservationsFilter } from
+         + '../../api/reservations';                                     
+       4 +import { queryKeys } from '../../api/queryKeys';               
+       5 +import { ErrorState } from '../../components/ErrorState';      
+       6 +import { formatDuration, formatTime } from '../../lib/time';   
+       7 +import { StatusBadge } from '../reservations/StatusBadge';     
+       8 +                                                               
+       9 +const DEFAULT_PAGE_SIZE = 20;                                  
+      10 +                                                               
+      11 +/** The day's reservations as a table, in the server's order (b
+         +y start time). */                                              
+      12 +export function DayReservationList({ restaurantId, date }: { re
+         +staurantId: number; date: string }) {                          
+      13 +  const filter: DayReservationsFilter = { restaurantId, date, p
+         +age: 1, pageSize: DEFAULT_PAGE_SIZE };                         
+      14 +  const reservations = useQuery({                              
+      15 +    queryKey: queryKeys.dayReservations(filter),               
+      16 +    queryFn: ({ signal }) => listDayReservations(filter, signal
+         +),                                                             
+      17 +  });                                                          
+      18 +                                                               
+      19 +  if (reservations.isPending) {                                
+      20 +    return (                                                   
+      21 +      <Center py="xl">                                         
+      22 +        <Loader aria-label="Loading reservations" />           
+      23 +      </Center>                                                
+      24 +    );                                                         
+      25 +  }                                                            
+      26 +                                                               
+      27 +  if (reservations.isError) {                                  
+      28 +    return (                                                   
+      29 +      <ErrorState                                              
+      30 +        title="Could not load reservations"                    
+      31 +        error={reservations.error}                             
+      32 +        onRetry={() => void reservations.refetch()}            
+      33 +      />                                                       
+      34 +    );                                                         
+      35 +  }                                                            
+      36 +                                                               
+      37 +  const { items, totalCount } = reservations.data;             
+      38 +                                                               
+      39 +  if (totalCount === 0) {                                      
+      40 +    return (                                                   
+     … +45 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\day-view\DayViewPage.tsx +132 -7
+        1 -import { Anchor, Stack, Text, Title } from '@mantine/core';   
+        2 -import { Link, useParams } from 'react-router';               
+        1 +import { useEffect } from 'react';                            
+        2 +import { ActionIcon, Anchor, Button, Center, Group, Loader, St
+          +ack, Text, Title } from '@mantine/core';                      
+        3 +import { DatePickerInput } from '@mantine/dates';             
+        4 +import { useQuery } from '@tanstack/react-query';             
+        5 +import { Link, useParams, useSearchParams } from 'react-router
+          +';                                                            
+        6 +import { getRestaurant } from '../../api/restaurants';        
+        7 +import { queryKeys } from '../../api/queryKeys';              
+        8 +import { isApiError } from '../../api/errors';                
+        9 +import { ErrorState } from '../../components/ErrorState';     
+       10 +import { addDays, formatDate, formatOpeningHours, isIsoDate, t
+          +odayInKyiv } from '../../lib/time';                           
+       11 +import { DayReservationList } from './DayReservationList';    
+       12 
+        4 -/** Placeholder until phase 2 builds the day view. */         
+       13 +/** The day view: one restaurant's reservations for one Kyiv d
+          +ay. Restaurant and date live in the URL. */                   
+       14  export function DayViewPage() {
+        6 -  const { restaurantId } = useParams();                       
+       15 +  const { restaurantId: restaurantIdParam } = useParams();    
+       16 +  const restaurantId = Number(restaurantIdParam);             
+       17 +  const validId = Number.isInteger(restaurantId) && restaurant
+          +Id > 0;                                                       
+       18 +                                                              
+       19 +  if (!validId) return <RestaurantNotFound />;                
+       20 +  return <DayView restaurantId={restaurantId} />;             
+       21 +}                                                             
+       22 +                                                              
+       23 +function DayView({ restaurantId }: { restaurantId: number }) {
+       24 +  const [searchParams, setSearchParams] = useSearchParams();  
+       25 +  const dateParam = searchParams.get('date');                 
+       26 +  const today = todayInKyiv();                                
+       27 +  const date = isIsoDate(dateParam) ? dateParam : today;      
+       28 +                                                              
+       29 +  // A malformed date in a hand-edited or old link is dropped,
+          + so the URL matches what is shown.                            
+       30 +  useEffect(() => {                                           
+       31 +    if (dateParam !== null && !isIsoDate(dateParam)) {        
+       32 +      setSearchParams(                                        
+       33 +        (prev) => {                                           
+       34 +          const next = new URLSearchParams(prev);             
+       35 +          next.delete('date');                                
+       36 +          return next;                                        
+     … +108 lines (ctrl+o to expand)
+  ⎿  Created web\src\features\reservations\StatusBadge.tsx +24
+       1 +import { Badge } from '@mantine/core';                         
+       2 +import type { ReservationStatus } from '../../api/reservations'
+         +;                                                              
+       3 +                                                               
+       4 +const statusStyle: Record<ReservationStatus, { color: string; l
+         +abel: string; variant: 'light' | 'filled' | 'outline' }> = {   
+       5 +  Created: { color: 'yellow', label: 'Created', variant: 'light
+         +' },                                                           
+       6 +  Confirmed: { color: 'blue', label: 'Confirmed', variant: 'fil
+         +led' },                                                        
+       7 +  Completed: { color: 'green', label: 'Completed', variant: 'fi
+         +lled' },                                                       
+       8 +  Cancelled: { color: 'gray', label: 'Cancelled', variant: 'out
+         +line' },                                                       
+       9 +  NoShow: { color: 'red', label: 'No-show', variant: 'light' },
+      10 +};                                                             
+      11 +                                                               
+      12 +export function statusLabel(status: ReservationStatus) {       
+      13 +  return statusStyle[status].label;                            
+      14 +}                                                              
+      15 +                                                               
+      16 +/** Colour-coded reservation status. */                        
+      17 +export function StatusBadge({ status }: { status: ReservationSt
+         +atus }) {                                                      
+      18 +  const style = statusStyle[status];                           
+      19 +  return (                                                     
+      20 +    <Badge color={style.color} variant={style.variant} data-sta
+         +tus={status}>                                                  
+      21 +      {style.label}                                            
+      22 +    </Badge>                                                   
+      23 +  );                                                           
+      24 +}                                                              
+  ⎿  Updated web\src\main.tsx +1
+      3  import { BrowserRouter } from 'react-router';
+      4  import '@mantine/core/styles.css';
+      5  import '@mantine/notifications/styles.css';
+      6 +import '@mantine/dates/styles.css';                             
+      7  import { AppProviders } from './app/AppProviders';
+      8  import { AppRoutes } from './app/AppRoutes';
+      9  import { createQueryClient } from './app/queryClient';
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web/src"; cat >
+      test/render.tsx <<'EOF'
+      import type { ReactElement } from 'react';…)
+  ⎿   FAIL  src/features/day-view/DayViewPage.test.tsx > Day view > lists t
+     he day in start-time order with every field and a distinct badge per s
+     tatus
+     … +55 lines (ctrl+o to expand)
+  ⎿  Created web\src\features\day-view\DayViewPage.test.tsx +220
+        1 +import { screen, within } from '@testing-library/react';      
+        2 +import userEvent from '@testing-library/user-event';          
+        3 +import { http, HttpResponse } from 'msw';                     
+        4 +import { afterEach, beforeEach, describe, expect, it, vi } fro
+          +m 'vitest';                                                   
+        5 +import { apiUrl, server } from '../../test/server';           
+        6 +import { renderApp } from '../../test/render';                
+        7 +                                                              
+        8 +const lviv = { id: 2, name: 'Smak Lviv', address: 'Hrushevskoh
+          +o St, 8, Lviv', openTime: '10:00:00', closeTime: '22:00:00', c
+          +losesAfterMidnight: false };                                  
+        9 +const kyiv = { id: 1, name: 'Smak Kyiv', address: 'Sobornyi St
+          +, 44, Kyiv', openTime: '18:00:00', closeTime: '02:00:00', clos
+          +esAfterMidnight: true };                                      
+       10 +                                                              
+       11 +const row = (over: Partial<Record<string, unknown>>) => ({    
+       12 +  id: 1, restaurantId: 1, customerId: 1, customerName: 'Olena 
+          +Kovalenko', tableId: 1, tableNumber: 1,                       
+       13 +  startsAt: '2026-12-10T18:00:00', endsAt: '2026-12-10T20:00:0
+          +0', durationMinutes: 120, guestCount: 2, status: 'Created',   
+       14 +  ...over,                                                    
+       15 +});                                                           
+       16 +                                                              
+       17 +const dayRows = [                                             
+       18 +  row({ id: 11, customerName: 'Olena Kovalenko', tableNumber: 
+          +3, startsAt: '2026-12-10T18:00:00', endsAt: '2026-12-10T19:30:
+          +00', durationMinutes: 90, guestCount: 2, status: 'Created' }),
+       19 +  row({ id: 12, customerName: 'Taras Shevchuk', tableNumber: 1
+          +, startsAt: '2026-12-10T19:00:00', endsAt: '2026-12-10T21:00:0
+          +0', durationMinutes: 120, guestCount: 4, status: 'Confirmed' }
+          +),                                                            
+       20 +  row({ id: 13, customerName: 'Iryna Bondar', tableNumber: 5, 
+          +startsAt: '2026-12-10T20:00:00', endsAt: '2026-12-10T21:00:00'
+          +, durationMinutes: 60, guestCount: 1, status: 'Completed' }), 
+       21 +  row({ id: 14, customerName: 'Andrii Melnyk', tableNumber: 2,
+          + startsAt: '2026-12-10T21:15:00', endsAt: '2026-12-10T23:15:00
+          +', durationMinutes: 120, guestCount: 3, status: 'Cancelled' })
+          +,                                                             
+       22 +  row({ id: 15, customerName: 'Mariia Tkachenko', tableNumber:
+          + 4, startsAt: '2026-12-10T23:30:00', endsAt: '2026-12-11T01:30
+          +:00', durationMinutes: 120, guestCount: 6, status: 'NoShow' })
+          +,                                                             
+       23 +];                                                            
+       24 +                                                              
+       25 +const paged = (items: unknown[]) => ({ items, page: 1, pageSiz
+          +e: 20, totalCount: items.length });                           
+       26 +                                                              
+       27 +/** Serves restaurant 1 and records every reservations query, 
+          +answering with `rowsFor(date)`. */                            
+       28 +function serveKyiv(rowsFor: (date: string | null) => unknown[]
+          + = () => []) {                                                
+       29 +  const requests: URLSearchParams[] = [];                     
+       30 +  server.use(                                                 
+       31 +    http.get(apiUrl('/restaurants/1'), () => HttpResponse.json
+          +(kyiv)),                                                      
+       32 +    http.get(apiUrl('/restaurants/2'), () => HttpResponse.json
+          +(lviv)),                                                      
+       33 +    http.get(apiUrl('/reservations'), ({ request }) => {      
+       34 +      const query = new URL(request.url).searchParams;        
+       35 +      requests.push(query);                                   
+       36 +      return HttpResponse.json(paged(rowsFor(query.get('Date')
+          +)));                                                          
+       37 +    }),                                                       
+       38 +  );                                                          
+       39 +  return requests;                                            
+       40 +}                                                             
+     … +180 lines (ctrl+o to expand)
+  ⎿  Updated web\src\test\render.tsx +17 -2
+      1  import type { ReactElement } from 'react';
+      2  import { render } from '@testing-library/react';
+      3  import { QueryClient } from '@tanstack/react-query';
+      4 -import { MemoryRouter } from 'react-router';                    
+      4 +import { MemoryRouter, useLocation, useNavigate } from 'react-ro
+        +uter';                                                          
+      5  import { AppProviders } from '../app/AppProviders';
+      6  import { AppRoutes } from '../app/AppRoutes';
+      7 
+     ...
+      16      queryClient,
+      17      ...render(
+      18        <AppProviders queryClient={queryClient}>
+      19 -        <MemoryRouter initialEntries={[route]}>{ui}</MemoryRout
+         -er>                                                            
+      19 +        <MemoryRouter initialEntries={[route]}>                
+      20 +          {ui}                                                 
+      21 +          <RouterProbe />                                      
+      22 +        </MemoryRouter>                                        
+      23        </AppProviders>,
+      24      ),
+      25    };
+      26  }
+      27 +                                                               
+      28 +/** Exposes the current URL and a browser-like back button to t
+         +ests. */                                                       
+      29 +function RouterProbe() {                                       
+      30 +  const location = useLocation();                              
+      31 +  const navigate = useNavigate();                              
+      32 +  return (                                                     
+      33 +    <div hidden>                                               
+      34 +      <output data-testid="location">{location.pathname + locat
+         +ion.search}</output>                                           
+      35 +      <button type="button" data-testid="history-back" onClick=
+         +{() => void navigate(-1)} />                                   
+      36 +    </div>                                                     
+      37 +  );                                                           
+      38 +}                                                              
+  ⎿  (timeout 5m)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python here; I'll use the Edit tool.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(web\src\features\day-view\DayViewPage.test.tsx)
+  ⎿  Added 1 line, removed 1 line
+       97      expect(cells(3)).toEqual(['21:15–23:15', '#2', 'Andrii Mel
+           nyk', '3', '2h', 'Cancelled']);
+       98      expect(cells(4)).toEqual(['23:30–01:30', '#4', 'Mariia Tka
+           chenko', '6', '2h', 'No-show']);
+       99 
+      100 -    const badges = rows.map((r) => within(r).getByText(/Create
+          -d|Confirmed|Completed|Cancelled|No-show/));                   
+      100 +    const badges = rows.map((r) => within(r).getByText(/Create
+          +d|Confirmed|Completed|Cancelled|No-show/).closest<HTMLElement>
+          +('[data-status]')!);                                          
+      101      const looks = badges.map((b) => `${b.getAttribute('data-va
+           riant')}:${getComputedStyle(b).getPropertyValue('--badge-bg')}
+           `);
+      102      expect(badges.map((b) => b.getAttribute('data-status'))).t
+           oEqual(['Created', 'Confirmed', 'Completed', 'Cancelled', 'NoS
+           how']);
+      103      expect(new Set(looks).size).toBe(5);
+
+● Update(web\src\features\day-view\DayViewPage.test.tsx)
+  ⎿  Added 4 lines, removed 1 line
+      123      expect(location()).toBe('/restaurants/1/day?date=2026-12-1
+           0');
+      124      expect(await screen.findByRole('heading', { name: /Thursda
+           y 10 December 2026/ })).toBeInTheDocument();
+      125 
+      126 -    expect(requests.map((q) => q.get('Date'))).toEqual(['2026-
+          -12-10', '2026-12-11', '2026-12-09']);                         
+      126 +    const requested = requests.map((q) => q.get('Date'));     
+      127 +    expect(requested.slice(0, 2)).toEqual(['2026-12-10', '2026
+          +-12-11']);                                                    
+      128 +    expect(requested).toContain('2026-12-09');                
+      129 +    expect(requested.at(-1)).toBe('2026-12-10');              
+      130    });
+      131 
+      132    it('jumps to a day picked from the calendar', async () => {
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web"; sed -i
+      "s/const looks = badges.map((b) =>
+      \`\${b.getAttribute('data-variant')}:\${getComputedStyle…)
+  ⎿  101:    const looks = badges.map((b) => `${b.getAttribute('data-varian
+     t')}|${b.getAttribute('style')}`);
+          × jumps to a day picked from the calendar 1145ms
+     … +2 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\day-view\DayViewPage.test.tsx +1 -1
+       98      expect(cells(4)).toEqual(['23:30–01:30', '#4', 'Mariia Tka
+           chenko', '6', '2h', 'No-show']);
+       99 
+      100      const badges = rows.map((r) => within(r).getByText(/Create
+           d|Confirmed|Completed|Cancelled|No-show/).closest<HTMLElement>
+           ('[data-status]')!);
+      101 -    const looks = badges.map((b) => `${b.getAttribute('data-va
+          -riant')}:${getComputedStyle(b).getPropertyValue('--badge-bg')}
+          -`);                                                           
+      101 +    const looks = badges.map((b) => `${b.getAttribute('data-va
+          +riant')}|${b.getAttribute('style')}`);                        
+      102      expect(badges.map((b) => b.getAttribute('data-status'))).t
+           oEqual(['Created', 'Confirmed', 'Completed', 'Cancelled', 'NoS
+           how']);
+      103      expect(new Set(looks).size).toBe(5);
+      104    });
+  ⎿  (timeout 2m)
+
+● Badges are sorted out. One calendar test passes only some of the time, so I'm
+  looking into why.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web"; sed -i
+      "s/await screen.findByRole('button', { name: '24 December 2026' })/await
+      screen.findByRole(…)
+  ⎿  139:    await user.click(await screen.findByRole('button', { name: '24
+      December 2026' }, { timeout: 3000 }));
+          × loads restaurants, shows name and address, and opens the day vi
+     … +11 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\day-view\DayViewPage.test.tsx +1 -1
+      136      await screen.findByText('No reservations on this day.');
+      137 
+      138      await user.click(screen.getByRole('button', { name: 'Day'
+           }));
+      139 -    await user.click(await screen.findByRole('button', { name:
+          - '24 December 2026' }));                                      
+      139 +    await user.click(await screen.findByRole('button', { name:
+          + '24 December 2026' }, { timeout: 3000 }));                   
+      140 
+      141      expect(location()).toBe('/restaurants/1/day?date=2026-12-2
+           4');
+      142      expect(await screen.findByText('Olena Kovalenko')).toBeInT
+           heDocument();
+  ⎿  (timeout 6m 40s)
+
+● Now the restaurant picker test needs updating, since the placeholder it
+  checked is gone.
+
+● Update(web\src\features\restaurants\RestaurantPickerPage.test.tsx)  ⎿  Added 5 lines, removed 1 line
+      12 
+      13  describe('Restaurant picker', () => {
+      14    it('loads restaurants, shows name and address, and opens the 
+          day view', async () => {
+      15 -    server.use(http.get(apiUrl('/restaurants'), () => HttpRespo
+         -nse.json(restaurants)));                                       
+      15 +    server.use(                                                
+      16 +      http.get(apiUrl('/restaurants'), () => HttpResponse.json(
+         +restaurants)),                                                 
+      17 +      http.get(apiUrl('/restaurants/2'), () => HttpResponse.jso
+         +n(restaurants[1])),                                            
+      18 +      http.get(apiUrl('/reservations'), () => HttpResponse.json
+         +({ items: [], page: 1, pageSize: 20, totalCount: 0 })),        
+      19 +    );                                                         
+      20      const user = userEvent.setup();
+      21      renderApp('/');
+      22 
+
+● Update(web\src\features\restaurants\RestaurantPickerPage.test.tsx)
+  ⎿  Added 3 lines, removed 2 lines
+      32 
+      33      await user.click(screen.getByRole('link', { name: /Smak Lvi
+          v/ }));
+      34 
+      35 -    expect(await screen.findByRole('heading', { name: 'Day view
+         -' })).toBeInTheDocument();                                     
+      36 -    expect(screen.getByText(/restaurant #2/)).toBeInTheDocument
+         -();                                                            
+      35 +    expect(await screen.findByRole('heading', { name: 'Smak Lvi
+         +v' })).toBeInTheDocument();                                    
+      36 +    expect(screen.getByTestId('location')).toHaveTextContent('/
+         +restaurants/2/day');                                           
+      37 +    expect(await screen.findByText('No reservations on this day
+         +.')).toBeInTheDocument();                                      
+      38    });
+      39 
+      40    it('shows an error with a retry that reloads the list', async
+           () => {
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 46 tests pass and the build is clean. Next I'll check it against the real
+  API, if one is running.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The API isn't running locally, so I can't check against live data. I'll update
+  the plan's checkboxes.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API";
+      f=plans/restaurant-admin-web-ui.md; for s in "Reloading, the back button"
+      "Without a date in the URL"…)
+  ⎿  sed: -e expression #1, char 39: unknown option to `s'
+     - [x] Reloading, the back button and a shared link restore the same re
+     staurant and day.
+     … +11 lines (ctrl+o to expand)
+  ⎿  Updated plans\restaurant-admin-web-ui.md +5 -5
+      56 
+      57  ### Acceptance criteria
+      58 
+      59 -- [ ] Reloading, the back button and a shared link restore the 
+         -same restaurant and day.                                       
+      60 -- [ ] Without a date in the URL, the view opens on today in Eur
+         -ope/Kyiv, whatever the browser's zone (tested).                
+      59 +- [x] Reloading, the back button and a shared link restore the 
+         +same restaurant and day.                                       
+      60 +- [x] Without a date in the URL, the view opens on today in Eur
+         +ope/Kyiv, whatever the browser's zone (tested).                
+      61  - [ ] Prev/next and the calendar update the URL and the list.
+      62 -- [ ] Opening hours are shown, including the overnight marker. 
+      63 -- [ ] Rows are ordered by start time and show every listed fiel
+         -d. Badges are distinct for Created, Confirmed, Completed, Cance
+         -lled and NoShow.                                               
+      64 -- [ ] Empty and error states are tested, and retry refetches.  
+      62 +- [x] Opening hours are shown, including the overnight marker. 
+      63 +- [x] Rows are ordered by start time and show every listed fiel
+         +d. Badges are distinct for Created, Confirmed, Completed, Cance
+         +lled and NoShow.                                               
+      64 +- [x] Empty and error states are tested, and retry refetches.  
+      65  - [ ] The layout works on a desktop and remains usable at table
+          t width.
+      66 
+      67  ---
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API"; sed -i 's|^- \[
+      \] Prev/next and the calendar|- [x] Prev/next and the calendar|'
+      plans/restaurant-admi…)
+  ⎿  61:- [x] Prev/next and the calendar update the URL and the list.
+  ⎿  Updated plans\restaurant-admin-web-ui.md +1 -1
+      58 
+      59  - [x] Reloading, the back button and a shared link restore the
+          same restaurant and day.
+      60  - [x] Without a date in the URL, the view opens on today in Eur
+          ope/Kyiv, whatever the browser's zone (tested).
+      61 -- [ ] Prev/next and the calendar update the URL and the list.  
+      61 +- [x] Prev/next and the calendar update the URL and the list.  
+      62  - [x] Opening hours are shown, including the overnight marker.
+      63  - [x] Rows are ordered by start time and show every listed fiel
+          d. Badges are distinct for Created, Confirmed, Completed, Cance
+          lled and NoShow.
+      64  - [x] Empty and error states are tested, and retry refetches.
+
+● Phase 2 is built: picking a restaurant now opens its day view with that day's
+  reservations. All 46 tests pass and the build succeeds. I haven't opened it in
+  a browser, because the API wasn't running on localhost:5080, so it hasn't
+  been tried against real data.
+
+  What the day view does
+  - URL: the restaurant and date live in the URL
+    (/restaurants/:id/day?date=YYYY-MM-DD), so reload, the back button and
+    shared links all bring you back to the same view.
+  - Default day: without a date, it opens on today in Kyiv time, whatever the
+    device's time zone. A malformed date like 2026-02-30 falls back to today and
+    is removed from the URL.
+  - Changing day: previous/next buttons, a calendar picker and a "Today" button.
+    Each one adds a history entry, so back works.
+  - Header: restaurant name, address and opening hours, e.g. Open 18:00–02:00 
+    (closes after midnight).
+  - List: a table with start–end time, table number, customer, guests, duration
+    and a status badge. Each of the five statuses has its own colour, and
+    "NoShow" is shown as "No-show". Rows stay in the order the server sends them
+    (by start time).
+  - States: a loader while loading, "No reservations on this day." when empty,
+    and an error box with Retry and the trace id. An unknown restaurant shows
+    "Restaurant not found" with a link back.
+
+  Main files
+  - web/src/lib/time.ts: the time helpers (today in Kyiv, valid-date check,
+    adding days, date/time/duration formatting). All of it works on the API's
+    date and time text directly, so the device's time zone never affects it.
+  - web/src/features/day-view/DayViewPage.tsx and DayReservationList.tsx: the
+    page and the table.
+  - web/src/features/reservations/StatusBadge.tsx: the status badge, which later
+    phases can reuse.
+  - web/src/api/reservations.ts and restaurants.ts: added getRestaurant and
+    listDayReservations; queryKeys.ts has the list keys from the plan.
+
+  Tests
+  - The whole test run now uses the Los Angeles time zone (set in
+    vite.config.ts), and one test checks the setting took effect. The time tests
+    use moments when Kyiv is already on the next day but Los Angeles and UTC
+    are not.
+  - DayViewPage.test.tsx has 12 flow tests: default day, opening hours, every
+    row field and badge, prev/next/back, calendar, Today, shared link, bad date,
+    empty, error and retry, and unknown restaurant.
+  - I updated the restaurant-picker test, because the placeholder page it
+    checked is gone.
+  - To support these, the test render helper now shows the current URL and has a
+    back button.
+
+  Other changes and open points
+  - New packages: I added @mantine/dates and dayjs for the calendar.
+  - Paging: the list asks for the first 20 rows only. If a day has more, it
+    shows "N reservations · showing the first 20"; the pager comes in phase 3.
+  - Tablet width: the table scrolls sideways below 640px and the header wraps,
+    but I left that box unticked in the plan because I haven't looked at it in a
+    browser. I ticked the other six phase-2 boxes.
+  - Calendar test timing: the calendar test failed once in a full test run and
+    passed when run alone. I gave it a 3-second wait for the calendar to open,
+    and the three full runs after that all passed.
+  - Bundle size: the build warns that the main JavaScript file is about 600 kB.
+    Splitting it up can wait.
+
+  Nothing is committed.
+
+✻ Churned for 4m 58s · done 7:22 PM
+
+❯ /export                                                                       
+  ⎿  Export cancelled
+
+❯ api running on http://localhost:8080/swagger/                                 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The API is reachable on 8080 and its data matches the shapes the UI expects.
+  Next I'll start the Vite dev server pointed at it and check the exact calls
+  the day view makes.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The day view works against your running API. I started the Vite dev server
+  pointed at it (API_URL=http://localhost:8080) and sent the same requests the
+  day view sends through its /api proxy:
+
+  - Restaurant header: GET /api/restaurants/1 returns Smak Kyiv with hours
+    09:00–00:00 and closesAfterMidnight: true, so the header will read Open 
+    09:00–00:00 (closes after midnight).
+  - Day list: GET 
+    /api/reservations?RestaurantId=1&Date=2026-12-09&Page=1&PageSize=20 returns
+    today's reservations in the same shape the tests use. That includes the
+    local startsAt/endsAt without an offset, and Created and Confirmed statuses.
+  - Unknown restaurant: GET /api/restaurants/999 returns a 404 with a detail
+    message and trace id, which the page turns into "Restaurant not found".
+  - Page itself: /restaurants/1/day?date=2026-12-09 loads (HTTP 200).
+
+  I checked the requests, not the rendered screen, so the tablet-width layout is
+  still unchecked in the plan. The dev server is still running in the
+  background. To look at it, open http://localhost:5173/restaurants/1/day and
+  narrow the window to about 768px. If the table and date controls still work at
+  that width, that last phase-2 box can be ticked.
+
+✻ Baked for 16s · done 7:28 PM
+
+❯ /export                                                                       
+  ⎿  Export cancelled

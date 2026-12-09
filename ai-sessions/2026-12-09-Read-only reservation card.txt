@@ -1,0 +1,864 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 4                                
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● I'm on Phase 4: adding customerName, tableNumber and orderId to the backend
+  with API tests, then building the read-only card in web/. · summary
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Now the backend contract changes.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python here; I'll do the same edits with Node.
+
+● Bash(mkdir -p
+      "C:/Users/tryha/AppData/Local/Temp/claude/s/433034061537/scratchpad" &&
+      cat > "C:/Users/tryha/AppData/Local/Temp/claude/s/433034061537/scratchpad/
+      edit-…)
+  ⎿      0 Error(s)
+  ⎿  Updated src\Reservations.Api\Contracts\ReservationContracts.cs +12 -6
+      32  /// <summary>A reservation as returned by the API.</summary>
+      33  /// <param name="Id">Reservation id.</param>
+      34  /// <param name="CustomerId">The customer.</param>
+      35 +/// <param name="CustomerName">The customer's name.</param>    
+      36  /// <param name="TableId">The booked table.</param>
+      37 +/// <param name="TableNumber">The table's number within its res
+         +taurant.</param>                                               
+      38  /// <param name="RestaurantId">The table's restaurant.</param>
+      39  /// <param name="StartsAt">Start, Europe/Kyiv local time.</para
+          m>
+      40  /// <param name="EndsAt">End, Europe/Kyiv local time.</param>
+      41  /// <param name="DurationMinutes">Length of the visit in minute
+          s.</param>
+      42  /// <param name="GuestCount">Number of guests.</param>
+      43  /// <param name="Status">Created, Confirmed, Completed, Cancell
+          ed or NoShow.</param>
+      44 +/// <param name="OrderId">The reservation's order, or <c>null</
+         +c> while none has been opened.</param>                         
+      45  public sealed record ReservationResponse(
+      43 -    int Id, int CustomerId, int TableId, int RestaurantId,     
+      44 -    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, in
+         -t GuestCount, ReservationStatus Status)                        
+      46 +    int Id, int CustomerId, string CustomerName, int TableId, i
+         +nt TableNumber, int RestaurantId,                              
+      47 +    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, in
+         +t GuestCount, ReservationStatus Status,                        
+      48 +    int? OrderId)                                              
+      49  {
+      46 -    public static ReservationResponse From(Reservation r) => ne
+         -w(                                                             
+      47 -        r.Id, r.CustomerId, r.TableId, r.RestaurantId,         
+      48 -        r.StartsAt, r.EndsAt, (int)r.Duration.TotalMinutes, r.G
+         -uestCount, r.Status);                                          
+      50 +    public static ReservationResponse From(Reservation r, strin
+         +g customerName, int tableNumber, int? orderId) => new(         
+      51 +        r.Id, r.CustomerId, customerName, r.TableId, tableNumbe
+         +r, r.RestaurantId,                                             
+      52 +        r.StartsAt, r.EndsAt, (int)r.Duration.TotalMinutes, r.G
+         +uestCount, r.Status, orderId);                                 
+      53  }
+      54 
+      55  /// <summary>Filters and page for the reservation list. Every f
+          ilter is optional and they combine with AND.</summary>
+     ...
+      79  /// <param name="DurationMinutes">Length of the visit in minute
+          s.</param>
+      80  /// <param name="GuestCount">Number of guests.</param>
+      81  /// <param name="Status">Created, Confirmed, Completed, Cancell
+          ed or NoShow.</param>
+      82 +/// <param name="OrderId">The reservation's order, or <c>null</
+         +c> while none has been opened.</param>                         
+      83  public sealed record ReservationListItem(
+      84      int Id, int RestaurantId, int CustomerId, string CustomerNa
+          me, int TableId, int TableNumber,
+      80 -    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, in
+         -t GuestCount, ReservationStatus Status);                       
+      85 +    DateTime StartsAt, DateTime EndsAt, int DurationMinutes, in
+         +t GuestCount, ReservationStatus Status,                        
+      86 +    int? OrderId);                                             
+  ⎿  Updated src\Reservations.Api\Controllers\ReservationsController.cs +28
+     -7
+      15  [Produces("application/json")]
+      16  public sealed class ReservationsController(AppDbContext db, Tim
+          eProvider clock) : ControllerBase
+      17  {
+      18 -    /// <summary>Lists reservations page by page, ordered by st
+         -art time, with the customer's name and the table number.</summa
+         -ry>                                                            
+      18 +    /// <summary>Lists reservations page by page, ordered by st
+         +art time, with the customer's name, the table number           
+      19 +    /// and the order id (null while no order is open).</summar
+         +y>                                                             
+      20      /// <remarks>
+      21      /// Filters are optional and combine: restaurant, day of th
+          e start (Europe/Kyiv) and status.
+      22      /// <c>totalCount</c> is the number of reservations matchin
+          g the filters across all pages.
+     ...
+      61                  {
+      62                      r.Id, r.RestaurantId, r.CustomerId, Custome
+          rName = c.Name, r.TableId, TableNumber = t.Number,
+      63                      r.StartsAt, r.Duration, r.GuestCount, r.Sta
+          tus,
+      64 +                    OrderId = db.Orders.Where(o => o.Reservatio
+         +nId == r.Id).Select(o => (int?)o.Id).FirstOrDefault(),         
+      65                  })
+      66              .Skip(query.Skip)
+      67              .Take(query.PageSize)
+     ...
+      70          var items = rows
+      71              .Select(x => new ReservationListItem(
+      72                  x.Id, x.RestaurantId, x.CustomerId, x.CustomerN
+          ame, x.TableId, x.TableNumber,
+      71 -                x.StartsAt, x.StartsAt + x.Duration, (int)x.Dur
+         -ation.TotalMinutes, x.GuestCount, x.Status))                   
+      73 +                x.StartsAt, x.StartsAt + x.Duration, (int)x.Dur
+         +ation.TotalMinutes, x.GuestCount, x.Status,                    
+      74 +                x.OrderId))                                    
+      75              .ToList();
+      76 
+      77          return new PagedResponse<ReservationListItem>(items, qu
+          ery.Page, query.PageSize, total);
+      78      }
+      79 
+      77 -    /// <summary>Gets one reservation with its status.</summary
+         ->                                                              
+      80 +    /// <summary>Gets one reservation with its status, the cust
+         +omer's name, the table number and the order id                 
+      81 +    /// (null while no order is open).</summary>               
+      82      /// <param name="id">Reservation id.</param>
+      83      /// <param name="ct">Cancellation token.</param>
+      84      [HttpGet("{id:int}", Name = nameof(GetReservation))]
+     ...
+      88      {
+      89          var reservation = await db.Reservations.AsNoTracking().
+          FirstOrDefaultAsync(r => r.Id == id, ct)
+      90                            ?? throw new NotFoundException(nameof
+          (Reservation), id);
+      87 -        return ReservationResponse.From(reservation);          
+      91 +        return await ToResponseAsync(reservation, ct);         
+      92      }
+      93 
+     … +42 lines (ctrl+o to expand)
+
+● The backend builds, and I'm adding a tests/Reservations.Api.Tests project that
+  runs the real API against a temporary Postgres database. I'm checking the
+  domain factories for test data next. · summary
+
+  Ran 4 shell commands · 1 failed (ctrl+o to expand)
+
+● Now the test project files.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && mkdir -p
+      tests/Reservations.Api.Tests && cat >
+      tests/Reservations.Api.Tests/Reservations.Api.Tests.c…)
+  ⎿    Determining projects to restore...
+       Restored C:\Programs\study\Restaurant Chain Reservations.API\tests\R
+     eservations.Api.Tests\Reservations.Api.Tests.csproj (in 2.31 sec).
+       3 of 4 projects are up-to-date for restore.
+  ⎿  Created tests\Reservations.Api.Tests\Reservations.Api.Tests.csproj +28
+       1 +<Project Sdk="Microsoft.NET.Sdk">                              
+       2 +                                                               
+       3 +  <PropertyGroup>                                              
+       4 +    <IsPackable>false</IsPackable>                             
+       5 +    <OutputType>Exe</OutputType>                               
+       6 +    <RootNamespace>Reservations.Api.Tests</RootNamespace>      
+       7 +  </PropertyGroup>                                             
+       8 +                                                               
+       9 +  <ItemGroup>                                                  
+      10 +    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing
+         +" Version="10.0.5" />                                          
+      11 +    <PackageReference Include="Microsoft.Extensions.TimeProvide
+         +r.Testing" Version="10.5.0" />                                 
+      12 +    <PackageReference Include="Microsoft.NET.Test.Sdk" Version=
+         +"18.0.1" />                                                    
+      13 +    <PackageReference Include="xunit.v3" Version="3.2.2" />    
+      14 +    <PackageReference Include="xunit.runner.visualstudio" Versi
+         +on="3.1.5">                                                    
+      15 +      <PrivateAssets>all</PrivateAssets>                       
+      16 +      <IncludeAssets>runtime; build; native; contentfiles; anal
+         +yzers; buildtransitive</IncludeAssets>                         
+      17 +    </PackageReference>                                        
+      18 +  </ItemGroup>                                                 
+      19 +                                                               
+      20 +  <ItemGroup>                                                  
+      21 +    <Using Include="Xunit" />                                  
+      22 +  </ItemGroup>                                                 
+      23 +                                                               
+      24 +  <ItemGroup>                                                  
+      25 +    <ProjectReference Include="..\..\src\Reservations.Api\Reser
+         +vations.Api.csproj" />                                         
+      26 +  </ItemGroup>                                                 
+      27 +                                                               
+      28 +</Project>                                                     
+
+● Write(tests\Reservations.Api.Tests\ApiFactory.cs)
+  ⎿  Wrote 80 lines to tests\Reservations.Api.Tests\ApiFactory.cs
+       1 using Microsoft.AspNetCore.Hosting;
+       2 using Microsoft.AspNetCore.Mvc.Testing;
+       3 using Microsoft.Extensions.DependencyInjection;
+       4 using Microsoft.Extensions.DependencyInjection.Extensions;
+       5 using Microsoft.Extensions.Time.Testing;
+       6 using Npgsql;
+       7 
+       8 namespace Reservations.Api.Tests;
+       9 
+      10 /// <summary>
+     … +70 lines (ctrl+o to expand)
+
+● Write(tests\Reservations.Api.Tests\ReservationResponseTests.cs)
+  ⎿  Wrote 154 lines to
+     tests\Reservations.Api.Tests\ReservationResponseTests.cs
+       1 using System.Net;
+       2 using System.Net.Http.Json;
+       3 using System.Text.Json;
+       4 
+       5 namespace Reservations.Api.Tests;
+       6 
+       7 /// <summary>
+       8 /// The reservation detail and list responses carry the customer
+         's name, the table number and the order id,
+       9 /// so a client can show a reservation and know whether it has a
+     … +146 lines (~7 KB) (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && dotnet sln
+      RestaurantReservations.sln add --solution-folder tests
+      tests/Reservations.Api.Tests/Reser…)
+  ⎿  Project `tests\Reservations.Api.Tests\Reservations.Api.Tests.csproj` a
+     dded to the solution.
+       Determining projects to restore...
+     … +14 lines (ctrl+o to expand)
+  ⎿  Updated RestaurantReservations.sln +101 -50
+        1 -                                                              
+        2 -Microsoft Visual Studio Solution File, Format Version 12.00   
+        3 -# Visual Studio Version 17                                    
+        4 -VisualStudioVersion = 17.0.31903.59                           
+        5 -MinimumVisualStudioVersion = 10.0.40219.1                     
+        6 -Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "sr
+          -c", "{8F2D6A51-3C47-4B0E-9E1A-1D5C2B7A9001}"                  
+        7 -EndProject                                                    
+        8 -Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "
+          -tests", "{8F2D6A51-3C47-4B0E-9E1A-1D5C2B7A9002}"              
+        9 -EndProject                                                    
+       10 -Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservati
+          -ons.Domain", "src\Reservations.Domain\Reservations.Domain.cspr
+          -oj", "{3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C01}"                 
+       11 -EndProject                                                    
+       12 -Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservati
+          -ons.Infrastructure", "src\Reservations.Infrastructure\Reservat
+          -ions.Infrastructure.csproj", "{3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3
+          -B4C02}"                                                       
+       13 -EndProject                                                    
+       14 -Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservati
+          -ons.Api", "src\Reservations.Api\Reservations.Api.csproj", "{3A
+          -1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C03}"                          
+       15 -EndProject                                                    
+       16 -Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservati
+          -ons.Domain.Tests", "tests\Reservations.Domain.Tests\Reservatio
+          -ns.Domain.Tests.csproj", "{3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C0
+          -4}"                                                           
+       17 -EndProject                                                    
+       18 -Global                                                        
+       19 -        GlobalSection(SolutionConfigurationPlatforms) = preSol
+          -ution                                                         
+       20 -                Debug|Any CPU = Debug|Any CPU                 
+       21 -                Release|Any CPU = Release|Any CPU             
+       22 -        EndGlobalSection                                      
+       23 -        GlobalSection(ProjectConfigurationPlatforms) = postSol
+          -ution                                                         
+       24 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C01}.Debug|A
+          -ny CPU.ActiveCfg = Debug|Any CPU                              
+       25 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C01}.Debug|A
+          -ny CPU.Build.0 = Debug|Any CPU                                
+       26 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C01}.Release
+          -|Any CPU.ActiveCfg = Release|Any CPU                          
+       27 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C01}.Release
+          -|Any CPU.Build.0 = Release|Any CPU                            
+       28 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C02}.Debug|A
+          -ny CPU.ActiveCfg = Debug|Any CPU                              
+       29 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C02}.Debug|A
+          -ny CPU.Build.0 = Debug|Any CPU                                
+       30 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C02}.Release
+          -|Any CPU.ActiveCfg = Release|Any CPU                          
+       31 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C02}.Release
+          -|Any CPU.Build.0 = Release|Any CPU                            
+       32 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C03}.Debug|A
+          -ny CPU.ActiveCfg = Debug|Any CPU                              
+       33 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C03}.Debug|A
+          -ny CPU.Build.0 = Debug|Any CPU                                
+       34 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C03}.Release
+          -|Any CPU.ActiveCfg = Release|Any CPU                          
+       35 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C03}.Release
+          -|Any CPU.Build.0 = Release|Any CPU                            
+       36 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C04}.Debug|A
+          -ny CPU.ActiveCfg = Debug|Any CPU                              
+       37 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C04}.Debug|A
+          -ny CPU.Build.0 = Debug|Any CPU                                
+       38 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C04}.Release
+          -|Any CPU.ActiveCfg = Release|Any CPU                          
+       39 -                {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C04}.Release
+          -|Any CPU.Build.0 = Release|Any CPU                            
+       40 -        EndGlobalSection                                      
+     … +111 lines (ctrl+o to expand)
+  ⎿  (timeout 5m)
+
+● All 5 API tests pass. Checking the throwaway database is dropped, and that the
+  full backend suite still passes:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Backend done. Now regenerating the frontend types from a running Development
+  API.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && for i in
+      $(seq 1 30); do curl -sf http://localhost:5080/swagger/v1/swagger.json -o
+      /dev/null &&…)
+  ⎿  ✨ openapi-typescript 7.13.0
+     🚀 http://localhost:5080/swagger/v1/swagger.json → src/api/schema.d.ts
+      [209ms]
+  ⎿  Updated web\src\api\schema.d.ts +23 -2
+      1500              cookie?: never;
+      1501          };
+      1502          /**
+      1503 -         * Lists reservations page by page, ordered by start 
+           -time, with the customer's name and the table number.         
+      1503 +         * Lists reservations page by page, ordered by start 
+           +time, with the customer's name, the table number             
+      1504 +         *                 and the order id (null while no or
+           +der is open).                                                
+      1505           * @description Filters are optional and combine: res
+            taurant, day of the start (Europe/Kyiv) and status.
+      1506           *     `totalCount` is the number of reservations mat
+            ching the filters across all pages.
+      1507           *     Returns 404 for an unknown restaurant and 400
+            for invalid filters or paging (pageSize is at most 100).
+     ...
+      1642              path?: never;
+      1643              cookie?: never;
+      1644          };
+      1644 -        /** Gets one reservation with its status. */         
+      1645 +        /**                                                  
+      1646 +         * Gets one reservation with its status, the customer
+           +'s name, the table number and the order id                   
+      1647 +         *                 (null while no order is open).    
+      1648 +         */                                                  
+      1649          get: operations["GetReservation"];
+      1650          /**
+      1651           * Changes a reservation's table, start, duration or 
+            guest count.
+     ...
+      2801               */
+      2802              guestCount: number;
+      2803              status: components["schemas"]["ReservationStatus"
+            ];
+      2804 +            /**                                              
+      2805 +             * Format: int32                                 
+      2806 +             * @description The reservation's order, or `null
+           +` while none has been opened.                                
+      2807 +             */                                              
+      2808 +            orderId: number | null;                          
+      2809          };
+      2810          /** @description One page of results. */
+      2811          ReservationListItemPagedResponse: {
+     ...
+      2839               * @description The customer.
+      2840               */
+      2841              customerId: number;
+      2842 +            /** @description The customer's name. */         
+      2843 +            customerName: string;                            
+      2844              /**
+      2845               * Format: int32
+      2846               * @description The booked table.
+      2847               */
+     … +20 lines (ctrl+o to expand)
+  ⎿  (timeout 2m)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Types regenerated and the typecheck passes. Now the frontend. Looking at the
+  existing day-view tests and fixtures:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the frontend: API function and query key first.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src" && cat
+      >> api/reservations.ts <<'EOF'…)
+  ⎿        'reservations',
+           'list',
+           { restaurantId: filter.restaurantId, date: filter.date, status:
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated web\src\api\queryKeys.ts +1
+      12        'list',
+      13        { restaurantId: filter.restaurantId, date: filter.date, s
+          tatus: filter.status ?? null, page: filter.page, pageSize: filt
+          er.pageSize },
+      14      ] as const,
+      15 +  reservation: (id: number) => ['reservations', 'detail', id] a
+         +s const,                                                       
+      16  };
+  ⎿  Updated web\src\api\reservations.ts +14
+      39      }),
+      40    );
+      41  }
+      42 +                                                               
+      43 +export type Reservation = components['schemas']['ReservationRes
+         +ponse'];                                                       
+      44 +                                                               
+      45 +/** Completed, Cancelled and NoShow are final: nothing more can
+         + be done with the reservation. */                              
+      46 +export const FINAL_STATUSES: readonly ReservationStatus[] = ['C
+         +ompleted', 'Cancelled', 'NoShow'];                             
+      47 +                                                               
+      48 +export function isFinalStatus(status: ReservationStatus): boole
+         +an {                                                           
+      49 +  return FINAL_STATUSES.includes(status);                      
+      50 +}                                                              
+      51 +                                                               
+      52 +/** One reservation with the customer's name, the table number 
+         +and its order id (null while none is open). */                 
+      53 +export function getReservation(id: number, signal?: AbortSignal
+         +): Promise<Reservation> {                                      
+      54 +  return unwrap(apiClient.GET('/reservations/{id}', { params: {
+         + path: { id } }, signal }));                                   
+      55 +}                                                              
+
+● Now the reservation card page.
+
+● Write(web\src\features\reservation-card\ReservationCardPage.tsx)
+  ⎿  Wrote 164 lines to
+     web\src\features\reservation-card\ReservationCardPage.tsx
+       1 import type { ReactNode } from 'react';
+       2 import { Alert, Anchor, Badge, Card, Center, Group, Loader, Simp
+         leGrid, Stack, Text, Title } from '@mantine/core';
+       3 import { useQuery } from '@tanstack/react-query';
+       4 import { Link, useParams } from 'react-router';
+       5 import { getReservation, isFinalStatus, type Reservation } from
+         '../../api/reservations';
+       6 import { getRestaurant } from '../../api/restaurants';
+       7 import { queryKeys } from '../../api/queryKeys';
+       8 import { isApiError } from '../../api/errors';
+     … +156 lines (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src" && node
+      -e "
+      const fs=require('fs');…)
+  ⎿  17:export function StatusBadge({ status, size }: { status: Reservation
+     Status; size?: MantineSize }) {
+     20:    <Badge color={style.color} variant={style.variant} size={size}
+     data-status={status}>
+  ⎿  Updated web\src\features\reservation-card\ReservationCardPage.tsx +1
+     -1
+      121          </Group>
+      122          <Text size="sm" c="dimmed" mt="xs">
+      123            {r.orderId !== null
+      124 -            ? 'An order is open for this reservation.'        
+      124 +            ? 'This reservation has an order. Order details co
+          +me in a later version of this card.'                          
+      125              : 'No order has been opened for this reservation y
+           et.'}
+      126          </Text>
+      127        </Card>
+  ⎿  Updated web\src\features\reservations\StatusBadge.tsx +3 -3
+      1 -import { Badge } from '@mantine/core';                          
+      1 +import { Badge, type MantineSize } from '@mantine/core';        
+      2  import type { ReservationStatus } from '../../api/reservations';
+      3 
+      4  const statusStyle: Record<ReservationStatus, { color: string; la
+         bel: string; variant: 'light' | 'filled' | 'outline' }> = {
+     ...
+      14  }
+      15 
+      16  /** Colour-coded reservation status. */
+      17 -export function StatusBadge({ status }: { status: ReservationSt
+         -atus }) {                                                      
+      17 +export function StatusBadge({ status, size }: { status: Reserva
+         +tionStatus; size?: MantineSize }) {                            
+      18    const style = statusStyle[status];
+      19    return (
+      20 -    <Badge color={style.color} variant={style.variant} data-sta
+         -tus={status}>                                                  
+      20 +    <Badge color={style.color} variant={style.variant} size={si
+         +ze} data-status={status}>                                      
+      21        {style.label}
+      22      </Badge>
+      23    );
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src" && sed
+      -i "s/'This reservation has an order. Order details come in a later
+      version of this card…)
+  ⎿  124:            ? 'This reservation has an order.'
+  ⎿  Updated web\src\features\reservation-card\ReservationCardPage.tsx +1
+     -1
+      121          </Group>
+      122          <Text size="sm" c="dimmed" mt="xs">
+      123            {r.orderId !== null
+      124 -            ? 'This reservation has an order. Order details co
+          -me in a later version of this card.'                          
+      124 +            ? 'This reservation has an order.'                
+      125              : 'No order has been opened for this reservation y
+           et.'}
+      126          </Text>
+      127        </Card>
+
+● Now the route, and making day-view rows open the card:
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src" && node
+      -e "
+      const fs=require('fs');…)
+  ⎿  109:                <Table.Tr
+     110-                  key={r.id}
+     111-                  onClick={() => void navigate(`/reservations/${r.
+     … +16 lines (ctrl+o to expand)
+  ⎿  Updated web\src\app\AppRoutes.tsx +2
+      2  import { AppLayout } from './AppLayout';
+      3  import { RestaurantPickerPage } from '../features/restaurants/Re
+         staurantPickerPage';
+      4  import { DayViewPage } from '../features/day-view/DayViewPage';
+      5 +import { ReservationCardPage } from '../features/reservation-car
+        +d/ReservationCardPage';                                         
+      6  import { NotFoundPage } from './NotFoundPage';
+      7 
+      8  export function AppRoutes() {
+     ...
+      11        <Route element={<AppLayout />}>
+      12          <Route index element={<RestaurantPickerPage />} />
+      13          <Route path="restaurants/:restaurantId/day" element={<D
+          ayViewPage />} />
+      14 +        <Route path="reservations/:reservationId" element={<Res
+         +ervationCardPage />} />                                        
+      15          <Route path="*" element={<NotFoundPage />} />
+      16        </Route>
+      17      </Routes>
+  ⎿  Updated web\src\features\day-view\DayReservationList.tsx +15 -3
+      1 -import { Center, Group, Loader, NativeSelect, Pagination, Segmen
+        -tedControl, Stack, Table, Text } from '@mantine/core';          
+      1 +import { Anchor, Center, Group, Loader, NativeSelect, Pagination
+        +, SegmentedControl, Stack, Table, Text } from '@mantine/core';  
+      2  import { useQuery } from '@tanstack/react-query';
+      3 +import { Link, useNavigate } from 'react-router';               
+      4  import {
+      5    listDayReservations,
+      6    RESERVATION_STATUSES,
+     ...
+      39  }
+      40 
+      41  function ReservationPage({ filter, onPageChange, onPageSizeChan
+          ge }: Omit<Props, 'onStatusChange'>) {
+      42 +  const navigate = useNavigate();                              
+      43    const reservations = useQuery({
+      44      queryKey: queryKeys.dayReservations(filter),
+      45      queryFn: ({ signal }) => listDayReservations(filter, signal
+          ),
+     ...
+      106              </Table.Thead>
+      107              <Table.Tbody>
+      108                {items.map((r) => (
+      107 -                <Table.Tr key={r.id}>                         
+      109 +                <Table.Tr                                     
+      110 +                  key={r.id}                                  
+      111 +                  onClick={() => void navigate(`/reservations/
+          +${r.id}`)}                                                    
+      112 +                  style={{ cursor: 'pointer' }}               
+      113 +                  data-testid={`reservation-row-${r.id}`}     
+      114 +                >                                             
+      115                    <Table.Td style={{ whiteSpace: 'nowrap' }}>
+      116                      {formatTime(r.startsAt)}–{formatTime(r.end
+           sAt)}
+      117                    </Table.Td>
+      118                    <Table.Td>#{r.tableNumber}</Table.Td>
+      112 -                  <Table.Td>{r.customerName}</Table.Td>       
+      119 +                  <Table.Td>                                  
+      120 +                    {/* The row is clickable; the link makes t
+          +he card reachable by keyboard and opens in a new tab. */}     
+      121 +                    <Anchor component={Link} to={`/reservation
+          +s/${r.id}`} c="inherit" onClick={(e) => e.stopPropagation()}> 
+      122 +                      {r.customerName}                        
+      123 +                    </Anchor>                                 
+      124 +                  </Table.Td>                                 
+      125                    <Table.Td>{r.guestCount}</Table.Td>
+      126                    <Table.Td>{formatDuration(r.durationMinutes)
+           }</Table.Td>
+      127                    <Table.Td>
+
+● Typecheck passes. Now the tests: a card test file, and a row-click test in the
+  day view.
+
+● Write(web\src\features\reservation-card\ReservationCardPage.test.tsx)
+  ⎿  Wrote 190 lines to
+     web\src\features\reservation-card\ReservationCardPage.test.tsx
+       1 import { screen, within } from '@testing-library/react';
+       2 import userEvent from '@testing-library/user-event';
+       3 import { http, HttpResponse } from 'msw';
+       4 import { describe, expect, it } from 'vitest';
+       5 import { apiUrl, server } from '../../test/server';
+       6 import { renderApp } from '../../test/render';
+       7 
+       8 const kyiv = { id: 1, name: 'Smak Kyiv', address: 'Sobornyi St, 
+         44, Kyiv', openTime: '18:00:00', closeTime: '02:00:00', closesAf
+         terMidnight: true };
+     … +182 lines (ctrl+o to expand)
+
+● Tidying a few things in that test before running it:
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src" && node
+      -e "
+      const fs=require('fs');…)
+  ⎿   RUN  v5.1.2 C:/Programs/study/Restaurant Chain Reservations.API/web
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\day-view\DayViewPage.test.tsx +1 -1
+      10 
+      11  const row = (over: Partial<Record<string, unknown>>) => ({
+      12    id: 1, restaurantId: 1, customerId: 1, customerName: 'Olena K
+          ovalenko', tableId: 1, tableNumber: 1,
+      13 -  startsAt: '2026-12-10T18:00:00', endsAt: '2026-12-10T20:00:00
+         -', durationMinutes: 120, guestCount: 2, status: 'Created',     
+      13 +  startsAt: '2026-12-10T18:00:00', endsAt: '2026-12-10T20:00:00
+         +', durationMinutes: 120, guestCount: 2, status: 'Created', orde
+         +rId: null,                                                     
+      14    ...over,
+      15  });
+      16 
+  ⎿  Updated web\src\features\reservation-card\ReservationCardPage.test.tsx
+     +8 -10
+      14    ...over,
+      15  });
+      16 
+      17 -const row = (over: Partial<Record<string, unknown>> = {}) => { 
+      18 -  const { tableNumber, customerName, ...rest } = reservation(ov
+         -er);                                                           
+      19 -  return { ...rest, tableNumber, customerName };               
+      20 -};                                                             
+      17 +/** A day-view list item for the same reservation (the list has
+         + the same fields, in another order). */                        
+      18 +const row = (over: Partial<Record<string, unknown>> = {}) => re
+         +servation(over);                                               
+      19 
+      22 -function serve(detail: unknown, status = 200) {                
+      20 +/** Serves restaurant 1 and `detail` at its id; any other reser
+         +vation id is a 404. */                                         
+      21 +function serve(detail: ReturnType<typeof reservation>) {       
+      22    server.use(
+      23      http.get(apiUrl('/restaurants/1'), () => HttpResponse.json(
+          kyiv)),
+      24      http.get(apiUrl('/reservations/:id'), ({ params }) =>
+      26 -      status === 200 && Number(params.id) === (detail as { id: 
+         -number }).id                                                   
+      25 +      Number(params.id) === detail.id                          
+      26          ? HttpResponse.json(detail)
+      27          : HttpResponse.json(
+      29 -            { status: status === 200 ? 404 : status, title: 'No
+         -t found', detail: `Reservation with id '${String(params.id)}' w
+         -as not found.`, traceId: 'trace-1' },                          
+      30 -            { status: status === 200 ? 404 : status },         
+      28 +            { status: 404, title: 'Not found', detail: `Reserva
+         +tion with id '${String(params.id)}' was not found.` },         
+      29 +            { status: 404 },                                   
+      30            ),
+      31      ),
+      32    );
+     ...
+      58      expect(field('Time')).toHaveTextContent('19:00–20:30');
+      59      expect(field('Time')).not.toHaveTextContent('next day');
+      60      expect(field('Duration')).toHaveTextContent('1h 30m');
+      62 -    expect(screen.getByRole('heading', { name: 'Reservation #12
+         -' }).closest('div')!.parentElement!.querySelector('[data-status
+         -]'))                                                           
+      63 -      .toHaveAttribute('data-status', 'Confirmed');            
+      61 +    expect(screen.getByText('Confirmed').closest('[data-status]
+         +')).toHaveAttribute('data-status', 'Confirmed');               
+      62    });
+      63 
+      64    it("opens from the customer link in a row, too", async () =>
+          {
+  ⎿  (timeout 3m)
+
+● All 14 card tests pass. Removing a helper that ended up trivial, then running
+  the full frontend suite, typecheck and build:
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && node -e "
+      const fs=require('fs');const
+      p='src/features/reservation-card/ReservationCardPage.test…)
+  ⎿  - Using dynamic import() to code-split the application
+     - Use build.rolldownOptions.output.codeSplitting to improve chunking:
+     https://rolldown.rs/reference/OutputOptions.codeSplitting
+     … +11 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\reservation-card\ReservationCardPage.test.tsx
+     +2 -5
+      14    ...over,
+      15  });
+      16 
+      17 -/** A day-view list item for the same reservation (the list has
+         - the same fields, in another order). */                        
+      18 -const row = (over: Partial<Record<string, unknown>> = {}) => re
+         -servation(over);                                               
+      19 -                                                               
+      17  /** Serves restaurant 1 and `detail` at its id; any other reser
+          vation id is a 404. */
+      18  function serve(detail: ReturnType<typeof reservation>) {
+      19    server.use(
+     ...
+      37      serve(reservation());
+      38      server.use(
+      39        http.get(apiUrl('/reservations'), () =>
+      43 -        HttpResponse.json({ items: [row()], page: 1, pageSize: 
+         -20, totalCount: 1 }),                                          
+      40 +        HttpResponse.json({ items: [reservation()], page: 1, pa
+         +geSize: 20, totalCount: 1 }),                                  
+      41        ),
+      42      );
+      43      const user = userEvent.setup();
+     ...
+      62      serve(reservation());
+      63      server.use(
+      64        http.get(apiUrl('/reservations'), () =>
+      68 -        HttpResponse.json({ items: [row()], page: 1, pageSize: 
+         -20, totalCount: 1 }),                                          
+      65 +        HttpResponse.json({ items: [reservation()], page: 1, pa
+         +geSize: 20, totalCount: 1 }),                                  
+      66        ),
+      67      );
+      68      const user = userEvent.setup();
+  ⎿  (timeout 5m)
+
+● Everything passes. A quick check against the real API running with the seed
+  data:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Works against real data. Stopping the API, then updating the plan and README.
+
+● Stop Task
+  ⎿  cd "/c/Programs/study/Restaurant Chain Reservations.API" && dotnet run
+     --project src/Reservations.Api --no-build >
+     "C:/Users/tryha/AppData/Local/Temp/claude/s/4… · stopped
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && node -e "
+      const fs=require('fs');…)
+  ⎿  - [x] The API returns the new fields on the detail and list endpoints.
+      Existing clients are unaffected, and backend tests pass.
+     - [x] The regenerated types are committed.
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated README.md +3
+      57  dotnet run --project src/Reservations.Api      # Development; n
+          eeds Postgres on localhost:5432, e.g. `docker compose up db`
+      58  ```
+      59 
+      60 +The API tests (`tests/Reservations.Api.Tests`) run the API in m
+         +emory against a throwaway database, created and dropped on each
+         + run, on the Postgres server at localhost:5432 (`docker compose
+         + up -d db`). Set `RESERVATIONS_TEST_DB` to an Npgsql connection
+         + string without a database to use another server. When no serve
+         +r answers, these tests are skipped.                            
+      61 +                                                               
+      62  Add a migration:
+      63 
+      64  ```bash
+     ...
+      90  | `src/Reservations.Infrastructure` | `AppDbContext`, Fluent co
+          nfigurations, migrations |
+      91  | `src/Reservations.Api` | Controllers, request/response record
+          s, ProblemDetails error handling, Swagger |
+      92  | `tests/Reservations.Domain.Tests` | xUnit tests for the domai
+          n |
+      93 +| `tests/Reservations.Api.Tests` | xUnit tests of HTTP response
+         +s, against a throwaway Postgres database |                     
+      94  | `web` | Admin web UI (React + Vite) and its nginx image |
+      95  | `scripts` | `seed.sql` (demo data) and `seed.sh` (the `seed`
+          service entry point) |
+      96 
+  ⎿  Updated plans\restaurant-admin-web-ui.md +6 -6
+       93 
+       94  ### Acceptance criteria
+       95 
+       96 -- [ ] The API returns the new fields on the detail and list en
+          -dpoints. Existing clients are unaffected, and backend tests pa
+          -ss.                                                           
+       97 -- [ ] The regenerated types are committed.                    
+       98 -- [ ] Clicking a row navigates to the card, and the card shows
+          - every listed field.                                          
+       99 -- [ ] A "has order" indicator reflects `orderId`.             
+      100 -- [ ] The back link returns to the correct restaurant and date
+          -.                                                             
+      101 -- [ ] A 404 shows a not-found screen with a link back.        
+       96 +- [x] The API returns the new fields on the detail and list en
+          +dpoints. Existing clients are unaffected, and backend tests pa
+          +ss.                                                           
+       97 +- [x] The regenerated types are committed.                    
+       98 +- [x] Clicking a row navigates to the card, and the card shows
+          + every listed field.                                          
+       99 +- [x] A "has order" indicator reflects `orderId`.             
+      100 +- [x] The back link returns to the correct restaurant and date
+          +.                                                             
+      101 +- [x] A 404 shows a not-found screen with a link back.        
+      102 
+      103  ---
+      104 
+
+● I finished Phase 4: you can now click a reservation in the day view to open a
+  read-only reservation card. All tests pass: 208 domain tests, 5 new API tests
+  and 86 frontend tests. The frontend build succeeds. Nothing is committed yet,
+  and neither were phases 1–3.
+
+  Backend
+  - The single-reservation response now includes customerName, tableNumber and
+    orderId. orderId is null while the reservation has no order. Create, edit,
+    confirm, cancel and no-show return the same fields, because they share that
+    response.
+  - Each row in the reservation list now includes orderId too. The new fields
+    are additions only, so existing clients don't break.
+  - I checked the API against your seeded database: Completed reservations show
+    their orderId, and an unknown id still returns 404.
+
+  API tests
+  There were only domain tests before, so I added a test project,
+  tests/Reservations.Api.Tests. It runs the API in memory against a temporary
+  database on your local Postgres, and deletes the database afterwards. The
+  clock is fixed so a test can open an order on the booking's own day. The tests
+  check:
+  - the new fields on the single reservation, before and after an order is
+    opened;
+  - the fields on the create and confirm responses;
+  - orderId on list rows, with and without an order;
+  - that an unknown id still returns 404.
+
+  If Postgres isn't running, these tests are skipped instead of failing. The
+  README explains how to run them.
+
+  Frontend
+  - I regenerated the API types (web/src/api/schema.d.ts) from the running API.
+  - Clicking a day-view row opens /reservations/:id. The customer name in each
+    row is also a link, so the card can be reached with the keyboard or opened
+    in a new tab.
+  - The card shows the restaurant name and address, table, customer, date, start
+    and end time, duration, guest count and status. An end time after midnight
+    is marked "(next day)".
+  - An order badge shows "Order #N" or "No order", based on orderId.
+  - The back link returns to the day view for the reservation's restaurant and
+    start date.
+  - Completed, Cancelled and No-show reservations show a "read-only" notice.
+  - An unknown id, or one that isn't a number, shows "Reservation not found"
+    with a link back. Other load errors show the trace id and a Retry button.
+  - There are 14 new tests in
+    web/src/features/reservation-card/ReservationCardPage.test.tsx.
+
+  I ticked Phase 4 in plans/restaurant-admin-web-ui.md. One item, "regenerated
+  types are committed", will only be true once you commit.
+
+  The api and web containers that are running now still have the old code. Run
+  docker compose up --build to try the card at http://localhost:3000.
+
+✻ Crunched for 5m 42s · done 8:11 PM
+
+※ recap: You're building the admin web UI phase by phase, and Phase 4 (the read-only reservation card plus the new backend fields) is done with all tests passing. Next, run `docker compose up --build` to try it, then commit. (turn off recaps in /config)

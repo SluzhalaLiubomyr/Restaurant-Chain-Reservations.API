@@ -1,0 +1,16 @@
+import type { DayReservationsFilter } from './reservations';
+
+/** TanStack Query keys, built in one place so invalidation stays consistent. */
+export const queryKeys = {
+  restaurants: () => ['restaurants'] as const,
+  restaurant: (id: number) => ['restaurants', id] as const,
+  /** Prefix of every reservation list; invalidate this after a reservation changes. */
+  reservationLists: () => ['reservations', 'list'] as const,
+  dayReservations: (filter: DayReservationsFilter) =>
+    [
+      'reservations',
+      'list',
+      { restaurantId: filter.restaurantId, date: filter.date, status: filter.status ?? null, page: filter.page, pageSize: filter.pageSize },
+    ] as const,
+  reservation: (id: number) => ['reservations', 'detail', id] as const,
+};
