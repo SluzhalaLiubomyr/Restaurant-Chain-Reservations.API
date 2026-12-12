@@ -273,3 +273,19 @@ export function bookableDateRange(now: LocalDateTime, hours?: OpeningHours): { m
 export function isDateInRange(date: IsoDate, range: { minDate: IsoDate; maxDate: IsoDate }): boolean {
   return date >= range.minDate && date <= range.maxDate;
 }
+
+/**
+ * The day whose opening a start belongs to, and the start as minutes from that day's midnight (the form the
+ * start-time picker uses). For a restaurant that closes after midnight, a start in the small hours before
+ * closing belongs to the evening before: 01:00 on the 11th is the 10th's opening, 25 × 60 minutes in.
+ */
+export function openingDayOf(startsAt: LocalDateTime, hours: OpeningHours): { date: IsoDate; offsetMinutes: number } {
+  const date = datePart(startsAt);
+  const minutes = minutesOfDay(startsAt.slice(11));
+  const window = openingWindow(hours);
+  const morningClose = window.closesAt - MINUTES_PER_DAY;
+  if (!window.aroundTheClock && morningClose > 0 && minutes < morningClose && minutes < window.opensAt) {
+    return { date: addDays(date, -1), offsetMinutes: minutes + MINUTES_PER_DAY };
+  }
+  return { date, offsetMinutes: minutes };
+}

@@ -21,4 +21,9 @@ public sealed class AvailableTablesQuery
     /// <summary>Number of guests, at least 1.</summary>
     [Required, Range(1, int.MaxValue)]
     public int? Guests { get; init; }
+
+    /// <summary>Optional. A reservation to leave out, e.g. the one being edited, so that its own current slot
+    /// does not hide its table.</summary>
+    [Range(1, int.MaxValue)]
+    public int? ExcludeReservationId { get; init; }
 }

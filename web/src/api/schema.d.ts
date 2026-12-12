@@ -17,6 +17,8 @@ export interface paths {
          *     that overlaps the slot or comes within 15 minutes of it. The list is empty when the slot does not fit
          *     inside the opening hours (overnight hours included), or when it starts in the past or more than 30 days
          *     ahead. The same rules apply as when booking, so every returned table can be booked for this slot.
+         *     When editing a reservation, pass its id as `excludeReservationId`: its own current slot is then
+         *     ignored, as it is when the edit is saved, so it can keep its table or shift slightly within its slot.
          */
         get: {
             parameters: {
@@ -32,6 +34,11 @@ export interface paths {
                     Duration?: number;
                     /** @description Number of guests, at least 1. */
                     Guests: number;
+                    /**
+                     * @description Optional. A reservation to leave out, e.g. the one being edited, so that its own current slot
+                     *                 does not hide its table.
+                     */
+                    ExcludeReservationId?: number;
                 };
                 header?: never;
                 path: {

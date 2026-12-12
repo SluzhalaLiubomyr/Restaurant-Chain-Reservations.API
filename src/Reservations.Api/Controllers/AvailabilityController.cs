@@ -20,6 +20,8 @@ public sealed class AvailabilityController(AppDbContext db, TimeProvider clock) 
     /// that overlaps the slot or comes within 15 minutes of it. The list is empty when the slot does not fit
     /// inside the opening hours (overnight hours included), or when it starts in the past or more than 30 days
     /// ahead. The same rules apply as when booking, so every returned table can be booked for this slot.
+    /// When editing a reservation, pass its id as <c>excludeReservationId</c>: its own current slot is then
+    /// ignored, as it is when the edit is saved, so it can keep its table or shift slightly within its slot.
     /// </remarks>
     /// <param name="restaurantId">Restaurant id.</param>
     /// <param name="query">Date, time, optional duration (default 120 min) and guest count.</param>
@@ -39,6 +41,7 @@ public sealed class AvailabilityController(AppDbContext db, TimeProvider clock) 
             ? TimeSpan.FromMinutes(minutes)
             : ReservationRules.DefaultDuration;
         var guests = query.Guests!.Value;
+        var excludeId = query.ExcludeReservationId ?? 0;
 
         var tables = await db.Tables.AsNoTracking()
             .Where(t => t.RestaurantId == restaurantId && t.Seats >= guests)
@@ -52,7 +55,8 @@ public sealed class AvailabilityController(AppDbContext db, TimeProvider clock) 
             : await db.Reservations.AsNoTracking()
                 .Where(r => r.RestaurantId == restaurantId
                             && (r.Status == ReservationStatus.Created || r.Status == ReservationStatus.Confirmed)
-                            && r.StartsAt > windowStart && r.StartsAt < windowEnd)
+                            && r.StartsAt > windowStart && r.StartsAt < windowEnd
+                            && r.Id != excludeId)
                 .ToListAsync(ct);
 
         var available = ReservationRules.FindAvailableTables(

@@ -4,6 +4,7 @@ import {
   availableReservationActions,
   canCancel,
   canConfirm,
+  canEdit,
   canMarkNoShow,
   hasStarted,
   type ReservationAction,
@@ -93,5 +94,47 @@ describe('hasStarted', () => {
     expect(hasStarted({ startsAt: '2026-12-10T19:00:00.5' }, '2026-12-10T19:00:00.400')).toBe(false);
     expect(hasStarted({ startsAt: '2026-12-10T19:00:00.5' }, '2026-12-10T19:00:00.500')).toBe(true);
     expect(hasStarted({ startsAt: '2026-12-10T19:00' }, AT)).toBe(true);
+  });
+});
+
+describe('canEdit', () => {
+  /** Whether editing is allowed, for every status × time × order combination, written out in full. */
+  const editable: Record<ReservationStatus, Record<When, { noOrder: boolean; withOrder: boolean }>> = {
+    Created: {
+      before: { noOrder: true, withOrder: false },
+      at: { noOrder: false, withOrder: false },
+      after: { noOrder: false, withOrder: false },
+    },
+    Confirmed: {
+      before: { noOrder: true, withOrder: false },
+      at: { noOrder: false, withOrder: false },
+      after: { noOrder: false, withOrder: false },
+    },
+    Completed: {
+      before: { noOrder: false, withOrder: false },
+      at: { noOrder: false, withOrder: false },
+      after: { noOrder: false, withOrder: false },
+    },
+    Cancelled: {
+      before: { noOrder: false, withOrder: false },
+      at: { noOrder: false, withOrder: false },
+      after: { noOrder: false, withOrder: false },
+    },
+    NoShow: {
+      before: { noOrder: false, withOrder: false },
+      at: { noOrder: false, withOrder: false },
+      after: { noOrder: false, withOrder: false },
+    },
+  };
+
+  const editCases = (Object.keys(editable) as ReservationStatus[]).flatMap((status) =>
+    (Object.keys(times) as When[]).flatMap((when) =>
+      (['noOrder', 'withOrder'] as const).map((order) => ({ status, when, order, allowed: editable[status][when][order] })),
+    ),
+  );
+
+  it.each(editCases)('$status, $when the start, $order → $allowed', ({ status, when, order, allowed }) => {
+    const r = { status, startsAt: START, orderId: order === 'withOrder' ? 31 : null };
+    expect(canEdit(r, times[when])).toBe(allowed);
   });
 });

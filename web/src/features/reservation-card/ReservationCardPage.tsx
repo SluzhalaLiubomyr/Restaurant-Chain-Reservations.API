@@ -154,7 +154,7 @@ function BackToRestaurants() {
   );
 }
 
-function ReservationNotFound() {
+export function ReservationNotFound() {
   return (
     <Stack align="center" mt="xl">
       <Title order={2}>Reservation not found</Title>

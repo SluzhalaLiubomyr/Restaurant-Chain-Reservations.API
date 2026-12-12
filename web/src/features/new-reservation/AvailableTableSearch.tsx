@@ -27,6 +27,7 @@ import {
   isDateInRange,
   MAX_DURATION_MINUTES,
   MIN_DURATION_MINUTES,
+  openingDayOf,
   SLOT_STEP_MINUTES,
   startTimeSlots,
   type IsoDate,
@@ -65,22 +66,50 @@ type Props = {
    * cleared or searched again, so a choice never outlives the availability it was made from.
    */
   onSelect?: (selection: TableSelection | null) => void;
+  /** Values to start from instead of the defaults, e.g. the reservation being edited. Overrides `initialDate`. */
+  initial?: { startsAt: string; durationMinutes: number; guests: number };
+  /** The reservation being edited: its own slot is ignored by the search, so it can keep its table. */
+  excludeReservationId?: number;
 };
+
+/** The form's starting state: the defaults on `initialDate`, or the `initial` values when given. */
+function startingValues(restaurant: Restaurant, initialDate: IsoDate, initial: Props['initial']) {
+  if (!initial) {
+    return { date: initialDate, offset: null, durationChoice: String(DEFAULT_DURATION_MINUTES), customDuration: DEFAULT_DURATION_MINUTES, guests: 2 };
+  }
+  const day = openingDayOf(initial.startsAt, restaurant);
+  const preset = (DURATION_PRESETS as readonly number[]).includes(initial.durationMinutes);
+  return {
+    date: day.date,
+    offset: day.offsetMinutes,
+    durationChoice: preset ? String(initial.durationMinutes) : CUSTOM,
+    customDuration: initial.durationMinutes,
+    guests: initial.guests,
+  };
+}
 
 /**
  * Step one of booking: date, start time, duration and guests, then the tables that are free for that slot.
  * Changing any input clears the results, so nothing is ever picked from stale availability.
  */
-export function AvailableTableSearch({ restaurant, initialDate, selectedTableId = null, onSelect }: Props) {
+export function AvailableTableSearch({
+  restaurant,
+  initialDate,
+  selectedTableId = null,
+  onSelect,
+  initial,
+  excludeReservationId,
+}: Props) {
   const now = useKyivNow();
   const range = bookableDateRange(now, restaurant);
+  const [start] = useState(() => startingValues(restaurant, initialDate, initial));
 
-  const [date, setDate] = useState<IsoDate>(() => (isDateInRange(initialDate, range) ? initialDate : range.minDate));
+  const [date, setDate] = useState<IsoDate>(() => (isDateInRange(start.date, range) ? start.date : range.minDate));
   /** The chosen start as minutes from midnight of `date`, so it survives a change of day or duration when still valid. */
-  const [offset, setOffset] = useState<number | null>(null);
-  const [durationChoice, setDurationChoice] = useState<string>(String(DEFAULT_DURATION_MINUTES));
-  const [customDuration, setCustomDuration] = useState<number | string>(DEFAULT_DURATION_MINUTES);
-  const [guests, setGuests] = useState<number | string>(2);
+  const [offset, setOffset] = useState<number | null>(start.offset);
+  const [durationChoice, setDurationChoice] = useState<string>(start.durationChoice);
+  const [customDuration, setCustomDuration] = useState<number | string>(start.customDuration);
+  const [guests, setGuests] = useState<number | string>(start.guests);
   const [submitted, setSubmitted] = useState<AvailableTablesSearch | null>(null);
 
   const duration = durationChoice === CUSTOM ? customDuration : Number(durationChoice);
@@ -98,7 +127,7 @@ export function AvailableTableSearch({ restaurant, initialDate, selectedTableId 
 
   const search: AvailableTablesSearch | null =
     dateValid && slot && durationValid && guestsValid
-      ? { restaurantId: restaurant.id, startsAt: slot.startsAt, durationMinutes: duration, guests }
+      ? { restaurantId: restaurant.id, startsAt: slot.startsAt, durationMinutes: duration, guests, excludeReservationId }
       : null;
 
   /** Every input goes through this, so any change drops the results of the previous search. */

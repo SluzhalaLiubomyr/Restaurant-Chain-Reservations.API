@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Group, Modal, Text } from '@mantine/core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import {
   cancelReservation,
   confirmReservation,
@@ -10,7 +11,7 @@ import {
 import { queryKeys } from '../../api/queryKeys';
 import { isApiError } from '../../api/errors';
 import { notifyError, notifySuccess } from '../../components/notifyError';
-import { availableReservationActions, type ReservationAction } from '../../lib/reservationRules';
+import { availableReservationActions, canEdit, type ReservationAction } from '../../lib/reservationRules';
 import { formatDate, formatTime, datePart } from '../../lib/time';
 import { useKyivNow } from '../../lib/useKyivNow';
 
@@ -67,7 +68,7 @@ const actions: Record<ReservationAction, ActionSpec> = {
 const CONFLICT_MESSAGE =
   'This reservation was changed elsewhere at the same time. It has been reloaded; check it and try again.';
 
-/** The status actions the reservation's status, start time and order allow right now. */
+/** The status actions, and Edit, that the reservation's status, start time and order allow right now. */
 export function ReservationActions({ reservation }: { reservation: Reservation }) {
   const now = useKyivNow();
   const queryClient = useQueryClient();
@@ -94,7 +95,8 @@ export function ReservationActions({ reservation }: { reservation: Reservation }
   });
 
   const available = availableReservationActions(reservation, now);
-  if (available.length === 0) return null;
+  const editable = canEdit(reservation, now);
+  if (available.length === 0 && !editable) return null;
 
   const busy = mutation.isPending;
   const start = (action: ReservationAction) => {
@@ -119,6 +121,16 @@ export function ReservationActions({ reservation }: { reservation: Reservation }
             {actions[action].label}
           </Button>
         ))}
+        {editable &&
+          (busy ? (
+            <Button variant="default" disabled>
+              Edit
+            </Button>
+          ) : (
+            <Button component={Link} to={`/reservations/${reservation.id}/edit`} variant="default">
+              Edit
+            </Button>
+          ))}
       </Group>
 
       <Modal

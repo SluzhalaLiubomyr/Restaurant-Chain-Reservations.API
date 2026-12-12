@@ -1,0 +1,462 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+▎ As we enter the new year, take a moment to review your privacy settings in Claude. You can update them anytime.
+▎ https://claude.ai/settings/data-privacy-controls
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 7                                
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now let me read the existing frontend code relevant to this phase.
+
+  Searched for 1 pattern, ran 7 shell commands (ctrl+o to expand)
+
+● Writing phase 7: picking a table from the search results, a customer picker,
+  the guest count cap, a summary, and booking. Next I'm adding the API
+  functions.
+
+● Write(web\src\api\customers.ts)
+  ⎿  Wrote 17 lines to web\src\api\customers.ts
+       1 import { apiClient, unwrap } from './client';
+       2 import type { components } from './schema';
+       3 
+       4 export type Customer = components['schemas']['CustomerResponse']
+         ;
+       5 export type CustomerPage = components['schemas']['CustomerRespon
+         sePagedResponse'];
+       6 
+       7 export const CUSTOMER_SEARCH_PAGE_SIZE = 10;
+       8 
+     … +9 lines (ctrl+o to expand)
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Update(web\src\api\queryKeys.ts)
+  ⎿  Added 1 line
+      14        { restaurantId: filter.restaurantId, date: filter.date, s
+          tatus: filter.status ?? null, page: filter.page, pageSize: filt
+          er.pageSize },
+      15      ] as const,
+      16    reservation: (id: number) => ['reservations', 'detail', id] a
+          s const,
+      17 +  customerSearch: (search: string) => ['customers', 'search', s
+         +earch] as const,                                               
+      18    availableTables: (search: AvailableTablesSearch) =>
+      19      [
+      20        'availability',
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now making the search results selectable.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain
+      Reservations.API/web/src/features/new-reservation" && node - <<'EOF'
+      const fs=require('fs');const p='AvailableTableSearch…)
+  ⎿  Updated web\src\features\new-reservation\AvailableTableSearch.tsx +56
+     -10
+      14  } from '@mantine/core';
+      15  import { DatePickerInput } from '@mantine/dates';
+      16  import { skipToken, useQuery } from '@tanstack/react-query';
+      17 -import { searchAvailableTables, type AvailableTablesSearch } fr
+         -om '../../api/availability';                                   
+      17 +import { searchAvailableTables, type AvailableTablesSearch, typ
+         +e Table as FreeTable } from '../../api/availability';          
+      18  import { queryKeys } from '../../api/queryKeys';
+      19  import { isApiError } from '../../api/errors';
+      20  import type { Restaurant } from '../../api/restaurants';
+     ...
+      44  const isWhole = (value: number | string, min: number, max: numb
+          er): value is number =>
+      45    typeof value === 'number' && Number.isInteger(value) && value
+           >= min && value <= max;
+      46 
+      47 +/** A free table chosen from the results, with the search it wa
+         +s found by. */                                                 
+      48 +export type TableSelection = {                                 
+      49 +  table: FreeTable;                                            
+      50 +  search: AvailableTablesSearch;                               
+      51 +  /** The selected day; an after-midnight start belongs to it a
+         +lthough its `startsAt` is on the next date. */                 
+      52 +  date: IsoDate;                                               
+      53 +  /** e.g. "19:30", or "01:00 (after midnight)". */            
+      54 +  timeLabel: string;                                           
+      55 +};                                                             
+      56 +                                                               
+      57  type Props = {
+      58    restaurant: Restaurant;
+      59    /** The day to start on, e.g. the day view's day. A day outsi
+          de the bookable range falls back to the first bookable day. */
+      60    initialDate: IsoDate;
+      61 +  /** The chosen table's id, highlighted in the results. */    
+      62 +  selectedTableId?: number | null;                             
+      63 +  /**                                                          
+      64 +   * Makes the results choosable. Called with the chosen table,
+         + and with null whenever the results are                        
+      65 +   * cleared or searched again, so a choice never outlives the 
+         +availability it was made from.                                 
+      66 +   */                                                          
+      67 +  onSelect?: (selection: TableSelection | null) => void;       
+      68  };
+      69 
+      70  /**
+      71   * Step one of booking: date, start time, duration and guests,
+          then the tables that are free for that slot.
+      72   * Changing any input clears the results, so nothing is ever pi
+          cked from stale availability.
+      73   */
+      57 -export function AvailableTableSearch({ restaurant, initialDate 
+         -}: Props) {                                                    
+      74 +export function AvailableTableSearch({ restaurant, initialDate,
+         + selectedTableId = null, onSelect }: Props) {                  
+     … +92 lines (ctrl+o to expand)
+
+● Write(web\src\features\new-reservation\CustomerPicker.tsx)
+  ⎿  Wrote 110 lines to web\src\features\new-reservation\CustomerPicker.tsx
+       1 import { useState } from 'react';
+       2 import { Button, Group, Loader, Select, Stack, Text } from '@man
+         tine/core';
+       3 import { useDebouncedValue } from '@mantine/hooks';
+       4 import { keepPreviousData, skipToken, useQuery } from '@tanstack
+         /react-query';
+       5 import { searchCustomers, type Customer } from '../../api/custom
+         ers';
+       6 import { queryKeys } from '../../api/queryKeys';
+       7 import { describeError } from '../../api/errors';
+     … +103 lines (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Update(web\src\components\notifyError.tsx)
+  ⎿  Added 6 lines, removed 2 lines
+       7   * a situation-specific text for 409 (`conflictMessage`), a gen
+          eric text for network and 5xx errors,
+       8   * and the traceId in small print.
+       9   */
+      10 -export function notifyError(error: unknown, options: { title?: 
+         -string; conflictMessage?: string } = {}) {                     
+      10 +export function notifyError(                                   
+      11 +  error: unknown,                                              
+      12 +  options: { title?: string; conflictMessage?: string; /** Repl
+         +aces the text derived from the error. */ message?: string } = {
+         +},                                                             
+      13 +) {                                                            
+      14    const conflict = isApiError(error) && error.isConflict;
+      12 -  const message = conflict && options.conflictMessage ? options
+         -.conflictMessage : describeError(error);                       
+      15 +  const message =                                              
+      16 +    options.message ?? (conflict && options.conflictMessage ? o
+         +ptions.conflictMessage : describeError(error));                
+      17    const traceId = isApiError(error) ? error.traceId : undefined
+          ;
+      18    notifications.show({
+      19      color: conflict ? 'orange' : 'red',
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now writing the booking step (customer, guests, summary, submit) and wiring it
+  into the page.
+
+● Write(web\src\features\new-reservation\BookingSummary.tsx)
+  ⎿  Wrote 44 lines to web\src\features\new-reservation\BookingSummary.tsx
+       1 import { Table, Text } from '@mantine/core';
+       2 import type { Customer } from '../../api/customers';
+       3 import type { Restaurant } from '../../api/restaurants';
+       4 import { formatDate, formatDuration } from '../../lib/time';
+       5 import type { TableSelection } from './AvailableTableSearch';
+       6 
+       7 /** Everything that will be booked, shown before the admin confi
+         rms. */
+       8 export function BookingSummary({
+       9   restaurant,
+     … +35 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the booking step component.
+
+● Write(web\src\features\new-reservation\BookReservation.tsx)
+  ⎿  Wrote 146 lines to
+     web\src\features\new-reservation\BookReservation.tsx
+       1 import { useState } from 'react';
+       2 import { Button, Card, Group, NumberInput, Stack, Title } from '
+         @mantine/core';
+       3 import { useMutation, useQueryClient } from '@tanstack/react-que
+         ry';
+       4 import { useNavigate } from 'react-router';
+       5 import type { Customer } from '../../api/customers';
+       6 import { createReservation, type NewReservation } from '../../ap
+         i/reservations';
+       7 import type { Restaurant } from '../../api/restaurants';
+     … +139 lines (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain
+      Reservations.API/web/src/features/new-reservation" && node - <<'EOF'
+      const fs=require('fs');const p='NewReservationPage.t…)
+  ⎿  Updated web\src\features\new-reservation\NewReservationPage.tsx +32 -3
+       1  import { Anchor, Card, Center, Loader, Stack, Text, Title } fro
+          m '@mantine/core';
+       2 -import { useQuery } from '@tanstack/react-query';              
+       2 +import { useState } from 'react';                              
+       3 +import { useQuery, useQueryClient } from '@tanstack/react-query
+         +';                                                             
+       4  import { Link, useParams, useSearchParams } from 'react-router'
+          ;
+       5  import { getRestaurant } from '../../api/restaurants';
+       6  import { queryKeys } from '../../api/queryKeys';
+       7  import { isApiError } from '../../api/errors';
+       8  import { ErrorState } from '../../components/ErrorState';
+       9  import { formatOpeningHours, isIsoDate, todayInKyiv } from '../
+          ../lib/time';
+       9 -import { AvailableTableSearch } from './AvailableTableSearch'; 
+      10 +import type { Customer } from '../../api/customers';           
+      11 +import { AvailableTableSearch, type TableSelection } from './Av
+         +ailableTableSearch';                                           
+      12 +import { BookReservation } from './BookReservation';           
+      13 
+      14  /** New reservation for a restaurant, pre-filled with the day f
+          rom `?date=` (the day view's day). */
+      15  export function NewReservationPage() {
+     ...
+      23    const [searchParams] = useSearchParams();
+      24    const dateParam = searchParams.get('date');
+      25    const date = isIsoDate(dateParam) ? dateParam : todayInKyiv()
+          ;
+      26 +  const queryClient = useQueryClient();                        
+      27 +  const [selection, setSelection] = useState<TableSelection | n
+         +ull>(null);                                                    
+      28 +  // Kept when the table or search changes, so a refreshed sear
+         +ch doesn't lose the customer.                                  
+      29 +  const [customer, setCustomer] = useState<Customer | null>(nul
+         +l);                                                            
+      30 +                                                               
+      31 +  const tableTaken = () => {                                   
+      32 +    if (!selection) return;                                    
+      33 +    setSelection(null);                                        
+      34 +    void queryClient.refetchQueries({ queryKey: queryKeys.avail
+         +ableTables(selection.search) });                               
+      35 +  };                                                           
+      36 
+      37    const restaurant = useQuery({
+      38      queryKey: queryKeys.restaurant(restaurantId),
+     ...
+       78                <Title order={3} size="h4">
+       79                  1. Find a free table
+       80                </Title>
+       68 -              <AvailableTableSearch restaurant={restaurant.dat
+          -a} initialDate={date} />                                      
+       81 +              <AvailableTableSearch                           
+       82 +                restaurant={restaurant.data}                  
+       83 +                initialDate={date}                            
+     … +19 lines (ctrl+o to expand)
+
+● Typecheck passes. Running the existing tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && sed -i
+      "s/expect(rows).toEqual(\['Table 22', 'Table 44', 'Table
+      76'\]);/expect(rows).toEqual(['T…)
+  ⎿  129:    expect(rows).toEqual(['Table 22Choose', 'Table 44Choose', 'Tab
+     le 76Choose']);
+  ⎿  Updated web\src\features\new-reservation\NewReservationPage.test.tsx
+     +1 -1
+      126 
+      127      const results = await screen.findByRole('table', { name: '
+           Free tables' });
+      128      const rows = within(results).getAllByRole('row').slice(1).
+           map((r) => r.textContent);
+      129 -    expect(rows).toEqual(['Table 22', 'Table 44', 'Table 76'])
+          -;                                                             
+      129 +    expect(rows).toEqual(['Table 22Choose', 'Table 44Choose', 
+          +'Table 76Choose']);                                           
+      130      expect(screen.getByTestId('search-summary')).toHaveTextCon
+           tent(
+      131        '3 tables are free for Saturday 12 December 2026, 19:30,
+            2h, 2 guests.',
+      132      );
+
+● Now adding flow tests for the booking steps.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(web\src\features\new-reservation\BookReservation.test.tsx)
+  ⎿  Wrote 298 lines to
+     web\src\features\new-reservation\BookReservation.test.tsx
+       1 import { screen, waitFor, within } from '@testing-library/react'
+         ;
+       2 import userEvent from '@testing-library/user-event';
+       3 import { http, HttpResponse } from 'msw';
+       4 import { afterEach, beforeEach, describe, expect, it, vi } from
+         'vitest';
+       5 import { apiUrl, server } from '../../test/server';
+       6 import { renderApp } from '../../test/render';
+       7 import { queryKeys } from '../../api/queryKeys';
+       8 
+     … +290 lines (ctrl+o to expand)
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && sed -i
+      "s/const customerInput = () => screen.getByRole('textbox', { name:
+      'Customer' });/const c…)
+  ⎿   ❯ src/features/new-reservation/BookReservation.test.tsx (9 tests | 8
+     failed) 3580ms
+          × books a chosen table for a found customer and opens the new car
+     … +54 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\new-reservation\BookReservation.test.tsx +1
+     -1
+      61  const guestsInputs = () => screen.getAllByRole('textbox', { nam
+          e: /^Guests/ });
+      62  /** The guest input of step two (step one has its own). */
+      63  const bookingGuests = () => guestsInputs()[1]!;
+      64 -const customerInput = () => screen.getByRole('textbox', { name:
+         - 'Customer' });                                                
+      64 +const customerInput = () => screen.getByLabelText('Customer') a
+         +s HTMLInputElement;                                            
+      65  const summary = () => screen.getByRole('table', { name: 'Bookin
+          g summary' });
+      66 
+      67  /** Opens the form, searches 19:30 for 3 guests on 12 December 
+          and waits for the free tables. */
+  ⎿  (timeout 5m)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && sed -i
+      "s/const customerInput = () => screen.getByLabelText('Customer') as
+      HTMLInputElement;/con…)
+  ⎿        Tests  9 passed (9)
+  ⎿  Updated web\src\features\new-reservation\BookReservation.test.tsx +1
+     -1
+      61  const guestsInputs = () => screen.getAllByRole('textbox', { nam
+          e: /^Guests/ });
+      62  /** The guest input of step two (step one has its own). */
+      63  const bookingGuests = () => guestsInputs()[1]!;
+      64 -const customerInput = () => screen.getByLabelText('Customer') a
+         -s HTMLInputElement;                                            
+      64 +const customerInput = () => screen.getByRole('combobox', { name
+         +: 'Customer' });                                               
+      65  const summary = () => screen.getByRole('table', { name: 'Bookin
+          g summary' });
+      66 
+      67  /** Opens the form, searches 19:30 for 3 guests on 12 December 
+          and waits for the free tables. */
+  ⎿  (timeout 5m)
+
+● All 9 booking tests pass. Running the full suite and the production build.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Everything passes and the build succeeds. The chunk-size warning shows up on
+  every build and isn't from this change. Now I'm ticking off phase 7 in the
+  plan.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && node -e "
+      const fs=require('fs');const p='plans/restaurant-admin-web-ui.md';let
+      s=fs.readFileSync(p,…)
+  ⎿  warning: in the working copy of 'web/src/api/queryKeys.ts', LF will be
+      replaced by CRLF the next time Git touches it
+     warning: in the working copy of 'web/src/api/reservations.ts', LF will
+     … +15 lines (ctrl+o to expand)
+  ⎿  Updated plans\restaurant-admin-web-ui.md +6 -6
+      150 
+      151  ### Acceptance criteria
+      152 
+      153 -- [ ] Customer search is debounced and shows name + phone, wit
+          -h a "must exist first" empty state.                           
+      154 -- [ ] The guest input cannot exceed the chosen table's seats. 
+      155 -- [ ] The summary shows every listed field before submitting. 
+      156 -- [ ] Success lands on the reservation card with a success not
+          -ification, and the day list is invalidated.                   
+      157 -- [ ] A flow test covers search → pick → customer → book, incl
+          -uding the 409 path that refreshes availability without losing 
+          -inputs.                                                       
+      158 -- [ ] 422 and 400 errors are displayed per the error contract.
+      153 +- [x] Customer search is debounced and shows name + phone, wit
+          +h a "must exist first" empty state.                           
+      154 +- [x] The guest input cannot exceed the chosen table's seats. 
+      155 +- [x] The summary shows every listed field before submitting. 
+      156 +- [x] Success lands on the reservation card with a success not
+          +ification, and the day list is invalidated.                   
+      157 +- [x] A flow test covers search → pick → customer → book, incl
+          +uding the 409 path that refreshes availability without losing 
+          +inputs.                                                       
+      158 +- [x] 422 and 400 errors are displayed per the error contract.
+      159 
+      160  ---
+      161 
+
+● Phase 7 is done: you can now book a reservation from start to finish. All 189
+  frontend tests pass (9 of them new), and the typecheck and production build
+  succeed. I haven't committed anything.
+
+  What the admin can now do on the new-reservation page:
+  - Choose a table. Each free table in the search results has a Choose button,
+    and the chosen row is highlighted. Changing any search field, or searching
+    again, drops the chosen table, so a booking never uses old availability.
+    That shared search component (AvailableTableSearch.tsx) is the one phase 8's
+    edit form will reuse.
+  - Step 2, customer and guests. The customer search waits 300 ms after typing
+    stops and needs at least 2 characters. It matches by name or phone prefix
+    and lists up to 10 customers with name and phone. If nobody matches, it says
+    the customer must exist first and can't be added here. Once picked, the
+    customer is shown with a "Change customer" button. The guest count starts
+    from the search and can't go above the chosen table's seats.
+  - Step 3, check and book. A summary shows restaurant, table and seats, date,
+    time (including "after midnight" slots), duration, guests and customer.
+    Booking opens the new reservation's card, shows a success notification and
+    refreshes the day list. The button shows a spinner while the request runs,
+    and a second click is ignored.
+
+  How booking errors are handled:
+  - 409 (table just taken): the admin is told the table was just taken, the
+    chosen table is dropped and the free-table list reloads. The date, time,
+    duration, guests and chosen customer are kept, so picking another table
+    books in one click.
+  - 422 (rule broken): the server's message is shown as is, and the admin stays
+    on the form.
+  - 400 (invalid fields): errors for the guest count and customer appear next to
+    those fields; any others go into a notification. Editing a field clears the
+    old error.
+
+  The first new piece is web/src/api/customers.ts. The others are
+  CustomerPicker.tsx, BookReservation.tsx, BookingSummary.tsx and
+  BookReservation.test.tsx, all in web/src/features/new-reservation/. Smaller
+  changes:
+  - createReservation in api/reservations.ts
+  - a query key for customer search
+  - an optional message for notifyError, used for the leftover 400 field errors
+  - one test in NewReservationPage.test.tsx updated because the results table
+    now has a Choose column
+
+  I've ticked phase 7 in plans/restaurant-admin-web-ui.md.
+
+  One thing to know: if another booking takes the table between the search and
+  the click, the API usually answers 422 (an overlapping booking), not 409. In
+  that case the admin sees the server's message, but the free-table list is not
+  reloaded. Only a true simultaneous booking returns 409 and triggers the
+  reload. That follows the error contract in the plan.
+
+✻ Cooked for 5m 17s · done 1:12 AM
+
+※ recap: Phase 7 of the admin web UI, booking a reservation, is done: all 189 tests pass and the build succeeds, but nothing is committed yet. Next, review the changes and commit, or start phase 8 (editing a reservation). (turn off recaps in /config)
+
+❯ commit                                                                        
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I committed phase 7 as 2896cd2 ("Restaurant administrator web UI: phase 7") on
+  a new branch, web-ui-phase-7, not on main. I made the branch because my
+  standing rule is not to commit straight to the default branch. It sits
+  directly on top of the phase 6 commit, and the working tree is clean. Nothing
+  is pushed.
+
+  Earlier phases went straight onto main, so if you want to keep it that way,
+  run git checkout main && git merge --ff-only web-ui-phase-7.
+
+  Unlike the phase 6 commit, this one has no AI session log, because I don't
+  have one for this session.
+
+✻ Worked for 13s · done 1:28 AM

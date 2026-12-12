@@ -169,10 +169,10 @@ While the rules allow editing, the card offers an Edit action. It opens a form f
 
 ### Acceptance criteria
 
-- [ ] Edit is shown only when the rules module allows it (unit-tested).
-- [ ] The form is pre-filled from the reservation and reuses the table search and time pickers.
-- [ ] A successful save updates the card and the day list.
-- [ ] A 409 refreshes availability, and a 422 shows the server detail.
+- [x] Edit is shown only when the rules module allows it (unit-tested).
+- [x] The form is pre-filled from the reservation and reuses the table search and time pickers.
+- [x] A successful save updates the card and the day list.
+- [x] A 409 refreshes availability, and a 422 shows the server detail.
 
 ---
 

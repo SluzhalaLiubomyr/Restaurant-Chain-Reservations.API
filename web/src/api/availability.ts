@@ -9,6 +9,8 @@ export type AvailableTablesSearch = {
   startsAt: string;
   durationMinutes: number;
   guests: number;
+  /** The reservation being edited: its own current slot is ignored, so it can keep its table. */
+  excludeReservationId?: number;
 };
 
 /**
@@ -28,6 +30,7 @@ export function searchAvailableTables(search: AvailableTablesSearch, signal?: Ab
           Time: search.startsAt.slice(11, 16),
           Duration: search.durationMinutes,
           Guests: search.guests,
+          ExcludeReservationId: search.excludeReservationId,
         },
       },
       signal,

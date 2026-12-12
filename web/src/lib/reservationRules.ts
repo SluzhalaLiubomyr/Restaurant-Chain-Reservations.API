@@ -5,6 +5,7 @@
  * - Confirm: Created, before the start.
  * - Cancel: Created or Confirmed, before the start, without an order.
  * - No-show: Created or Confirmed, at or after the start, without an order.
+ * - Edit (table, start, duration, guests): Created or Confirmed, before the start, without an order.
  *
  * "Before the start" means Kyiv now < startsAt; at exactly startsAt the reservation has started.
  */
@@ -54,4 +55,9 @@ const rules: Record<ReservationAction, (r: ReservationFacts, now: LocalDateTime)
 /** The status actions allowed right now, in display order. Empty for final statuses. */
 export function availableReservationActions(r: ReservationFacts, now: LocalDateTime): ReservationAction[] {
   return RESERVATION_ACTIONS.filter((action) => rules[action](r, now));
+}
+
+/** Whether the table, start, duration and guest count can still be changed. */
+export function canEdit(r: ReservationFacts, now: LocalDateTime): boolean {
+  return isActive(r.status) && !hasStarted(r, now) && r.orderId === null;
 }

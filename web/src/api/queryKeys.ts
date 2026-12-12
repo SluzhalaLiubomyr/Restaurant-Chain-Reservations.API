@@ -19,6 +19,11 @@ export const queryKeys = {
     [
       'availability',
       search.restaurantId,
-      { startsAt: search.startsAt, durationMinutes: search.durationMinutes, guests: search.guests },
+      {
+        startsAt: search.startsAt,
+        durationMinutes: search.durationMinutes,
+        guests: search.guests,
+        excludeReservationId: search.excludeReservationId ?? null,
+      },
     ] as const,
 };

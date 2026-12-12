@@ -5,6 +5,7 @@ import {
   isDateInRange,
   isWithinBookingWindow,
   latestBookableStart,
+  openingDayOf,
   openingWindow,
   startTimeSlots,
 } from './time';
@@ -169,5 +170,34 @@ describe('bookableDateRange', () => {
     expect(isDateInRange('2027-01-09', range)).toBe(true);
     expect(isDateInRange('2026-12-09', range)).toBe(false);
     expect(isDateInRange('2027-01-10', range)).toBe(false);
+  });
+});
+
+describe('openingDayOf', () => {
+  it('keeps a daytime start on its own date', () => {
+    expect(openingDayOf('2026-12-10T19:30:00', daytime)).toEqual({ date: '2026-12-10', offsetMinutes: 19 * 60 + 30 });
+    expect(openingDayOf('2026-12-10T10:00:00', daytime)).toEqual({ date: '2026-12-10', offsetMinutes: 600 });
+  });
+
+  it('puts an after-midnight start of an overnight restaurant on the evening before', () => {
+    expect(openingDayOf('2026-12-11T01:00:00', overnight)).toEqual({ date: '2026-12-10', offsetMinutes: 25 * 60 });
+    expect(openingDayOf('2026-12-11T00:00:00', overnight)).toEqual({ date: '2026-12-10', offsetMinutes: 24 * 60 });
+    // Across a month and a year boundary.
+    expect(openingDayOf('2027-01-01T00:30:00', overnight)).toEqual({ date: '2026-12-31', offsetMinutes: 24 * 60 + 30 });
+  });
+
+  it('keeps an overnight restaurant evening start on its own date', () => {
+    expect(openingDayOf('2026-12-10T18:00:00', overnight)).toEqual({ date: '2026-12-10', offsetMinutes: 18 * 60 });
+    expect(openingDayOf('2026-12-10T23:45:00', overnight)).toEqual({ date: '2026-12-10', offsetMinutes: 23 * 60 + 45 });
+  });
+
+  it('keeps an around-the-clock start on its own date', () => {
+    expect(openingDayOf('2026-12-11T01:00:00', aroundTheClock)).toEqual({ date: '2026-12-11', offsetMinutes: 60 });
+  });
+
+  it('round-trips with the start-time slots', () => {
+    for (const slot of startTimeSlots({ date: '2026-12-10', hours: overnight, durationMinutes: 60 })) {
+      expect(openingDayOf(slot.startsAt, overnight)).toEqual({ date: '2026-12-10', offsetMinutes: slot.offsetMinutes });
+    }
   });
 });

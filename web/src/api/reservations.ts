@@ -85,3 +85,20 @@ export type NewReservation = {
 export function createReservation(body: NewReservation): Promise<Reservation> {
   return unwrap(apiClient.POST('/reservations', { body }));
 }
+
+export type ReservationChanges = {
+  tableId: number;
+  /** Kyiv wall-clock start without an offset, `YYYY-MM-DDTHH:mm:00`. */
+  startsAt: string;
+  durationMinutes: number;
+  guestCount: number;
+};
+
+/**
+ * Replaces the table, start, duration and guest count; the status is kept. Allowed only while the reservation
+ * is Created or Confirmed, has not started and has no order (422 otherwise). The booking rules are checked
+ * again, ignoring the reservation's own current slot. 409 when a concurrent request took the slot first.
+ */
+export function updateReservation(id: number, body: ReservationChanges): Promise<Reservation> {
+  return unwrap(apiClient.PUT('/reservations/{id}', { params: { path: { id } }, body }));
+}
