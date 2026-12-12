@@ -14,7 +14,7 @@ import {
 } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { searchAvailableTables, type AvailableTablesSearch } from '../../api/availability';
+import { searchAvailableTables, type AvailableTablesSearch, type Table as FreeTable } from '../../api/availability';
 import { queryKeys } from '../../api/queryKeys';
 import { isApiError } from '../../api/errors';
 import type { Restaurant } from '../../api/restaurants';
@@ -44,17 +44,34 @@ const slotLabel = (slot: TimeSlot) => (slot.afterMidnight ? `${slot.time} (after
 const isWhole = (value: number | string, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
+/** A free table chosen from the results, with the search it was found by. */
+export type TableSelection = {
+  table: FreeTable;
+  search: AvailableTablesSearch;
+  /** The selected day; an after-midnight start belongs to it although its `startsAt` is on the next date. */
+  date: IsoDate;
+  /** e.g. "19:30", or "01:00 (after midnight)". */
+  timeLabel: string;
+};
+
 type Props = {
   restaurant: Restaurant;
   /** The day to start on, e.g. the day view's day. A day outside the bookable range falls back to the first bookable day. */
   initialDate: IsoDate;
+  /** The chosen table's id, highlighted in the results. */
+  selectedTableId?: number | null;
+  /**
+   * Makes the results choosable. Called with the chosen table, and with null whenever the results are
+   * cleared or searched again, so a choice never outlives the availability it was made from.
+   */
+  onSelect?: (selection: TableSelection | null) => void;
 };
 
 /**
  * Step one of booking: date, start time, duration and guests, then the tables that are free for that slot.
  * Changing any input clears the results, so nothing is ever picked from stale availability.
  */
-export function AvailableTableSearch({ restaurant, initialDate }: Props) {
+export function AvailableTableSearch({ restaurant, initialDate, selectedTableId = null, onSelect }: Props) {
   const now = useKyivNow();
   const range = bookableDateRange(now, restaurant);
 
@@ -90,6 +107,7 @@ export function AvailableTableSearch({ restaurant, initialDate }: Props) {
     (value: T) => {
       set(value);
       setSubmitted(null);
+      onSelect?.(null);
     };
 
   const tables = useQuery({
@@ -103,6 +121,7 @@ export function AvailableTableSearch({ restaurant, initialDate }: Props) {
 
   const find = () => {
     if (!search) return;
+    onSelect?.(null);
     if (submitted) void tables.refetch();
     else setSubmitted(search);
   };
@@ -220,6 +239,12 @@ export function AvailableTableSearch({ restaurant, initialDate }: Props) {
           tables={tables.data}
           error={hasFieldErrors ? null : tables.error}
           onRetry={() => void tables.refetch()}
+          selectedTableId={selectedTableId}
+          onChoose={
+            onSelect &&
+            ((table) =>
+              onSelect({ table, search: submitted, date, timeLabel: slot ? slotLabel(slot) : submitted.startsAt.slice(11, 16) }))
+          }
         />
       )}
     </Stack>
@@ -234,14 +259,18 @@ function SearchResults({
   tables,
   error,
   onRetry,
+  selectedTableId,
+  onChoose,
 }: {
   search: AvailableTablesSearch;
   date: IsoDate;
   timeLabel: string;
   status: 'pending' | 'error' | 'success';
-  tables: { id: number; number: number; seats: number }[] | undefined;
+  tables: FreeTable[] | undefined;
   error: unknown;
   onRetry: () => void;
+  selectedTableId: number | null;
+  onChoose?: (table: FreeTable) => void;
 }) {
   if (status === 'pending') {
     return (
@@ -275,20 +304,37 @@ function SearchResults({
         {tables.length} {tables.length === 1 ? 'table is' : 'tables are'} free for {summary}.
       </Text>
       <Table.ScrollContainer minWidth={240}>
-        <Table striped withTableBorder aria-label="Free tables" maw={360}>
+        <Table striped withTableBorder aria-label="Free tables" maw={onChoose ? 440 : 360}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Table</Table.Th>
               <Table.Th>Seats</Table.Th>
+              {onChoose && <Table.Th aria-label="Choose" />}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {tables.map((t) => (
-              <Table.Tr key={t.id}>
-                <Table.Td>Table {t.number}</Table.Td>
-                <Table.Td>{t.seats}</Table.Td>
-              </Table.Tr>
-            ))}
+            {tables.map((t) => {
+              const chosen = t.id === selectedTableId;
+              return (
+                <Table.Tr key={t.id} bg={chosen ? 'var(--mantine-primary-color-light)' : undefined} aria-selected={onChoose ? chosen : undefined}>
+                  <Table.Td>Table {t.number}</Table.Td>
+                  <Table.Td>{t.seats}</Table.Td>
+                  {onChoose && (
+                    <Table.Td ta="right">
+                      <Button
+                        size="xs"
+                        variant={chosen ? 'filled' : 'light'}
+                        aria-label={`Choose table ${t.number}`}
+                        aria-pressed={chosen}
+                        onClick={() => onChoose(t)}
+                      >
+                        {chosen ? 'Chosen' : 'Choose'}
+                      </Button>
+                    </Table.Td>
+                  )}
+                </Table.Tr>
+              );
+            })}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>

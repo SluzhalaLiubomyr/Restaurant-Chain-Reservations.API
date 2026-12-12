@@ -126,7 +126,7 @@ describe('New reservation: available-table search', () => {
 
     const results = await screen.findByRole('table', { name: 'Free tables' });
     const rows = within(results).getAllByRole('row').slice(1).map((r) => r.textContent);
-    expect(rows).toEqual(['Table 22', 'Table 44', 'Table 76']);
+    expect(rows).toEqual(['Table 22Choose', 'Table 44Choose', 'Table 76Choose']);
     expect(screen.getByTestId('search-summary')).toHaveTextContent(
       '3 tables are free for Saturday 12 December 2026, 19:30, 2h, 2 guests.',
     );

@@ -68,3 +68,20 @@ export function cancelReservation(id: number): Promise<Reservation> {
 export function markReservationNoShow(id: number): Promise<Reservation> {
   return unwrap(apiClient.POST('/reservations/{id}/no-show', { params: { path: { id } } }));
 }
+
+export type NewReservation = {
+  customerId: number;
+  tableId: number;
+  /** Kyiv wall-clock start without an offset, `YYYY-MM-DDTHH:mm:00`. */
+  startsAt: string;
+  durationMinutes: number;
+  guestCount: number;
+};
+
+/**
+ * Books a table for a customer; the reservation starts as Created. 422 when a business rule is broken
+ * (opening hours, seats, booking window, an overlapping booking); 409 when a concurrent request took the slot first.
+ */
+export function createReservation(body: NewReservation): Promise<Reservation> {
+  return unwrap(apiClient.POST('/reservations', { body }));
+}

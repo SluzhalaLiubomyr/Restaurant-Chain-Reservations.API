@@ -1,12 +1,15 @@
 import { Anchor, Card, Center, Loader, Stack, Text, Title } from '@mantine/core';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { getRestaurant } from '../../api/restaurants';
 import { queryKeys } from '../../api/queryKeys';
 import { isApiError } from '../../api/errors';
 import { ErrorState } from '../../components/ErrorState';
 import { formatOpeningHours, isIsoDate, todayInKyiv } from '../../lib/time';
-import { AvailableTableSearch } from './AvailableTableSearch';
+import type { Customer } from '../../api/customers';
+import { AvailableTableSearch, type TableSelection } from './AvailableTableSearch';
+import { BookReservation } from './BookReservation';
 
 /** New reservation for a restaurant, pre-filled with the day from `?date=` (the day view's day). */
 export function NewReservationPage() {
@@ -20,6 +23,16 @@ function NewReservation({ restaurantId }: { restaurantId: number }) {
   const [searchParams] = useSearchParams();
   const dateParam = searchParams.get('date');
   const date = isIsoDate(dateParam) ? dateParam : todayInKyiv();
+  const queryClient = useQueryClient();
+  const [selection, setSelection] = useState<TableSelection | null>(null);
+  // Kept when the table or search changes, so a refreshed search doesn't lose the customer.
+  const [customer, setCustomer] = useState<Customer | null>(null);
+
+  const tableTaken = () => {
+    if (!selection) return;
+    setSelection(null);
+    void queryClient.refetchQueries({ queryKey: queryKeys.availableTables(selection.search) });
+  };
 
   const restaurant = useQuery({
     queryKey: queryKeys.restaurant(restaurantId),
@@ -65,9 +78,25 @@ function NewReservation({ restaurantId }: { restaurantId: number }) {
               <Title order={3} size="h4">
                 1. Find a free table
               </Title>
-              <AvailableTableSearch restaurant={restaurant.data} initialDate={date} />
+              <AvailableTableSearch
+                restaurant={restaurant.data}
+                initialDate={date}
+                selectedTableId={selection?.table.id ?? null}
+                onSelect={setSelection}
+              />
             </Stack>
           </Card>
+          {selection && (
+            <BookReservation
+              // A new table or slot starts the guest count afresh from the search.
+              key={`${selection.table.id}|${selection.search.startsAt}|${selection.search.durationMinutes}|${selection.search.guests}`}
+              restaurant={restaurant.data}
+              selection={selection}
+              customer={customer}
+              onCustomerChange={setCustomer}
+              onTableTaken={tableTaken}
+            />
+          )}
         </>
       )}
     </Stack>

@@ -150,12 +150,12 @@ Complete the new-reservation flow: pick a table from the search results, then pi
 
 ### Acceptance criteria
 
-- [ ] Customer search is debounced and shows name + phone, with a "must exist first" empty state.
-- [ ] The guest input cannot exceed the chosen table's seats.
-- [ ] The summary shows every listed field before submitting.
-- [ ] Success lands on the reservation card with a success notification, and the day list is invalidated.
-- [ ] A flow test covers search → pick → customer → book, including the 409 path that refreshes availability without losing inputs.
-- [ ] 422 and 400 errors are displayed per the error contract.
+- [x] Customer search is debounced and shows name + phone, with a "must exist first" empty state.
+- [x] The guest input cannot exceed the chosen table's seats.
+- [x] The summary shows every listed field before submitting.
+- [x] Success lands on the reservation card with a success notification, and the day list is invalidated.
+- [x] A flow test covers search → pick → customer → book, including the 409 path that refreshes availability without losing inputs.
+- [x] 422 and 400 errors are displayed per the error contract.
 
 ---
 

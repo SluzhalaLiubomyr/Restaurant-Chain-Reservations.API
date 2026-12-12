@@ -7,9 +7,13 @@ import { describeError, isApiError } from '../api/errors';
  * a situation-specific text for 409 (`conflictMessage`), a generic text for network and 5xx errors,
  * and the traceId in small print.
  */
-export function notifyError(error: unknown, options: { title?: string; conflictMessage?: string } = {}) {
+export function notifyError(
+  error: unknown,
+  options: { title?: string; conflictMessage?: string; /** Replaces the text derived from the error. */ message?: string } = {},
+) {
   const conflict = isApiError(error) && error.isConflict;
-  const message = conflict && options.conflictMessage ? options.conflictMessage : describeError(error);
+  const message =
+    options.message ?? (conflict && options.conflictMessage ? options.conflictMessage : describeError(error));
   const traceId = isApiError(error) ? error.traceId : undefined;
   notifications.show({
     color: conflict ? 'orange' : 'red',

@@ -14,6 +14,7 @@ export const queryKeys = {
       { restaurantId: filter.restaurantId, date: filter.date, status: filter.status ?? null, page: filter.page, pageSize: filter.pageSize },
     ] as const,
   reservation: (id: number) => ['reservations', 'detail', id] as const,
+  customerSearch: (search: string) => ['customers', 'search', search] as const,
   availableTables: (search: AvailableTablesSearch) =>
     [
       'availability',
