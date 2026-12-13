@@ -186,12 +186,12 @@ Backend: add `GET /reservations/{id}/order`, which returns the order in the exis
 
 ### Acceptance criteria
 
-- [ ] The new endpoint returns the order or one of two distinguishable 404s, and backend tests cover both.
-- [ ] The "can open order" rule is unit-tested: Confirmed, same Kyiv day, no order.
-- [ ] The disabled state shows a readable reason.
-- [ ] The waiter picker lists only this restaurant's waiters.
-- [ ] After opening, the card shows the order header, and the reservation's `orderId` is reflected.
-- [ ] The 10% loyalty discount is clearly marked when present.
+- [x] The new endpoint returns the order or one of two distinguishable 404s, and backend tests cover both.
+- [x] The "can open order" rule is unit-tested: Confirmed, same Kyiv day, no order.
+- [x] The disabled state shows a readable reason.
+- [x] The waiter picker lists only this restaurant's waiters.
+- [x] After opening, the card shows the order header, and the reservation's `orderId` is reflected.
+- [x] The 10% loyalty discount is clearly marked when present.
 
 ---
 
@@ -205,12 +205,12 @@ The open order gets a lines table showing dish, quantity, locked unit price and 
 
 ### Acceptance criteria
 
-- [ ] The menu picker is grouped by category, searchable, and shows prices.
-- [ ] Adding an existing dish increases its quantity, so there is one line per dish.
-- [ ] Quantity is limited to 1–1000 for both buttons and typed values.
-- [ ] Totals come only from server responses (no client arithmetic) and use UAH with 2 decimals.
-- [ ] A flow test covers add → change quantity → remove, including the 409 reload-and-notify path and a 422.
-- [ ] Mutations write the returned order into the cache without an extra refetch.
+- [x] The menu picker is grouped by category, searchable, and shows prices.
+- [x] Adding an existing dish increases its quantity, so there is one line per dish.
+- [x] Quantity is limited to 1–1000 for both buttons and typed values.
+- [x] Totals come only from server responses (no client arithmetic) and use UAH with 2 decimals.
+- [x] A flow test covers add → change quantity → remove, including the 409 reload-and-notify path and a 422.
+- [x] Mutations write the returned order into the cache without an extra refetch.
 
 ---
 

@@ -57,6 +57,28 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
         return CreatedAtRoute(nameof(GetOrder), new { id = order.Id }, await ToResponseAsync(order, ct));
     }
 
+    /// <summary>Gets the order of a reservation, with its lines, subtotal, discount and total.</summary>
+    /// <remarks>
+    /// Returns 404 both when the reservation doesn't exist and when it has no order yet; the problem detail
+    /// tells the two apart ("Reservation with id … was not found." vs "Reservation … has no order yet.").
+    /// </remarks>
+    /// <param name="reservationId">The reservation whose order to get.</param>
+    /// <param name="ct">Cancellation token.</param>
+    [HttpGet("/reservations/{reservationId:int}/order")]
+    [ProducesResponseType<OrderResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<OrderResponse> GetForReservation(int reservationId, CancellationToken ct)
+    {
+        var order = await db.Orders.AsNoTracking().Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.ReservationId == reservationId, ct);
+        if (order is not null)
+            return await ToResponseAsync(order, ct);
+
+        if (!await db.Reservations.AnyAsync(r => r.Id == reservationId, ct))
+            throw new NotFoundException(nameof(Reservation), reservationId);
+        throw new NotFoundException(nameof(Order), reservationId, $"Reservation {reservationId} has no order yet.");
+    }
+
     /// <summary>Gets an order with its lines, subtotal, discount and total.</summary>
     /// <param name="id">Order id.</param>
     /// <param name="ct">Cancellation token.</param>

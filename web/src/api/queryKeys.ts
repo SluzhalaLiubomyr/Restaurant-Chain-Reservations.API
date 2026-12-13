@@ -14,6 +14,11 @@ export const queryKeys = {
       { restaurantId: filter.restaurantId, date: filter.date, status: filter.status ?? null, page: filter.page, pageSize: filter.pageSize },
     ] as const,
   reservation: (id: number) => ['reservations', 'detail', id] as const,
+  /** The order with this id; order changes write the returned order here. */
+  order: (id: number) => ['orders', id] as const,
+  /** The restaurant's available menu items, for the order's dish picker. */
+  availableMenu: (restaurantId: number) => ['menu', restaurantId, 'available'] as const,
+  waiters: (restaurantId: number) => ['employees', 'waiters', restaurantId] as const,
   customerSearch: (search: string) => ['customers', 'search', search] as const,
   availableTables: (search: AvailableTablesSearch) =>
     [

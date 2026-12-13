@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Alert, Anchor, Badge, Card, Center, Group, Loader, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Alert, Anchor, Card, Center, Group, Loader, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { getReservation, isFinalStatus, type Reservation } from '../../api/reservations';
@@ -10,6 +10,7 @@ import { ErrorState } from '../../components/ErrorState';
 import { datePart, formatDate, formatDuration, formatTime } from '../../lib/time';
 import { StatusBadge, statusLabel } from '../reservations/StatusBadge';
 import { ReservationActions } from './ReservationActions';
+import { OrderSection } from '../order/OrderSection';
 
 /** The reservation card: one reservation in full, with its order status. Keyed by the id in the URL. */
 export function ReservationCardPage() {
@@ -107,27 +108,7 @@ function ReservationDetails({ reservation: r }: { reservation: Reservation }) {
         </SimpleGrid>
       </Card>
 
-      <Card withBorder padding="lg" component="section" aria-label="Order">
-        <Group justify="space-between" wrap="wrap">
-          <Title order={3} size="h4">
-            Order
-          </Title>
-          {r.orderId !== null ? (
-            <Badge color="teal" variant="light" data-testid="order-indicator">
-              Order #{r.orderId}
-            </Badge>
-          ) : (
-            <Badge color="gray" variant="outline" data-testid="order-indicator">
-              No order
-            </Badge>
-          )}
-        </Group>
-        <Text size="sm" c="dimmed" mt="xs">
-          {r.orderId !== null
-            ? 'This reservation has an order.'
-            : 'No order has been opened for this reservation yet.'}
-        </Text>
-      </Card>
+      <OrderSection reservation={r} />
     </Stack>
   );
 }

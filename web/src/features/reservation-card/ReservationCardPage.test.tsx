@@ -87,11 +87,22 @@ describe('Reservation card', () => {
 
   it('shows the order id when the reservation has an order', async () => {
     serve(reservation({ orderId: 31 }));
+    server.use(
+      http.get(apiUrl('/reservations/12/order'), () =>
+        HttpResponse.json({
+          id: 31, reservationId: 12, restaurantId: 1, waiterId: 4, status: 'Open',
+          createdAt: '2026-12-10T19:05:00', closedAt: null, items: [],
+          subtotal: 0, discountPercent: 0, discountAmount: 0, total: 0,
+        }),
+      ),
+      http.get(apiUrl('/employees'), () => HttpResponse.json([{ id: 4, name: 'Oksana Lysenko', restaurantId: 1, position: 'Waiter' }])),
+    );
     renderApp('/reservations/12');
 
     const order = await screen.findByRole('region', { name: 'Order' });
     expect(within(order).getByTestId('order-indicator')).toHaveTextContent('Order #31');
-    expect(order).toHaveTextContent('This reservation has an order.');
+    expect(await within(order).findByText('Oksana Lysenko')).toBeInTheDocument();
+    expect(within(order).queryByRole('button', { name: 'Open order' })).not.toBeInTheDocument();
   });
 
   it("links back to the day view of the reservation's restaurant and start date", async () => {

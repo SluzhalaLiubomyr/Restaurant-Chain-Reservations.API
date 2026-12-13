@@ -6,11 +6,12 @@
  * - Cancel: Created or Confirmed, before the start, without an order.
  * - No-show: Created or Confirmed, at or after the start, without an order.
  * - Edit (table, start, duration, guests): Created or Confirmed, before the start, without an order.
+ * - Open an order: Confirmed, on the reservation's own Kyiv day (before or after the start), without an order.
  *
  * "Before the start" means Kyiv now < startsAt; at exactly startsAt the reservation has started.
  */
 import type { ReservationStatus } from '../api/reservations';
-import { compareLocalDateTimes, type LocalDateTime } from './time';
+import { compareLocalDateTimes, datePart, type LocalDateTime } from './time';
 
 export type ReservationFacts = {
   status: ReservationStatus;
@@ -60,4 +61,29 @@ export function availableReservationActions(r: ReservationFacts, now: LocalDateT
 /** Whether the table, start, duration and guest count can still be changed. */
 export function canEdit(r: ReservationFacts, now: LocalDateTime): boolean {
   return isActive(r.status) && !hasStarted(r, now) && r.orderId === null;
+}
+
+/**
+ * Why an order can't be opened right now, or null when it can (rule 6):
+ * - `hasOrder`: the reservation already has one.
+ * - `final`: the reservation is Completed, Cancelled or NoShow.
+ * - `notConfirmed`: it is still Created and must be confirmed first.
+ * - `beforeDay` / `afterDay`: today (Kyiv) is not the calendar day the reservation starts on.
+ */
+export type OpenOrderBlocker = 'hasOrder' | 'final' | 'notConfirmed' | 'beforeDay' | 'afterDay';
+
+export function openOrderBlocker(r: ReservationFacts, now: LocalDateTime): OpenOrderBlocker | null {
+  if (r.orderId !== null) return 'hasOrder';
+  if (r.status === 'Created') return 'notConfirmed';
+  if (r.status !== 'Confirmed') return 'final';
+  const today = datePart(now);
+  const day = datePart(r.startsAt);
+  if (today < day) return 'beforeDay';
+  if (today > day) return 'afterDay';
+  return null;
+}
+
+/** Whether an order can be opened now: Confirmed, today (Kyiv) is its day, and no order yet. */
+export function canOpenOrder(r: ReservationFacts, now: LocalDateTime): boolean {
+  return openOrderBlocker(r, now) === null;
 }

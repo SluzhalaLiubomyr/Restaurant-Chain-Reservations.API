@@ -1,0 +1,745 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 9                                
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Read 1 file, ran 5 shell commands (ctrl+o to expand)
+
+● Reading the backend and frontend code before I add the order endpoint and the
+  order section.
+
+  Read 1 file, ran 6 shell commands (ctrl+o to expand)
+
+● Backend first: a message-taking constructor on NotFoundException, then the
+  endpoint.
+
+● Write(src\Reservations.Domain\Exceptions\NotFoundException.cs)
+  ⎿  Added 16 lines, removed 4 lines
+       3  /// <summary>
+       4  /// Thrown when a referenced entity does not exist. The API map
+          s it to 404 Not Found.
+       5  /// </summary>
+       6 -public class NotFoundException(string entityName, object key)  
+       7 -    : Exception($"{entityName} with id '{key}' was not found.")
+       6 +public class NotFoundException : Exception                     
+       7  {
+       9 -    public string EntityName { get; } = entityName;            
+      10 -    public object Key { get; } = key;                          
+       8 +    public NotFoundException(string entityName, object key)    
+       9 +        : this(entityName, key, $"{entityName} with id '{key}' 
+         +was not found.")                                               
+      10 +    {                                                          
+      11 +    }                                                          
+      12 +                                                               
+      13 +    /// <summary>A 404 with a custom message, for when "not fou
+         +nd" needs more context than an id.</summary>                   
+      14 +    public NotFoundException(string entityName, object key, str
+         +ing message)                                                   
+      15 +        : base(message)                                        
+      16 +    {                                                          
+      17 +        EntityName = entityName;                               
+      18 +        Key = key;                                             
+      19 +    }                                                          
+      20 +                                                               
+      21 +    public string EntityName { get; }                          
+      22 +    public object Key { get; }                                 
+      23  }
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 22 lines
+      57          return CreatedAtRoute(nameof(GetOrder), new { id = orde
+          r.Id }, await ToResponseAsync(order, ct));
+      58      }
+      59 
+      60 +    /// <summary>Gets the order of a reservation, with its line
+         +s, subtotal, discount and total.</summary>                     
+      61 +    /// <remarks>                                              
+      62 +    /// Returns 404 both when the reservation doesn't exist and
+         + when it has no order yet; the problem detail                  
+      63 +    /// tells the two apart ("Reservation with id … was not fou
+         +nd." vs "Reservation … has no order yet.").                    
+      64 +    /// </remarks>                                             
+      65 +    /// <param name="reservationId">The reservation whose order
+         + to get.</param>                                               
+      66 +    /// <param name="ct">Cancellation token.</param>           
+      67 +    [HttpGet("/reservations/{reservationId:int}/order")]       
+      68 +    [ProducesResponseType<OrderResponse>(StatusCodes.Status200O
+         +K)]                                                            
+      69 +    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+         +NotFound)]                                                     
+      70 +    public async Task<OrderResponse> GetForReservation(int rese
+         +rvationId, CancellationToken ct)                               
+      71 +    {                                                          
+      72 +        var order = await db.Orders.AsNoTracking().Include(o =>
+         + o.Items)                                                      
+      73 +            .FirstOrDefaultAsync(o => o.ReservationId == reserv
+         +ationId, ct);                                                  
+      74 +        if (order is not null)                                 
+      75 +            return await ToResponseAsync(order, ct);           
+      76 +                                                               
+      77 +        if (!await db.Reservations.AnyAsync(r => r.Id == reserv
+         +ationId, ct))                                                  
+      78 +            throw new NotFoundException(nameof(Reservation), re
+         +servationId);                                                  
+      79 +        throw new NotFoundException(nameof(Order), reservationI
+         +d, $"Reservation {reservationId} has no order yet.");          
+      80 +    }                                                          
+      81 +                                                               
+      82      /// <summary>Gets an order with its lines, subtotal, discou
+          nt and total.</summary>
+      83      /// <param name="id">Order id.</param>
+      84      /// <param name="ct">Cancellation token.</param>
+
+● Now the backend tests.
+
+● Write(tests\Reservations.Api.Tests\ReservationOrderTests.cs)
+  ⎿  Wrote 141 lines to
+     tests\Reservations.Api.Tests\ReservationOrderTests.cs
+       1 using System.Net;
+       2 using System.Net.Http.Json;
+       3 using System.Text.Json;
+       4 
+       5 namespace Reservations.Api.Tests;
+       6 
+       7 /// <summary>
+       8 /// <c>GET /reservations/{id}/order</c> finds a reservation's or
+         der. It answers 404 both for an unknown reservation
+       9 /// and for a reservation without an order, and the problem deta
+     … +133 lines (~6 KB) (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Good. Running the backend tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Backend passes (12 API tests, including the 4 new ones, run against Postgres).
+  Regenerating types from a Development API next.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Meanwhile, the frontend API module and rules.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Adding the "can open order" rule and its tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python here; using the edit tool instead.
+
+● Update(web\src\lib\reservationRules.ts)
+  ⎿  Added 1 line
+       6   * - Cancel: Created or Confirmed, before the start, without an
+           order.
+       7   * - No-show: Created or Confirmed, at or after the start, with
+          out an order.
+       8   * - Edit (table, start, duration, guests): Created or Confirme
+          d, before the start, without an order.
+       9 + * - Open an order: Confirmed, on the reservation's own Kyiv da
+         +y (before or after the start), without an order.               
+      10   *
+      11   * "Before the start" means Kyiv now < startsAt; at exactly sta
+          rtsAt the reservation has started.
+      12   */
+
+● Update(web\src\lib\reservationRules.ts)
+  ⎿  Added 1 line, removed 1 line
+      11   * "Before the start" means Kyiv now < startsAt; at exactly sta
+          rtsAt the reservation has started.
+      12   */
+      13  import type { ReservationStatus } from '../api/reservations';
+      14 -import { compareLocalDateTimes, type LocalDateTime } from './ti
+         -me';                                                           
+      14 +import { compareLocalDateTimes, datePart, type LocalDateTime } 
+         +from './time';                                                 
+      15 
+      16  export type ReservationFacts = {
+      17    status: ReservationStatus;
+
+● Update(web\src\lib\reservationRules.ts)
+  ⎿  Added 25 lines
+      62  export function canEdit(r: ReservationFacts, now: LocalDateTime
+          ): boolean {
+      63    return isActive(r.status) && !hasStarted(r, now) && r.orderId
+           === null;
+      64  }
+      65 +                                                               
+      66 +/**                                                            
+      67 + * Why an order can't be opened right now, or null when it can 
+         +(rule 6):                                                      
+      68 + * - `hasOrder`: the reservation already has one.              
+      69 + * - `final`: the reservation is Completed, Cancelled or NoShow
+         +.                                                              
+      70 + * - `notConfirmed`: it is still Created and must be confirmed 
+         +first.                                                         
+      71 + * - `beforeDay` / `afterDay`: today (Kyiv) is not the calendar
+         + day the reservation starts on.                                
+      72 + */                                                            
+      73 +export type OpenOrderBlocker = 'hasOrder' | 'final' | 'notConfi
+         +rmed' | 'beforeDay' | 'afterDay';                              
+      74 +                                                               
+      75 +export function openOrderBlocker(r: ReservationFacts, now: Loca
+         +lDateTime): OpenOrderBlocker | null {                          
+      76 +  if (r.orderId !== null) return 'hasOrder';                   
+      77 +  if (r.status === 'Created') return 'notConfirmed';           
+      78 +  if (r.status !== 'Confirmed') return 'final';                
+      79 +  const today = datePart(now);                                 
+      80 +  const day = datePart(r.startsAt);                            
+      81 +  if (today < day) return 'beforeDay';                         
+      82 +  if (today > day) return 'afterDay';                          
+      83 +  return null;                                                 
+      84 +}                                                              
+      85 +                                                               
+      86 +/** Whether an order can be opened now: Confirmed, today (Kyiv)
+         + is its day, and no order yet. */                              
+      87 +export function canOpenOrder(r: ReservationFacts, now: LocalDat
+         +eTime): boolean {                                              
+      88 +  return openOrderBlocker(r, now) === null;                    
+      89 +}                                                              
+
+● Update(web\src\lib\reservationRules.test.ts)
+  ⎿  Added 3 lines
+       6    canConfirm,
+       7    canEdit,
+       8    canMarkNoShow,
+       9 +  canOpenOrder,                                                
+      10    hasStarted,
+      11 +  openOrderBlocker,                                            
+      12 +  type OpenOrderBlocker,                                       
+      13    type ReservationAction,
+      14  } from './reservationRules';
+      15 
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web"; cat >>
+      src/lib/reservationRules.test.ts <<'EOF'…)
+  ⎿  200
+  ⎿  Updated web\src\lib\reservationRules.test.ts +65
+      141      expect(canEdit(r, times[when])).toBe(allowed);
+      142    });
+      143  });
+      144 +                                                              
+      145 +describe('canOpenOrder / openOrderBlocker', () => {           
+      146 +  // START is 2026-12-10T19:00. The order can be opened all da
+          +y on the 10th, before and after the start.                    
+      147 +  const moments = {                                           
+      148 +    dayBefore: '2026-12-09T23:59:59.999',                     
+      149 +    dayStart: '2026-12-10T00:00:00.000',                      
+      150 +    beforeStart: BEFORE,                                      
+      151 +    atStart: AT,                                              
+      152 +    afterStart: AFTER,                                        
+      153 +    dayEnd: '2026-12-10T23:59:59.999',                        
+      154 +    dayAfter: '2026-12-11T00:00:00.000',                      
+      155 +  } as const;                                                 
+      156 +  type Moment = keyof typeof moments;                         
+      157 +                                                              
+      158 +  const confirmed: Record<Moment, OpenOrderBlocker | null> = {
+      159 +    dayBefore: 'beforeDay',                                   
+      160 +    dayStart: null,                                           
+      161 +    beforeStart: null,                                        
+      162 +    atStart: null,                                            
+      163 +    afterStart: null,                                         
+      164 +    dayEnd: null,                                             
+      165 +    dayAfter: 'afterDay',                                     
+      166 +  };                                                          
+      167 +                                                              
+      168 +  /** The blocker for every status × moment × order combinatio
+          +n. */                                                         
+      169 +  const expected: Record<ReservationStatus, { noOrder: (m: Mom
+          +ent) => OpenOrderBlocker | null; withOrder: OpenOrderBlocker }
+          +> = {                                                         
+      170 +    Created: { noOrder: () => 'notConfirmed', withOrder: 'hasO
+          +rder' },                                                      
+      171 +    Confirmed: { noOrder: (m) => confirmed[m], withOrder: 'has
+          +Order' },                                                     
+      172 +    Completed: { noOrder: () => 'final', withOrder: 'hasOrder'
+          + },                                                           
+      173 +    Cancelled: { noOrder: () => 'final', withOrder: 'hasOrder'
+          + },                                                           
+      174 +    NoShow: { noOrder: () => 'final', withOrder: 'hasOrder' },
+      175 +  };                                                          
+      176 +                                                              
+      177 +  const openCases = (Object.keys(expected) as ReservationStatu
+          +s[]).flatMap((status) =>                                      
+      178 +    (Object.keys(moments) as Moment[]).flatMap((moment) =>    
+      179 +      (['noOrder', 'withOrder'] as const).map((order) => ({   
+      180 +        status,                                               
+     … +28 lines (ctrl+o to expand)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web"; npm run
+      generate:api 2>&1 | tail -3; git diff --stat src/api/schema.d.ts; git diff
+      src/api/schema.…)
+  ⎿  ✨ openapi-typescript 7.13.0
+     🚀 http://localhost:5080/swagger/v1/swagger.json → src/api/schema.d.ts
+      [217.3ms]
+     … +52 lines (ctrl+o to expand)
+  ⎿  Updated web\src\api\schema.d.ts +37 -1
+      788              path?: never;
+      789              cookie?: never;
+      790          };
+      791 -        get?: never;                                          
+      791 +        /**                                                   
+      792 +         * Gets the order of a reservation, with its lines, su
+          +btotal, discount and total.                                   
+      793 +         * @description Returns 404 both when the reservation 
+          +doesn't exist and when it has no order yet; the problem detail
+      794 +         *     tells the two apart ("Reservation with id … was
+          + not found." vs "Reservation … has no order yet.").           
+      795 +         */                                                   
+      796 +        get: {                                                
+      797 +            parameters: {                                     
+      798 +                query?: never;                                
+      799 +                header?: never;                               
+      800 +                path: {                                       
+      801 +                    /** @description The reservation whose ord
+          +er to get. */                                                 
+      802 +                    reservationId: number;                    
+      803 +                };                                            
+      804 +                cookie?: never;                               
+      805 +            };                                                
+      806 +            requestBody?: never;                              
+      807 +            responses: {                                      
+      808 +                /** @description OK */                        
+      809 +                200: {                                        
+      810 +                    headers: {                                
+      811 +                        [name: string]: unknown;              
+      812 +                    };                                        
+      813 +                    content: {                                
+      814 +                        "application/json": components["schema
+          +s"]["OrderResponse"];                                         
+      815 +                    };                                        
+      816 +                };                                            
+      817 +                /** @description Not Found */                 
+      818 +                404: {                                        
+      819 +                    headers: {                                
+      820 +                        [name: string]: unknown;              
+      821 +                    };                                        
+      822 +                    content: {                                
+      823 +                        "application/json": components["schema
+          +s"]["ProblemDetails"];                                        
+      824 +                    };                                        
+      825 +                };                                            
+      826 +            };                                                
+     … +4 lines (ctrl+o to expand)
+
+● Types regenerated cleanly. Stopping the Development API I started.
+
+● Stop Task
+  ⎿  cd "C:/Programs/study/Restaurant Chain Reservations.API"; dotnet run
+     --project src/Reservations.Api --no-build >
+     "C:/Users/tryha/AppData/Local/Temp/claude/s/137… · stopped
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the frontend API functions for orders and employees.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web"; cat >
+      src/api/orders.ts <<'EOF'
+      import { apiClient, unwrap } from './client';…)
+  ⎿  Created web\src\api\employees.ts +11
+       1 +import { apiClient, unwrap } from './client';                  
+       2 +import type { components } from './schema';                    
+       3 +                                                               
+       4 +export type Employee = components['schemas']['EmployeeResponse'
+         +];                                                             
+       5 +                                                               
+       6 +/** The waiters (not managers) of one restaurant, ordered by id
+         +. */                                                           
+       7 +export function listWaiters(restaurantId: number, signal?: Abor
+         +tSignal): Promise<Employee[]> {                                
+       8 +  return unwrap(                                               
+       9 +    apiClient.GET('/employees', { params: { query: { restaurant
+         +Id, position: 'Waiter' } }, signal }),                         
+      10 +  ).then((list) => [...list]);                                 
+      11 +}                                                              
+  ⎿  Created web\src\api\orders.ts +23
+       1 +import { apiClient, unwrap } from './client';                  
+       2 +import type { components } from './schema';                    
+       3 +                                                               
+       4 +export type Order = components['schemas']['OrderResponse'];    
+       5 +export type OrderStatus = components['schemas']['OrderStatus'];
+       6 +                                                               
+       7 +/**                                                            
+       8 + * The reservation's order. 404 both when the reservation is un
+         +known and when it has no order yet;                            
+       9 + * the problem detail tells the two apart.                     
+      10 + */                                                            
+      11 +export function getReservationOrder(reservationId: number, sign
+         +al?: AbortSignal): Promise<Order> {                            
+      12 +  return unwrap(apiClient.GET('/reservations/{reservationId}/or
+         +der', { params: { path: { reservationId } }, signal }));       
+      13 +}                                                              
+      14 +                                                               
+      15 +/**                                                            
+      16 + * Opens the order for a Confirmed reservation on its day, serv
+         +ed by a waiter of its restaurant (422 otherwise).              
+      17 + * The loyalty discount is decided now and never recalculated. 
+         +409 when another request opened one first.                     
+      18 + */                                                            
+      19 +export function openOrder(reservationId: number, waiterId: numb
+         +er): Promise<Order> {                                          
+      20 +  return unwrap(                                               
+      21 +    apiClient.POST('/reservations/{reservationId}/order', { par
+         +ams: { path: { reservationId } }, body: { waiterId } }),       
+      22 +  );                                                           
+      23 +}                                                              
+
+● Update(web\src\api\queryKeys.ts)
+  ⎿  Added 3 lines
+      14        { restaurantId: filter.restaurantId, date: filter.date, s
+          tatus: filter.status ?? null, page: filter.page, pageSize: filt
+          er.pageSize },
+      15      ] as const,
+      16    reservation: (id: number) => ['reservations', 'detail', id] a
+          s const,
+      17 +  /** The order with this id; order changes write the returned 
+         +order here. */                                                 
+      18 +  order: (id: number) => ['orders', id] as const,              
+      19 +  waiters: (restaurantId: number) => ['employees', 'waiters', r
+         +estaurantId] as const,                                         
+      20    customerSearch: (search: string) => ['customers', 'search', s
+          earch] as const,
+      21    availableTables: (search: AvailableTablesSearch) =>
+      22      [
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll use NativeSelect for the waiter picker (few waiters per restaurant,
+  consistent with the other pickers). Writing the order feature components.
+
+● Write(web\src\features\order\useWaiters.ts)
+  ⎿  Wrote 11 lines to web\src\features\order\useWaiters.ts
+       1 import { useQuery } from '@tanstack/react-query';
+       2 import { listWaiters } from '../../api/employees';
+       3 import { queryKeys } from '../../api/queryKeys';
+       4 
+       5 /** The waiters of one restaurant: the only employees who can se
+         rve its orders. */
+       6 export function useWaiters(restaurantId: number) {
+       7   return useQuery({
+       8     queryKey: queryKeys.waiters(restaurantId),
+       9     queryFn: ({ signal }) => listWaiters(restaurantId, signal),
+     … +2 lines (ctrl+o to expand)
+
+● Write(web\src\features\order\WaiterSelect.tsx)
+  ⎿  Wrote 68 lines to web\src\features\order\WaiterSelect.tsx
+       1 import { Alert, Button, Group, Loader, NativeSelect, Text } from
+          '@mantine/core';
+       2 import { describeError } from '../../api/errors';
+       3 import { useWaiters } from './useWaiters';
+       4 
+       5 /**
+       6  * Picks a waiter of one restaurant. Only that restaurant's wait
+         ers are listed (no managers, no other
+       7  * branches), so the choice can't break the "waiter of this rest
+         aurant" rule.
+     … +61 lines (ctrl+o to expand)
+
+● Write(web\src\features\order\OpenOrder.tsx)
+  ⎿  Wrote 144 lines to web\src\features\order\OpenOrder.tsx
+       1 import { useState } from 'react';
+       2 import { Button, Group, Modal, Stack, Text } from '@mantine/core
+         ';
+       3 import { useMutation, useQueryClient } from '@tanstack/react-que
+         ry';
+       4 import { openOrder } from '../../api/orders';
+       5 import type { Reservation } from '../../api/reservations';
+       6 import { queryKeys } from '../../api/queryKeys';
+       7 import { isApiError } from '../../api/errors';
+       8 import { notifyError, notifySuccess } from '../../components/not
+     … +137 lines (~5 KB) (ctrl+o to expand)
+
+● Write(web\src\features\order\OrderSection.tsx)
+  ⎿  Wrote 122 lines to web\src\features\order\OrderSection.tsx
+       1 import type { ReactNode } from 'react';
+       2 import { Badge, Card, Center, Group, Loader, SimpleGrid, Stack,
+         Text, Title } from '@mantine/core';
+       3 import { useQuery } from '@tanstack/react-query';
+       4 import { getReservationOrder, type Order, type OrderStatus } fro
+         m '../../api/orders';
+       5 import type { Reservation } from '../../api/reservations';
+       6 import { queryKeys } from '../../api/queryKeys';
+       7 import { ErrorState } from '../../components/ErrorState';
+       8 import { datePart, formatDate, formatTime } from '../../lib/time
+     … +115 lines (~4 KB) (ctrl+o to expand)
+
+● Update(web\src\features\reservation-card\ReservationCardPage.tsx)
+  ⎿  Added 1 line, removed 21 lines
+      107          </SimpleGrid>
+      108        </Card>
+      109 
+      110 -      <Card withBorder padding="lg" component="section" aria-l
+          -abel="Order">                                                 
+      111 -        <Group justify="space-between" wrap="wrap">           
+      112 -          <Title order={3} size="h4">                         
+      113 -            Order                                             
+      114 -          </Title>                                            
+      115 -          {r.orderId !== null ? (                             
+      116 -            <Badge color="teal" variant="light" data-testid="o
+          -rder-indicator">                                              
+      117 -              Order #{r.orderId}                              
+      118 -            </Badge>                                          
+      119 -          ) : (                                               
+      120 -            <Badge color="gray" variant="outline" data-testid=
+          -"order-indicator">                                            
+      121 -              No order                                        
+      122 -            </Badge>                                          
+      123 -          )}                                                  
+      124 -        </Group>                                              
+      125 -        <Text size="sm" c="dimmed" mt="xs">                   
+      126 -          {r.orderId !== null                                 
+      127 -            ? 'This reservation has an order.'                
+      128 -            : 'No order has been opened for this reservation y
+          -et.'}                                                         
+      129 -        </Text>                                               
+      130 -      </Card>                                                 
+      110 +      <OrderSection reservation={r} />                        
+      111      </Stack>
+      112    );
+      113  }
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web"; sed -i
+      "s/import { Alert, Anchor, Badge, Card, Center, Group, Loader, SimpleGrid,
+      Stack, Text, Tit…)
+  ⎿  src/features/reservation-card/ReservationActions.test.tsx:151:  it('sh
+     ows no actions for a Confirmed reservation that has an order', async (
+     ) => {
+     … +13 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\reservation-card\ReservationCardPage.tsx +148
+     -147
+        1 -import type { ReactNode } from 'react';                       
+        2 -import { Alert, Anchor, Badge, Card, Center, Group, Loader, Si
+          -mpleGrid, Stack, Text, Title } from '@mantine/core';          
+        3 -import { useQuery } from '@tanstack/react-query';             
+        4 -import { Link, useParams } from 'react-router';               
+        5 -import { getReservation, isFinalStatus, type Reservation } fro
+          -m '../../api/reservations';                                   
+        6 -import { getRestaurant } from '../../api/restaurants';        
+        7 -import { queryKeys } from '../../api/queryKeys';              
+        8 -import { isApiError } from '../../api/errors';                
+        9 -import { ErrorState } from '../../components/ErrorState';     
+       10 -import { datePart, formatDate, formatDuration, formatTime } fr
+          -om '../../lib/time';                                          
+       11 -import { StatusBadge, statusLabel } from '../reservations/Stat
+          -usBadge';                                                     
+       12 -import { ReservationActions } from './ReservationActions';    
+       13 -                                                              
+       14 -/** The reservation card: one reservation in full, with its or
+          -der status. Keyed by the id in the URL. */                    
+       15 -export function ReservationCardPage() {                       
+       16 -  const { reservationId: param } = useParams();               
+       17 -  const reservationId = Number(param);                        
+       18 -  if (!Number.isInteger(reservationId) || reservationId <= 0) 
+          -return <ReservationNotFound />;                               
+       19 -  return <ReservationCard reservationId={reservationId} />;   
+       20 -}                                                             
+       21 -                                                              
+       22 -function ReservationCard({ reservationId }: { reservationId: n
+          -umber }) {                                                    
+       23 -  const reservation = useQuery({                              
+       24 -    queryKey: queryKeys.reservation(reservationId),           
+       25 -    queryFn: ({ signal }) => getReservation(reservationId, sig
+          -nal),                                                         
+       26 -  });                                                         
+       27 -                                                              
+       28 -  if (reservation.isPending) {                                
+       29 -    return (                                                  
+       30 -      <Center py="xl">                                        
+       31 -        <Loader aria-label="Loading reservation" />           
+       32 -      </Center>                                               
+       33 -    );                                                        
+       34 -  }                                                           
+       35 -                                                              
+       36 -  if (reservation.isError) {                                  
+       37 -    if (isApiError(reservation.error) && reservation.error.isN
+          -otFound) return <ReservationNotFound />;                      
+       38 -    return (                                                  
+       39 -      <Stack>                                                 
+       40 -        <BackToRestaurants />                                 
+     … +255 lines (ctrl+o to expand)
+
+● Typecheck passes. Running the existing tests to see what the order section
+  affects.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Updating the old card assertion, then writing the order flow tests.
+
+● Update(web\src\features\reservation-card\ReservationCardPage.test.tsx)
+  ⎿  Added 12 lines, removed 1 line
+       87 
+       88    it('shows the order id when the reservation has an order', a
+           sync () => {
+       89      serve(reservation({ orderId: 31 }));
+       90 +    server.use(                                               
+       91 +      http.get(apiUrl('/reservations/12/order'), () =>        
+       92 +        HttpResponse.json({                                   
+       93 +          id: 31, reservationId: 12, restaurantId: 1, waiterId
+          +: 4, status: 'Open',                                          
+       94 +          createdAt: '2026-12-10T19:05:00', closedAt: null, it
+          +ems: [],                                                      
+       95 +          subtotal: 0, discountPercent: 0, discountAmount: 0, 
+          +total: 0,                                                     
+       96 +        }),                                                   
+       97 +      ),                                                      
+       98 +      http.get(apiUrl('/employees'), () => HttpResponse.json([
+          +{ id: 4, name: 'Oksana Lysenko', restaurantId: 1, position: 'W
+          +aiter' }])),                                                  
+       99 +    );                                                        
+      100      renderApp('/reservations/12');
+      101 
+      102      const order = await screen.findByRole('region', { name: 'O
+           rder' });
+      103      expect(within(order).getByTestId('order-indicator')).toHav
+           eTextContent('Order #31');
+       94 -    expect(order).toHaveTextContent('This reservation has an o
+          -rder.');                                                      
+      104 +    expect(await within(order).findByText('Oksana Lysenko')).t
+          +oBeInTheDocument();                                           
+      105 +    expect(within(order).queryByRole('button', { name: 'Open o
+          +rder' })).not.toBeInTheDocument();                            
+      106    });
+      107 
+      108    it("links back to the day view of the reservation's restaura
+           nt and start date", async () => {
+
+● Write(web\src\features\order\OrderSection.test.tsx)
+  ⎿  Wrote 296 lines to web\src\features\order\OrderSection.test.tsx
+       1 import { screen, waitFor, within } from '@testing-library/react'
+         ;
+       2 import userEvent from '@testing-library/user-event';
+       3 import { http, HttpResponse } from 'msw';
+       4 import { describe, expect, it } from 'vitest';
+       5 import { apiUrl, server } from '../../test/server';
+       6 import { renderApp } from '../../test/render';
+       7 import { queryKeys } from '../../api/queryKeys';
+       8 import { addDays, todayInKyiv } from '../../lib/time';
+       9 
+     … +287 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Only my assertions were wrong (the group's text includes its label). Checking
+  the value element instead.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API/web"; sed -i
+      "s/^const orderField = (label: string) =>
+      within(orderSection()).getByRole('group', { name:…)
+  ⎿  89:const orderField = (label: string) => within(orderSection()).getByT
+     estId(`order-field-${label.toLowerCase()}`);
+     90-
+     … +9 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\order\OrderSection.test.tsx +2 -1
+      85 
+      86  const orderSection = () => screen.getByRole('region', { name: '
+          Order' });
+      87  const openButton = () => within(orderSection()).getByRole('butt
+          on', { name: 'Open order' });
+      88 -const orderField = (label: string) => within(orderSection()).ge
+         -tByRole('group', { name: label });                             
+      88 +/** The value of a header field (without its label). */        
+      89 +const orderField = (label: string) => within(orderSection()).ge
+         +tByTestId(`order-field-${label.toLowerCase()}`);               
+      90 
+      91  async function openCard() {
+      92    const app = renderApp('/reservations/12');
+  ⎿  (timeout 5m)
+
+● All 322 tests pass. Checking for unhandled-request noise and the build.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Build and tests are green. Marking phase 9 done in the plan.
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API"; sed -i 's/^- \[
+      \] The new endpoint returns the order/- [x] The new endpoint returns the
+      order/; s/^-…)
+  ⎿   M plans/restaurant-admin-web-ui.md
+      M src/Reservations.Api/Controllers/OrdersController.cs
+      M src/Reservations.Domain/Exceptions/NotFoundException.cs
+     … +30 lines (ctrl+o to expand)
+  ⎿  Updated plans\restaurant-admin-web-ui.md +6 -6
+      186 
+      187  ### Acceptance criteria
+      188 
+      189 -- [ ] The new endpoint returns the order or one of two disting
+          -uishable 404s, and backend tests cover both.                  
+      190 -- [ ] The "can open order" rule is unit-tested: Confirmed, sam
+          -e Kyiv day, no order.                                         
+      191 -- [ ] The disabled state shows a readable reason.             
+      192 -- [ ] The waiter picker lists only this restaurant's waiters. 
+      193 -- [ ] After opening, the card shows the order header, and the 
+          -reservation's `orderId` is reflected.                         
+      194 -- [ ] The 10% loyalty discount is clearly marked when present.
+      189 +- [x] The new endpoint returns the order or one of two disting
+          +uishable 404s, and backend tests cover both.                  
+      190 +- [x] The "can open order" rule is unit-tested: Confirmed, sam
+          +e Kyiv day, no order.                                         
+      191 +- [x] The disabled state shows a readable reason.             
+      192 +- [x] The waiter picker lists only this restaurant's waiters. 
+      193 +- [x] After opening, the card shows the order header, and the 
+          +reservation's `orderId` is reflected.                         
+      194 +- [x] The 10% loyalty discount is clearly marked when present.
+      195 
+      196  ---
+      197 
+
+● Phase 9 is done: a reservation card can now open an order and shows the
+  order's header. I haven't committed anything.
+
+  Backend
+  - New endpoint: GET /reservations/{id}/order (in OrdersController.cs) returns
+    the order in the usual order shape. It returns 404 in two cases, and the
+    message tells them apart:
+    - unknown reservation: "Reservation with id '…' was not found."
+    - no order yet: "Reservation … has no order yet."
+  - NotFoundException can now take a custom message. Existing uses don't change.
+  - tests/Reservations.Api.Tests/ReservationOrderTests.cs covers getting the
+    order (with and without dishes) and both 404s. All .NET tests pass: 208
+    domain and 12 API, run against the Postgres in docker-compose.
+  - I regenerated web/src/api/schema.d.ts from a local Development API. The only
+    change is the new endpoint.
+
+  Frontend
+  - Rule: openOrderBlocker and canOpenOrder in web/src/lib/reservationRules.ts.
+    An order can be opened only for a Confirmed reservation with no order, on
+    the Kyiv day it starts, before or after the start time. Otherwise the rule
+    says why: already has an order, not confirmed yet, final status, too early,
+    or the day has passed. Unit tests cover every status × moment × order
+    combination, plus after-midnight starts and month and year ends.
+  - API calls: new web/src/api/orders.ts and web/src/api/employees.ts (waiters
+    only, filtered by restaurant), and new query keys for orders and waiters.
+  - Order section on the card (in web/src/features/order/):
+    - No order: an "Open order" button. When the rule says no, the button is
+      disabled and a readable reason is shown under it.
+    - Opening: a dialog with a dropdown of this restaurant's waiters. It warns
+      when the restaurant has no waiters and asks for a waiter before sending
+      anything.
+    - After opening: the order goes straight into the cache, the reservation
+      shows its order number, and the day lists refresh. Cancel and No-show
+      disappear, because the reservation now has an order.
+    - Errors: a 422 shows the server's message and keeps the dialog open so
+      another waiter can be picked. A 409 says an order was just opened
+      elsewhere and reloads the reservation.
+    - Header: status, waiter, opened time, closed time, and discount. If the
+      order was closed after midnight, the closed time also shows the date. A
+      10% loyalty discount gets a separate label. If the waiter is no longer one
+      of this restaurant's waiters, they are shown as "Waiter #id".
+  - All 322 frontend tests and the production build pass, including the new
+    order tests and the updated card test.
+
+  I also ticked phase 9's acceptance criteria in
+  plans/restaurant-admin-web-ui.md.
+
+  I didn't try it in a browser. The docker-compose containers you have running
+  are still the old images; docker compose up --build will pick up these
+  changes.
+
+  The untracked ai-sessions/2026-12-13-Edit a reservation.txt log isn't mine, so
+  I left it alone.
+
+✻ Baked for 6m 9s · done 2:18 AM
+
+※ recap: We're building the restaurant admin web UI phase by phase, and phase 9 (opening an order from a reservation card, plus the new backend order endpoint) is finished with all tests passing. Next, review the changes and commit them; nothing is committed yet. (turn off recaps in /config)

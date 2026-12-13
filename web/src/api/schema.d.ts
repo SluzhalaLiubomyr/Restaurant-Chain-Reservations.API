@@ -788,7 +788,43 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Gets the order of a reservation, with its lines, subtotal, discount and total.
+         * @description Returns 404 both when the reservation doesn't exist and when it has no order yet; the problem detail
+         *     tells the two apart ("Reservation with id … was not found." vs "Reservation … has no order yet.").
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The reservation whose order to get. */
+                    reservationId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         put?: never;
         /**
          * Opens an order for a reservation, served by a waiter.
