@@ -1,0 +1,517 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 11                               
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● Reading the existing order code and tests before adding change-waiter and
+  close-order. Next I'll look at the test setup.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I'm adding the waiter-change and close-order API calls, a close-order blocker
+  rule, and an OrderControls component, then sharing in-flight state across
+  order mutations before writing tests. · summary
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src" && cat
+      >> api/orders.ts <<'EOF'…)
+  ⎿  features/order/OpenOrder.tsx:3:import { useMutation, useQueryClient }
+     from '@tanstack/react-query';
+     features/order/OpenOrder.tsx:44:  const mutation = useMutation({
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated web\src\api\orders.ts +16
+      45  export function removeOrderItem(orderId: number, itemId: number
+          ): Promise<Order> {
+      46    return unwrap(apiClient.DELETE('/orders/{id}/items/{itemId}',
+           { params: { path: { id: orderId, itemId } } }));
+      47  }
+      48 +                                                               
+      49 +/**                                                            
+      50 + * Hands an open order to another waiter of the reservation's r
+         +estaurant and returns the updated order.                       
+      51 + * 422 when the order is closed or the employee isn't a waiter 
+         +there; 409 on a concurrent change.                             
+      52 + */                                                            
+      53 +export function changeOrderWaiter(orderId: number, waiterId: nu
+         +mber): Promise<Order> {                                        
+      54 +  return unwrap(apiClient.PUT('/orders/{id}', { params: { path:
+         + { id: orderId } }, body: { waiterId } }));                    
+      55 +}                                                              
+      56 +                                                               
+      57 +/**                                                            
+      58 + * Closes the order: the bill becomes final and the reservation
+         + becomes Completed. Returns the closed order.                  
+      59 + * 422 when it has no dishes or is already closed; 409 on a con
+         +current change.                                                
+      60 + */                                                            
+      61 +export function closeOrder(orderId: number): Promise<Order> {  
+      62 +  return unwrap(apiClient.POST('/orders/{id}/close', { params: 
+         +{ path: { id: orderId } } }));                                 
+      63 +}                                                              
+  ⎿  Updated web\src\lib\orderRules.ts +23
+      33  export function quantityStepAllowed(quantity: number, step: -1 
+          | 1): boolean {
+      34    return isValidQuantity(quantity + step);
+      35  }
+      36 +                                                               
+      37 +/**                                                            
+      38 + * Why the order can't be closed, or null when it can:         
+      39 + * - `closed`: it is already closed.                           
+      40 + * - `noLines`: it has no dishes (the server refuses to close a
+         +n empty order).                                                
+      41 + */                                                            
+      42 +export type CloseOrderBlocker = 'closed' | 'noLines';          
+      43 +                                                               
+      44 +export function closeOrderBlocker(order: OrderLike): CloseOrder
+         +Blocker | null {                                               
+      45 +  if (order.status !== 'Open') return 'closed';                
+      46 +  if (order.items.length === 0) return 'noLines';              
+      47 +  return null;                                                 
+      48 +}                                                              
+      49 +                                                               
+      50 +/** An order can be closed while it is open and has at least on
+         +e line. */                                                     
+      51 +export function canCloseOrder(order: OrderLike): boolean {     
+      52 +  return closeOrderBlocker(order) === null;                    
+      53 +}                                                              
+      54 +                                                               
+      55 +/** The waiter can be changed only while the order is open. */ 
+      56 +export function canChangeWaiter(order: OrderLike): boolean {   
+      57 +  return order.status === 'Open';                              
+      58 +}                                                              
+
+● Write(web\src\features\order\useOrderBusy.ts)
+  ⎿  Wrote 13 lines to web\src\features\order\useOrderBusy.ts
+       1 import { useIsMutating } from '@tanstack/react-query';
+       2 
+       3 /** Mutation key of one kind of change to an order. All share th
+         e `['orders', id]` prefix. */
+       4 export const orderMutationKey = (orderId: number, kind: 'change'
+          | 'waiter' | 'close') =>
+       5   ['orders', orderId, kind] as const;
+       6 
+       7 /**
+       8  * True while any change to the order is in flight (a line, the
+     … +6 lines (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src" && sed
+      -i "s/    mutationKey: \['orders', order.id, 'change'\],/    mutationKey:
+      orderMutationK…)
+  ⎿  6:import { orderMutationKey } from './useOrderBusy';
+     43:    mutationKey: orderMutationKey(order.id, 'change'),
+  ⎿  Updated web\src\features\order\useOrderChanges.ts +2 -1
+      3  import { queryKeys } from '../../api/queryKeys';
+      4  import { isApiError } from '../../api/errors';
+      5  import { notifyError } from '../../components/notifyError';
+      6 +import { orderMutationKey } from './useOrderBusy';              
+      7 
+      8  /** One change to an open order's lines. */
+      9  export type OrderChange =
+     ...
+      40  export function useOrderChanges(order: Order) {
+      41    const queryClient = useQueryClient();
+      42    return useMutation({
+      42 -    mutationKey: ['orders', order.id, 'change'],               
+      43 +    mutationKey: orderMutationKey(order.id, 'change'),         
+      44      mutationFn: (change: OrderChange) => send(order.id, change)
+          ,
+      45      onSuccess: (updated) => {
+      46        queryClient.setQueryData(queryKeys.order(updated.id), upd
+          ated);
+
+● Write(web\src\features\order\OrderControls.tsx)
+  ⎿  Wrote 237 lines to web\src\features\order\OrderControls.tsx
+       1 import { useState } from 'react';
+       2 import { Button, Group, Modal, Stack, Text } from '@mantine/core
+         ';
+       3 import { useMutation, useQueryClient } from '@tanstack/react-que
+         ry';
+       4 import { changeOrderWaiter, closeOrder, type Order } from '../..
+         /api/orders';
+       5 import type { Reservation } from '../../api/reservations';
+       6 import { queryKeys } from '../../api/queryKeys';
+       7 import { isApiError } from '../../api/errors';
+     … +230 lines (ctrl+o to expand)
+
+● Simplifying: I'll reset the waiter dialog with a key bumped on each opening
+  instead of the render-time reset hack.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python here; I'll rewrite the file directly.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain
+      Reservations.API/web/src/features/order" && node - <<'EOF'
+      const fs=require('fs');const p='OrderControls.tsx';let s=fs.re…)
+  ⎿  26:  const [waiterDialogKey, setWaiterDialogKey] = useState(0);
+     55:      <ChangeWaiterDialog key={waiterDialogKey} order={order} opene
+     d={changingWaiter} onDone={() => setChangingWaiter(false)} />
+  ⎿  Updated web\src\features\order\OrderControls.tsx +28 -66
+      22  export function OrderControls({ order, reloading }: { order: Or
+          der; reloading: boolean }) {
+      23    const busy = useOrderBusy(order.id) || reloading;
+      24    const [changingWaiter, setChangingWaiter] = useState(false);
+      25 +  // Bumped on every opening so the waiter dialog starts again 
+         +from the current waiter.                                       
+      26 +  const [waiterDialogKey, setWaiterDialogKey] = useState(0);   
+      27    const [closing, setClosing] = useState(false);
+      28 
+      29    if (!canChangeWaiter(order)) return null;
+     ...
+      32    return (
+      33      <Stack gap={4}>
+      34        <Group gap="sm" role="toolbar" aria-label="Order actions"
+          >
+      33 -        <Button variant="default" onClick={() => setChangingWai
+         -ter(true)} disabled={busy}>                                    
+      35 +        <Button variant="default" onClick={() => {             
+      36 +            setWaiterDialogKey((k) => k + 1);                  
+      37 +            setChangingWaiter(true);                           
+      38 +          }} disabled={busy}>                                  
+      39            Change waiter
+      40          </Button>
+      41          <Button
+     ...
+      52            {NO_LINES_REASON}
+      53          </Text>
+      54        )}
+      50 -      <ChangeWaiterDialog order={order} opened={changingWaiter}
+         - onDone={() => setChangingWaiter(false)} />                    
+      55 +      <ChangeWaiterDialog key={waiterDialogKey} order={order} o
+         +pened={changingWaiter} onDone={() => setChangingWaiter(false)} 
+         +/>                                                             
+      56        <CloseOrderDialog order={order} opened={closing} onDone={
+          () => setClosing(false)} />
+      57      </Stack>
+      58    );
+     ...
+      114        withCloseButton={!busy}
+      115        centered
+      116      >
+      112 -      {/* Re-mounted on every opening (Mantine unmounts closed
+          - modal content), so the choice starts from the current waiter.
+          - */}                                                          
+      113 -      <ChangeWaiterForm                                       
+      114 -        order={order}                                         
+      115 -        busy={busy}                                           
+      116 -        waiterId={waiterId}                                   
+      117 -        waiterError={waiterError}                             
+      118 -        onOpen={() => {                                       
+      119 -          setWaiterId(order.waiterId);                        
+      120 -          setWaiterError(undefined);                          
+      121 -        }}                                                    
+     … +82 lines (ctrl+o to expand)
+
+● Now wire it into OrderPanel and share the busy state.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain
+      Reservations.API/web/src/features/order" && node - <<'EOF'
+      const fs=require('fs');const p='OrderSection.tsx';let s=fs.rea…)
+  ⎿  npm warn exec The following package was not found and will be installe
+     d: eslint@10.17.0
+     … +16 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\order\OrderSection.tsx +5 -1
+      13  import { OrderTotals } from './OrderTotals';
+      14  import { useOrderChanges } from './useOrderChanges';
+      15  import { OpenOrder } from './OpenOrder';
+      16 +import { OrderControls } from './OrderControls';               
+      17 +import { useOrderBusy } from './useOrderBusy';                 
+      18  import { useWaiters } from './useWaiters';
+      19 
+      20  /** The order part of the reservation card: the order when ther
+          e is one, otherwise "Open order". */
+     ...
+      65    return (
+      66      <Stack gap="md">
+      67        <OrderHeader order={order.data} reservationDay={datePart(
+          reservation.startsAt)} />
+      68 +      <OrderControls order={order.data} reloading={order.isFetc
+         +hing} />                                                       
+      69        <Divider />
+      70        <OrderBill order={order.data} reloading={order.isFetching
+          } />
+      71      </Stack>
+     ...
+      79  function OrderBill({ order, reloading }: { order: Order; reload
+          ing: boolean }) {
+      80    const changes = useOrderChanges(order);
+      81    const editable = canEditOrder(order);
+      79 -  const busy = changes.isPending || reloading;                 
+      82 +  // Any change to the order (a line, the waiter, closing) disa
+         +bles every control.                                            
+      83 +  const busy = useOrderBusy(order.id) || reloading;            
+      84    const onOrder = new Map(order.items.map((line) => [line.menuI
+          temId, line.quantity]));
+      85 
+      86    return (
+
+● Typecheck passes (no ESLint in this project). Now tests: rule unit tests, then
+  a flow test file.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the rule unit tests and the flow test.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src/lib" &&
+      node - <<'EOF'
+      const fs=require('fs');const p='orderRules.test.ts';let
+      s=fs.readFileSync…)
+  ⎿  import { describe, expect, it } from 'vitest';
+     import {
+       canChangeWaiter,
+     … +10 lines (ctrl+o to expand)
+  ⎿  Updated web\src\lib\orderRules.test.ts +32 -1
+       1  import { describe, expect, it } from 'vitest';
+       2 -import { canEditOrder, isValidQuantity, MAX_QUANTITY, MIN_QUANT
+         -ITY, parseQuantity, quantityStepAllowed } from './orderRules'; 
+       2 +import {                                                       
+       3 +  canChangeWaiter,                                             
+       4 +  canCloseOrder,                                               
+       5 +  canEditOrder,                                                
+       6 +  closeOrderBlocker,                                           
+       7 +  isValidQuantity, MAX_QUANTITY, MIN_QUANTITY, parseQuantity, q
+         +uantityStepAllowed,                                            
+       8 +} from './orderRules';                                         
+       9 
+      10  describe('canEditOrder', () => {
+      11    it('allows changes to an open order', () => {
+     ...
+      50      expect(quantityStepAllowed(999, 1)).toBe(true);
+      51    });
+      52  });
+      53 +                                                               
+      54 +describe('closeOrderBlocker / canCloseOrder', () => {          
+      55 +  it('allows closing an open order with at least one line', () 
+         +=> {                                                           
+      56 +    expect(closeOrderBlocker({ status: 'Open', items: [{}] })).
+         +toBeNull();                                                    
+      57 +    expect(canCloseOrder({ status: 'Open', items: [{}, {}] })).
+         +toBe(true);                                                    
+      58 +  });                                                          
+      59 +  it('blocks closing an open order with no lines', () => {     
+      60 +    expect(closeOrderBlocker({ status: 'Open', items: [] })).to
+         +Be('noLines');                                                 
+      61 +    expect(canCloseOrder({ status: 'Open', items: [] })).toBe(f
+         +alse);                                                         
+      62 +  });                                                          
+      63 +  it('blocks closing an order that is already closed, with or w
+         +ithout lines', () => {                                         
+      64 +    expect(closeOrderBlocker({ status: 'Closed', items: [{}] })
+         +).toBe('closed');                                              
+      65 +    expect(closeOrderBlocker({ status: 'Closed', items: [] })).
+         +toBe('closed');                                                
+      66 +    expect(canCloseOrder({ status: 'Closed', items: [{}] })).to
+         +Be(false);                                                     
+      67 +  });                                                          
+      68 +});                                                            
+      69 +                                                               
+      70 +describe('canChangeWaiter', () => {                            
+      71 +  it('allows changing the waiter of an open order, even without
+         + lines', () => {                                               
+      72 +    expect(canChangeWaiter({ status: 'Open', items: [] })).toBe
+         +(true);                                                        
+      73 +  });                                                          
+      74 +  it('forbids changing the waiter of a closed order', () => {  
+      75 +    expect(canChangeWaiter({ status: 'Closed', items: [{}] })).
+         +toBe(false);                                                   
+      76 +  });                                                          
+      77 +});                                                            
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src/lib" &&
+      node -e "
+      const fs=require('fs');let
+      s=fs.readFileSync('orderRules.test.ts','utf8');…)
+  ⎿  16:import { useKyivNow } from '../../lib/useKyivNow';
+     import { useEffect, useState } from 'react';
+     import { nowInKyiv, type LocalDateTime } from './time';
+     … +15 lines (ctrl+o to expand)
+  ⎿  Updated web\src\lib\orderRules.test.ts +5 -1
+       4    canCloseOrder,
+       5    canEditOrder,
+       6    closeOrderBlocker,
+       7 -  isValidQuantity, MAX_QUANTITY, MIN_QUANTITY, parseQuantity, q
+         -uantityStepAllowed,                                            
+       7 +  isValidQuantity,                                             
+       8 +  MAX_QUANTITY,                                                
+       9 +  MIN_QUANTITY,                                                
+      10 +  parseQuantity,                                               
+      11 +  quantityStepAllowed,                                         
+      12  } from './orderRules';
+      13 
+      14  describe('canEditOrder', () => {
+
+● Now the end-to-end flow test.
+
+● Write(web\src\features\order\OrderClose.test.tsx)
+  ⎿  Wrote 391 lines to web\src\features\order\OrderClose.test.tsx
+       1 import { screen, waitFor, within } from '@testing-library/react'
+         ;
+       2 import userEvent from '@testing-library/user-event';
+       3 import { http, HttpResponse } from 'msw';
+       4 import { describe, expect, it } from 'vitest';
+       5 import { apiUrl, server } from '../../test/server';
+       6 import { renderApp } from '../../test/render';
+       7 import { queryKeys } from '../../api/queryKeys';
+       8 import { todayInKyiv } from '../../lib/time';
+       9 
+     … +382 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All pass. Full suite, typecheck and build:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now I'll tick off the plan's checkboxes, then do a final review of the new
+  component.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && node -e "
+      const fs=require('fs');const p='plans/restaurant-admin-web-ui.md';let
+      s=fs.readFileSync(p,…)
+  ⎿  ### Acceptance criteria
+
+     - [x] Changing the waiter updates the order header from the server res
+     … +56 lines (ctrl+o to expand)
+  ⎿  Updated plans\restaurant-admin-web-ui.md +4 -4
+      224 
+      225  ### Acceptance criteria
+      226 
+      227 -- [ ] Changing the waiter updates the order header from the se
+          -rver response.                                                
+      228 -- [ ] Close is disabled while there are no lines (rule unit-te
+          -sted) and requires confirmation.                              
+      229 -- [ ] After closing, all order and reservation controls are hi
+          -dden or disabled, and the status reads Completed.             
+      230 -- [ ] A flow test covers open → add → close end to end, includ
+          -ing 422 and 409 on close.                                     
+      227 +- [x] Changing the waiter updates the order header from the se
+          +rver response.                                                
+      228 +- [x] Close is disabled while there are no lines (rule unit-te
+          +sted) and requires confirmation.                              
+      229 +- [x] After closing, all order and reservation controls are hi
+          +dden or disabled, and the status reads Completed.             
+      230 +- [x] A flow test covers open → add → close end to end, includ
+          +ing 422 and 409 on close.                                     
+● Tidying one badly formatted button:
+
+● Update(web\src\features\order\OrderControls.tsx)
+  ⎿  Added 6 lines, removed 2 lines
+      32    return (
+      33      <Stack gap={4}>
+      34        <Group gap="sm" role="toolbar" aria-label="Order actions"
+          >
+      35 -        <Button variant="default" onClick={() => {             
+      35 +        <Button                                                
+      36 +          variant="default"                                    
+      37 +          onClick={() => {                                     
+      38              setWaiterDialogKey((k) => k + 1);
+      39              setChangingWaiter(true);
+      38 -          }} disabled={busy}>                                  
+      40 +          }}                                                   
+      41 +          disabled={busy}                                      
+      42 +        >                                                      
+      43            Change waiter
+      44          </Button>
+      45          <Button
+
+● Update(web\src\features\order\OrderControls.tsx)
+  ⎿  Added 6 lines, removed 1 line
+      56            {NO_LINES_REASON}
+      57          </Text>
+      58        )}
+      59 -      <ChangeWaiterDialog key={waiterDialogKey} order={order} o
+         -pened={changingWaiter} onDone={() => setChangingWaiter(false)} 
+         -/>                                                             
+      59 +      <ChangeWaiterDialog                                      
+      60 +        key={waiterDialogKey}                                  
+      61 +        order={order}                                          
+      62 +        opened={changingWaiter}                                
+      63 +        onDone={() => setChangingWaiter(false)}                
+      64 +      />                                                       
+      65        <CloseOrderDialog order={order} opened={closing} onDone={
+          () => setClosing(false)} />
+      66      </Stack>
+      67    );
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Phase 11 is finished: an open order on the reservation card can now be handed
+  to another waiter and closed. All 385 frontend tests pass, and the typecheck
+  and production build succeed. I haven't tried it in a browser against the real
+  API. I also ticked all four acceptance criteria in
+  plans/restaurant-admin-web-ui.md. Nothing is committed yet.
+
+  What it does
+  - Change waiter: opens a dialog with the same waiter picker as "Open order",
+    starting on the current waiter. Picking the same waiter again is refused
+    without calling the API. The order header updates from the server's
+    response, without reloading the order.
+  - Close order: disabled while the order has no dishes, with the reason "Add at
+    least one dish before closing the order." It asks for confirmation first
+    and shows the total.
+  - After closing: the order section and the reservation card become read-only
+    and the closed time is shown. The reservation status reads Completed
+    straight away and is then reloaded from the server. The day lists are
+    refreshed.
+  - Errors:
+    - A 422 on close shows the server's message, then reloads the order and the
+      reservation.
+    - A 409 on close or on a waiter change reloads the order and asks the admin
+      to redo the change.
+    - A 422 on a waiter change keeps the dialog open so another waiter can be
+      picked.
+  - No double sends: every order control (dishes, quantities, waiter, close) is
+    disabled while any change to that order is being saved.
+
+  Code
+  - web/src/api/orders.ts: two new API calls, changeOrderWaiter and closeOrder.
+  - web/src/lib/orderRules.ts: new rules closeOrderBlocker, canCloseOrder and
+    canChangeWaiter, with unit tests.
+  - web/src/features/order/OrderControls.tsx: new component with the two buttons
+    and their dialogs, placed in the order section below the order header.
+  - web/src/features/order/useOrderBusy.ts: the shared "a change is in flight"
+    check, now also used by the dish controls.
+  - web/src/features/order/OrderClose.test.tsx: flow tests for open → add a dish
+    → close, backing out of the confirmation, 422 and 409 on close, the
+    disabled state while closing, and changing the waiter (success, same waiter,
+    422, 409, closed order).
+
+  The untracked ai-sessions/2026-12-13-Order lines and totals.txt was already
+  there before I started, and I didn't touch it.
+
+  Do you want me to commit this to the web-ui-phase-8 branch as "Restaurant
+  administrator web UI: phase 11", including that session log?
+
+✻ Worked for 3m 39s · done 2:50 AM
+
+❯ commit                                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed phase 11 to web-ui-phase-8 as 2444849 ("Restaurant administrator
+  web UI: phase 11"). The commit includes the session log
+  ai-sessions/2026-12-13-Order lines and totals.txt. Nothing is left
+  uncommitted, and I haven't pushed it.
+
+  Git printed warnings that it will convert the files' line endings from LF to
+  CRLF the next time it touches them. That's the repo's usual line-ending
+  handling on Windows and doesn't affect the commit.
+
+✻ Cooked for 7s · done 2:50 AM
+
+❯ push it                                                                       
+
+  Pushed to web-ui-phase-8 (ctrl+o to expand)
+
+● I pushed web-ui-phase-8 to GitHub as a new branch, and your local branch now
+  tracks it. The branch wasn't on GitHub before, so this push brings all three
+  of its commits: phase 8, phases 9–10 and phase 11.
+
+  There's no pull request yet. You can open one here: https://github.com/Sluzhal
+  aLiubomyr/Restaurant-Chain-Reservations.API/pull/new/web-ui-phase-8
+
+✻ Sautéed for 7s · done 2:51 AM

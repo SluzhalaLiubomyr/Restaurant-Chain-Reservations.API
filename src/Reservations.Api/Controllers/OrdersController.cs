@@ -57,6 +57,74 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
         return CreatedAtRoute(nameof(GetOrder), new { id = order.Id }, await ToResponseAsync(order, ct));
     }
 
+    /// <summary>Lists orders page by page, newest first, with the customer's name, the table number, the waiter's
+    /// name and the totals. Use <c>GET /orders/{id}</c> for an order's lines.</summary>
+    /// <remarks>
+    /// Filters are optional and combine: restaurant, waiter, day of the visit (the reservation's start day,
+    /// Europe/Kyiv) and status. <c>totalCount</c> is the number of orders matching the filters across all pages.
+    /// Returns 404 for an unknown restaurant or waiter and 400 for invalid filters or paging (pageSize is at most 100).
+    /// </remarks>
+    /// <param name="query">Optional restaurant, waiter, date and status filters, page and page size.</param>
+    /// <param name="ct">Cancellation token.</param>
+    [HttpGet]
+    [ProducesResponseType<PagedResponse<OrderListItem>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<PagedResponse<OrderListItem>> List([FromQuery] OrderListQuery query, CancellationToken ct)
+    {
+        var orders = db.Orders.AsNoTracking();
+        var reservations = db.Reservations.AsNoTracking();
+
+        if (query.RestaurantId is { } restaurantId)
+        {
+            if (!await db.Restaurants.AnyAsync(r => r.Id == restaurantId, ct))
+                throw new NotFoundException(nameof(Restaurant), restaurantId);
+            orders = orders.Where(o => o.RestaurantId == restaurantId);
+        }
+
+        if (query.WaiterId is { } waiterId)
+        {
+            if (!await db.Employees.AnyAsync(e => e.Id == waiterId, ct))
+                throw new NotFoundException(nameof(Employee), waiterId);
+            orders = orders.Where(o => o.WaiterId == waiterId);
+        }
+
+        if (query.Status is { } status)
+            orders = orders.Where(o => o.Status == status);
+
+        if (query.Date is { } date)
+        {
+            // A half-open range rather than a date cast, so the reservations' starts_at indexes are usable.
+            var dayStart = date.ToDateTime(TimeOnly.MinValue);
+            var nextDayStart = dayStart.AddDays(1);
+            reservations = reservations.Where(r => r.StartsAt >= dayStart && r.StartsAt < nextDayStart);
+        }
+
+        var matching =
+            from o in orders
+            join r in reservations on o.ReservationId equals r.Id
+            select new { Order = o, Reservation = r };
+
+        var total = await matching.CountAsync(ct);
+
+        var items = await (
+                from x in matching
+                join c in db.Customers on x.Reservation.CustomerId equals c.Id
+                join t in db.Tables on x.Reservation.TableId equals t.Id
+                join w in db.Employees on x.Order.WaiterId equals w.Id
+                orderby x.Order.CreatedAt descending, x.Order.Id descending
+                select new OrderListItem(
+                    x.Order.Id, x.Order.ReservationId, x.Order.RestaurantId, c.Name, t.Number,
+                    x.Reservation.StartsAt, x.Order.WaiterId, w.Name, x.Order.Status, x.Order.CreatedAt,
+                    x.Order.ClosedAt, x.Order.Items.Count, x.Order.Subtotal, x.Order.DiscountPercent,
+                    x.Order.Total))
+            .Skip(query.Skip)
+            .Take(query.PageSize)
+            .ToListAsync(ct);
+
+        return new PagedResponse<OrderListItem>(items, query.Page, query.PageSize, total);
+    }
+
     /// <summary>Gets the order of a reservation, with its lines, subtotal, discount and total.</summary>
     /// <remarks>
     /// Returns 404 both when the reservation doesn't exist and when it has no order yet; the problem detail

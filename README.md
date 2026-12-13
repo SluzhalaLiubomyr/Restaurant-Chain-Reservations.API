@@ -1,6 +1,6 @@
 # Restaurant Chain Reservations API
 
-ASP.NET Core (.NET 10) Web API with EF Core 10 and PostgreSQL 17. The design is in [PLAN.md](PLAN.md), and the phased plan is in [prd/restaurant-chain-reservations-api.md](prd/restaurant-chain-reservations-api.md).
+ASP.NET Core (.NET 10) Web API with EF Core 10 and PostgreSQL 17. The design is in [PLAN.md](PLAN.md), and the phased plan is in [plans/restaurant-chain-reservations-api.md](plans/restaurant-chain-reservations-api.md).
 
 ## Run
 
@@ -9,7 +9,7 @@ docker compose up --build
 ```
 
 - Admin web UI: http://localhost:3000 (`WEB_PORT`)
-- Swagger UI: http://localhost:8080/swagger
+- Swagger UI: http://localhost:8080/swagger (Development and Staging only; turned off when `APP_ENV=Production`, see [Environments](#environments))
 - PostgreSQL: `localhost:5432`, database `reservations_dev`, user and password `postgres`
 
 A one-shot `migrate` container applies EF Core migrations before the API starts. A one-shot `seed` container then fills an empty Development database with demo data ([scripts/seed.sql](scripts/seed.sql)): 20 restaurants, 500 tables, 240 employees, 800 menu items, 50,000 customers, 300,000 reservations over the past year and the next 30 days, and a Closed order for every Completed reservation. It takes about 30 seconds, prints the row counts and exits. If the database already has restaurants, it prints that it is skipping. To start again from scratch, run `docker compose down -v`, which deletes the database volume.

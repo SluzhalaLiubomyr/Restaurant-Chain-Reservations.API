@@ -63,3 +63,45 @@ public sealed record OrderResponse(
             .ToList(),
         o.Subtotal, o.DiscountPercent, o.DiscountAmount, o.Total);
 }
+
+/// <summary>Filters and page for the order list. Every filter is optional and they combine with AND.</summary>
+public sealed class OrderListQuery : PageQuery
+{
+    /// <summary>Only orders of this restaurant.</summary>
+    [Range(1, int.MaxValue)]
+    public int? RestaurantId { get; init; }
+
+    /// <summary>Only orders served by this waiter.</summary>
+    [Range(1, int.MaxValue)]
+    public int? WaiterId { get; init; }
+
+    /// <summary>Only orders for visits on this day: the day the reservation starts (Europe/Kyiv local time),
+    /// e.g. <c>2026-12-05</c>.</summary>
+    public DateOnly? Date { get; init; }
+
+    /// <summary>Only orders in this status: Open or Closed.</summary>
+    [EnumDataType(typeof(OrderStatus))]
+    public OrderStatus? Status { get; init; }
+}
+
+/// <summary>One row of the order list: the bill's totals without its lines. Money is UAH; times are
+/// Europe/Kyiv local time.</summary>
+/// <param name="Id">Order id.</param>
+/// <param name="ReservationId">The reservation being served.</param>
+/// <param name="RestaurantId">The reservation's restaurant.</param>
+/// <param name="CustomerName">The reservation's customer.</param>
+/// <param name="TableNumber">The table's number within its restaurant.</param>
+/// <param name="ReservationStartsAt">When the visit starts.</param>
+/// <param name="WaiterId">The serving waiter.</param>
+/// <param name="WaiterName">The serving waiter's name.</param>
+/// <param name="Status">Open or Closed.</param>
+/// <param name="CreatedAt">When the order was opened.</param>
+/// <param name="ClosedAt">When the order was closed, or null while it is open.</param>
+/// <param name="ItemCount">Number of lines (distinct dishes) in the order.</param>
+/// <param name="Subtotal">Sum of the line totals.</param>
+/// <param name="DiscountPercent">Loyalty discount: 10 or 0.</param>
+/// <param name="Total">Subtotal minus the discount.</param>
+public sealed record OrderListItem(
+    int Id, int ReservationId, int RestaurantId, string CustomerName, int TableNumber, DateTime ReservationStartsAt,
+    int WaiterId, string WaiterName, OrderStatus Status, DateTime CreatedAt, DateTime? ClosedAt,
+    int ItemCount, decimal Subtotal, decimal DiscountPercent, decimal Total);

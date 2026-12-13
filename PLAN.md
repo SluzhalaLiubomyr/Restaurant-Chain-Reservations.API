@@ -97,6 +97,7 @@ Reservations:
 
 Orders:
 - `POST /reservations/{id}/order` with body `{ waiterId }`
+- `GET /orders?restaurantId=&waiterId=&date=&status=&page=&pageSize=`
 - `GET /orders/{id}`
 - `POST /orders/{id}/items` with body `{ menuItemId, quantity }`
 - `DELETE /orders/{id}/items/{itemId}`

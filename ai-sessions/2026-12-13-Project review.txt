@@ -1,0 +1,299 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ check whether everything in this project meets these criteria,and tell me     
+  whats wrong if it is.                                                         
+  Entities                                                                      
+  • Restaurant — name, address, opening hours.                                  
+  • Table — restaurant, number, number of seats.                                
+  • Customer — name, phone.                                                     
+  • Employee — name, restaurant, position (waiter or manager).                  
+  • Reservation — customer, table, start date and time, duration, number of     
+  guests, status.                                                               
+  • Menu item — restaurant, name, category, price, whether it is currently      
+  available.                                                                    
+  • Order — reservation, waiter, dishes with quantities, status.                
+  What the API must do                                                          
+  • Create, update, delete, and view all entities.                              
+  • Search for available tables in a restaurant for a given date, time, and     
+  number of guests.                                                             
+  • Create, confirm, and cancel reservations; mark a reservation as "no-show".  
+  • Create an order for a reservation, add and remove dishes, close the order.  
+  • List reservations filtered by restaurant, date, and status, with            
+  pagination. The list shows the customer's name and the table number.          
+  • Reports: restaurant revenue for a period; average check per waiter; top 10  
+  dishes by number of sales for a month.                                        
+  Business rules                                                                
+  1. A reservation must fit entirely within the restaurant's opening hours.     
+  2. The number of guests cannot exceed the number of seats at the table.       
+  3. Reservations for the same table cannot overlap in time. There must be at   
+  least 15 minutes between them for cleaning.                                   
+  4. Reservations cannot be made for a time in the past or more than 30 days in 
+  advance.                                                                      
+  5. Reservation statuses: created, confirmed, completed, cancelled, no-show. A 
+  reservation can be cancelled only before it starts; it can be marked          
+  "no-show" only after it starts.                                               
+  6. An order can be created only for a confirmed reservation and only on the   
+  day of the visit.                                                             
+  7. Only an available dish from the menu of the same restaurant can be added   
+  to an order.                                                                  
+  8. A dish's price is locked in at the moment it is added to the order. If the 
+  menu price changes later, the order total does not change.                    
+  9. A closed order cannot be modified.                                         
+  10. A customer with 5 or more completed reservations at this restaurant gets  
+  a 10% discount on orders. Amounts are in hryvnias with kopecks (UAH, two      
+  decimal places).                                                              
+      Data                                                                      
+      A script that seeds the database with test data: 20 restaurants, 500      
+  tables, 50,000 customers, 300,000 reservations. Each completed reservation    
+  has an order with several dishes.                                             
+      Out of scope                                                              
+      Payments and authentication.                                              
+      Stack                                                                     
+      .NET (LTS), ASP.NET Core Web API, PostgreSQL, EF Core, Swagger. Runs with 
+  a single command via Docker Compose. Unit tests for the business rules.       
+      Bonus task: frontend                                                      
+      Take it on only once the backend is done. A frontend is a plus, but it    
+  does not make up for gaps in the backend.                                     
+      A simple web interface for a restaurant administrator:                    
+      • reservations for a selected day at a selected restaurant;               
+      • creating a reservation with an available-table search;                  
+      • a reservation card with its order: add or remove dishes, close the      
+  order.                                                                        
+      Framework of your choice. Write down why you chose it in DECISIONS.md.    
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+● Still auditing: entities, endpoints, rules, the Docker setup and the domain
+  code all look good so far. Next I'm checking the seed's exceptions, the tests
+  and the docs.
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● The project meets almost every criterion. There is one real gap and two small
+  ones.
+
+  What's wrong
+
+  1. DECISIONS.md is missing. This is the only clear failure.
+  The bonus task says to write down why you chose the frontend framework in
+  DECISIONS.md. That file isn't anywhere in the repo. The README names the stack
+  (React, TypeScript, Vite, Mantine, TanStack Query) but doesn't say why. Some
+  reasoning sits in prd/prd-restaurant-admin-web-ui.md under "Implementation
+  Decisions" and in plans/, but a reviewer will look for DECISIONS.md at the
+  root.
+
+  2. There's no way to list orders (minor).
+  "View all entities" holds for every entity except orders. You can only get an
+  order by its id (GET /orders/{id}) or through its reservation (GET 
+  /reservations/{id}/order). Every other entity has a list endpoint. A strict
+  reviewer could count this as missing. A paged GET /orders, filtered by
+  restaurant, status and date, would close it.
+
+  3. Swagger is turned off in Production (minor, by design).
+  In Program.cs:72 Swagger is only enabled outside Production. The default
+  docker compose up --build runs in Development, so it works. If someone starts
+  it with APP_ENV=Production, Swagger won't be there. That's fine as long as the
+  README says so.
+
+  What meets the criteria
+
+  - Entities: all 7 exist with the required fields. Employee position is Waiter
+    or Manager, and menu items have a category, a price and an "available" flag.
+  - CRUD: create, read, update and delete exist for restaurants, tables,
+    customers, employees, menu items, reservations and orders.
+  - Available-table search: GET /restaurants/{id}/available-tables applies rules
+    1–4.
+  - Reservation lifecycle: create, confirm, cancel and no-show are separate
+    endpoints (/confirm, /cancel, /no-show).
+  - Orders: you can create an order for a reservation, add, change and remove
+    dishes, and close it. Closing marks the reservation Completed.
+  - Reservation list: it filters by restaurant, date and status, is paged, and
+    includes the customer's name and the table number.
+  - Reports: revenue for a period, average check per waiter, and top 10 dishes
+    for a month. Only closed orders count.
+  - Rules 1–10: all are enforced in the domain code:
+    - Opening hours are handled correctly, including restaurants that close
+      after midnight.
+    - The 15-minute cleaning gap is checked in code and also enforced by a
+      database constraint.
+    - Rule 5's checks for "before it starts" and "after it starts" are correct.
+    - Rule 6 checks both "Confirmed" and "on the day of the visit".
+    - Each dish's price is copied when it's added, and later menu price changes
+      don't affect the order.
+    - Closed orders can't be changed.
+    - The 10% discount needs 5 or more completed reservations at the same
+      restaurant.
+    - Amounts are rounded to kopecks in numeric(12,2) columns.
+  - Seed data: exactly 20 restaurants, 500 tables, 50,000 customers and 300,000
+    reservations. Every completed reservation has one closed order with 2–6
+    dishes, and the script checks these counts and fails if they're wrong. It
+    does knowingly break rule 4 for past bookings, which is unavoidable for
+    history and is documented in the script.
+  - Stack: .NET 10 (the current LTS), ASP.NET Core, PostgreSQL 17, EF Core with
+    migrations, and Swagger. docker compose up --build starts the database,
+    migrations, API, seed and web UI.
+  - Unit tests: I ran the domain test suite and all 208 tests passed. They cover
+    every rule, including the price lock and the discount.
+  - Frontend: it has the day view, booking with the available-table search, and
+    the reservation card with its order.
+
+  I didn't run the API tests (tests/Reservations.Api.Tests), docker compose up,
+  or the web tests, so I haven't confirmed the full stack starts.
+
+  I can write DECISIONS.md from the reasoning already in the web UI PRD, and add
+  a GET /orders list endpoint if you want it.
+
+✻ Worked for 49s · done 2:57 AM
+
+❯ run the api tests                                                             
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All skipped — let me see what condition gates them.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The tests need PostgreSQL on localhost:5432. They create and then drop their
+  own temporary database, so starting the compose db service is safe for any
+  existing data.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● All 12 API tests passed once they had a database to run against.
+
+  On the first run all 12 were skipped, not failed. These tests need PostgreSQL
+  on localhost:5432, and when they can't reach it they skip without saying so in
+  the summary. So a plain dotnet test with no database running says "0 failed"
+  and looks fine.
+
+  To run them I started the project's db container (docker compose up -d db),
+  which had been stopped. The tests create their own temporary database and
+  delete it afterwards, so your existing data wasn't touched. When they finished
+  I stopped the container again, so it's back to how it was.
+
+  Two things worth knowing:
+  - Coverage is narrow. The 12 tests only cover the reservation details and
+    list, a reservation's order, and the available-table search. Opening and
+    closing orders through the API, the reports, and the rest of the CRUD
+    endpoints have no API-level tests. The business rules themselves are covered
+    by the 208 unit tests, which all passed earlier.
+  - Skipped tests are easy to miss. If you want to make sure the API tests
+    actually ran, add a line to the README (or your CI setup) saying to start
+    the database first. You could also make them fail instead of skip when a
+    variable like RESERVATIONS_TEST_DB is set.
+
+✻ Cogitated for 50s · done 2:59 AM
+
+❯ 3. Swagger is turned off in Production, in real projects its fine to do like  
+  that?                                                                         
+
+● Yes, that's normal. Many real projects turn Swagger off in production, and the
+  ASP.NET Core project template does exactly what your Program.cs does: it only
+  enables Swagger in Development.
+
+  Why teams hide it in production
+  - It maps your whole API for an attacker. Swagger lists every endpoint,
+    parameter and error response, which makes it much easier to probe a public
+    API. Hiding it isn't real security, since the endpoints still need
+    authentication, but there's no reason to publish that map.
+  - The "Try it out" button is risky. Anyone who opens the page can send real
+    requests to the live database, and with no authentication (yours is out of
+    scope) they could create or delete data.
+  - Nobody needs it there. Developers use Swagger locally or in staging. The
+    production API is called by your frontend and other services, not by people
+    clicking in a browser.
+
+  When teams keep it in production
+  - Public APIs: if outside developers integrate with your API (Stripe-style),
+    the documentation is part of the product. Even then it's often hosted as a
+    separate docs site rather than served live by the API.
+  - Behind a login: some teams serve it in production but only to admins or
+    people on the internal network.
+  - The JSON spec only: some serve swagger.json so tools and client generators
+    can use it, but don't serve the interactive UI.
+
+  Your setup is already the sensible middle ground. Swagger is on in Development
+  and Staging and off in Production, and docker compose up --build runs in
+  Development, so a reviewer will see Swagger. The only thing I'd add is a line
+  in the README such as "Swagger UI is at http://localhost:8080/swagger
+  (disabled when APP_ENV=Production)". Then nobody thinks it's broken if they
+  start the app in Production mode.
+
+✻ Crunched for 7s · done 3:08 AM
+
+❯ add swagger note for readme                                                   
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The README already lists Swagger as on in the Environments table, which I
+  missed earlier. I'll add a short note beside the Swagger link in the Run
+  section, where people look first. · summary
+
+● Update(README.md)
+  ⎿  Added 1 line, removed 1 line
+       9  ```
+      10 
+      11  - Admin web UI: http://localhost:3000 (`WEB_PORT`)
+      12 -- Swagger UI: http://localhost:8080/swagger                    
+      12 +- Swagger UI: http://localhost:8080/swagger (Development and St
+         +aging only; turned off when `APP_ENV=Production`, see [Environm
+         +ents](#environments))                                          
+      13  - PostgreSQL: `localhost:5432`, database `reservations_dev`, us
+          er and password `postgres`
+      14 
+      15  A one-shot `migrate` container applies EF Core migrations befor
+          e the API starts. A one-shot `seed` container then fills an emp
+          ty Development database with demo data ([scripts/seed.sql](scri
+          pts/seed.sql)): 20 restaurants, 500 tables, 240 employees, 800
+          menu items, 50,000 customers, 300,000 reservations over the pas
+          t year and the next 30 days, and a Closed order for every Compl
+          eted reservation. It takes about 30 seconds, prints the row cou
+          nts and exits. If the database already has restaurants, it prin
+          ts that it is skipping. To start again from scratch, run `docke
+          r compose down -v`, which deletes the database volume.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● While checking the README I found a broken link on line 3. It points to
+  prd/restaurant-chain-reservations-api.md, which doesn't exist; the phased plan
+  is in plans/. Fixing that too:
+
+● Update(README.md)
+  ⎿  Added 1 line, removed 1 line
+      1  # Restaurant Chain Reservations API
+      2 
+      3 -ASP.NET Core (.NET 10) Web API with EF Core 10 and PostgreSQL 17
+        -. The design is in [PLAN.md](PLAN.md), and the phased plan is in
+        - [prd/restaurant-chain-reservations-api.md](prd/restaurant-chain
+        --reservations-api.md).                                          
+      3 +ASP.NET Core (.NET 10) Web API with EF Core 10 and PostgreSQL 17
+        +. The design is in [PLAN.md](PLAN.md), and the phased plan is in
+        + [plans/restaurant-chain-reservations-api.md](plans/restaurant-c
+        +hain-reservations-api.md).                                      
+      4 
+      5  ## Run
+      6 
+
+● I added the Swagger note to README.md. The Swagger link in the Run section now
+  reads:
+
+  ▎ - Swagger UI: http://localhost:8080/swagger (Development and Staging only; 
+  ▎ turned off when APP_ENV=Production, see Environments (#environments))
+
+  It turns out the README already covered this in the Environments table further
+  down (the "Swagger: on / on / off" row). I missed that in my first audit, so
+  issue 3 was already documented. The new note just puts it next to the link,
+  where people look first.
+
+  While I was in there I fixed a broken link on line 3. It pointed to
+  prd/restaurant-chain-reservations-api.md, which doesn't exist, so I changed it
+  to plans/restaurant-chain-reservations-api.md.
+
+  Both changes are uncommitted.
+
+✻ Worked for 15s · done 3:09 AM
+
+※ recap: We're checking the project against the assignment, and I just added the Swagger note to the README and fixed a broken link there (not committed yet). Next is the one real gap: writing DECISIONS.md to explain the frontend framework choice. (turn off recaps in /config)
