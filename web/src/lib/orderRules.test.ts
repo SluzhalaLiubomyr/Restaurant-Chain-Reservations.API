@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { canEditOrder, isValidQuantity, MAX_QUANTITY, MIN_QUANTITY, parseQuantity, quantityStepAllowed } from './orderRules';
+import {
+  canChangeWaiter,
+  canCloseOrder,
+  canEditOrder,
+  closeOrderBlocker,
+  isValidQuantity,
+  MAX_QUANTITY,
+  MIN_QUANTITY,
+  parseQuantity,
+  quantityStepAllowed,
+} from './orderRules';
 
 describe('canEditOrder', () => {
   it('allows changes to an open order', () => {
@@ -42,5 +52,30 @@ describe('quantityStepAllowed', () => {
   it('stops + at 1000', () => {
     expect(quantityStepAllowed(1000, 1)).toBe(false);
     expect(quantityStepAllowed(999, 1)).toBe(true);
+  });
+});
+
+describe('closeOrderBlocker / canCloseOrder', () => {
+  it('allows closing an open order with at least one line', () => {
+    expect(closeOrderBlocker({ status: 'Open', items: [{}] })).toBeNull();
+    expect(canCloseOrder({ status: 'Open', items: [{}, {}] })).toBe(true);
+  });
+  it('blocks closing an open order with no lines', () => {
+    expect(closeOrderBlocker({ status: 'Open', items: [] })).toBe('noLines');
+    expect(canCloseOrder({ status: 'Open', items: [] })).toBe(false);
+  });
+  it('blocks closing an order that is already closed, with or without lines', () => {
+    expect(closeOrderBlocker({ status: 'Closed', items: [{}] })).toBe('closed');
+    expect(closeOrderBlocker({ status: 'Closed', items: [] })).toBe('closed');
+    expect(canCloseOrder({ status: 'Closed', items: [{}] })).toBe(false);
+  });
+});
+
+describe('canChangeWaiter', () => {
+  it('allows changing the waiter of an open order, even without lines', () => {
+    expect(canChangeWaiter({ status: 'Open', items: [] })).toBe(true);
+  });
+  it('forbids changing the waiter of a closed order', () => {
+    expect(canChangeWaiter({ status: 'Closed', items: [{}] })).toBe(false);
   });
 });

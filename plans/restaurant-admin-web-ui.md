@@ -224,7 +224,7 @@ An open order allows changing its waiter, using the same waiter picker as when o
 
 ### Acceptance criteria
 
-- [ ] Changing the waiter updates the order header from the server response.
-- [ ] Close is disabled while there are no lines (rule unit-tested) and requires confirmation.
-- [ ] After closing, all order and reservation controls are hidden or disabled, and the status reads Completed.
-- [ ] A flow test covers open → add → close end to end, including 422 and 409 on close.
+- [x] Changing the waiter updates the order header from the server response.
+- [x] Close is disabled while there are no lines (rule unit-tested) and requires confirmation.
+- [x] After closing, all order and reservation controls are hidden or disabled, and the status reads Completed.
+- [x] A flow test covers open → add → close end to end, including 422 and 409 on close.

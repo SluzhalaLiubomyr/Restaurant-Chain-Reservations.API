@@ -3,6 +3,7 @@ import { addOrderItem, changeOrderItemQuantity, removeOrderItem, type Order } fr
 import { queryKeys } from '../../api/queryKeys';
 import { isApiError } from '../../api/errors';
 import { notifyError } from '../../components/notifyError';
+import { orderMutationKey } from './useOrderBusy';
 
 /** One change to an open order's lines. */
 export type OrderChange =
@@ -39,7 +40,7 @@ function send(orderId: number, change: OrderChange): Promise<Order> {
 export function useOrderChanges(order: Order) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationKey: ['orders', order.id, 'change'],
+    mutationKey: orderMutationKey(order.id, 'change'),
     mutationFn: (change: OrderChange) => send(order.id, change),
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKeys.order(updated.id), updated);

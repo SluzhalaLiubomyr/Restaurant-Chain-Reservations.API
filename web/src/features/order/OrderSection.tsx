@@ -13,6 +13,8 @@ import { OrderLines } from './OrderLines';
 import { OrderTotals } from './OrderTotals';
 import { useOrderChanges } from './useOrderChanges';
 import { OpenOrder } from './OpenOrder';
+import { OrderControls } from './OrderControls';
+import { useOrderBusy } from './useOrderBusy';
 import { useWaiters } from './useWaiters';
 
 /** The order part of the reservation card: the order when there is one, otherwise "Open order". */
@@ -63,6 +65,7 @@ function OrderPanel({ reservation, orderId }: { reservation: Reservation; orderI
   return (
     <Stack gap="md">
       <OrderHeader order={order.data} reservationDay={datePart(reservation.startsAt)} />
+      <OrderControls order={order.data} reloading={order.isFetching} />
       <Divider />
       <OrderBill order={order.data} reloading={order.isFetching} />
     </Stack>
@@ -76,7 +79,8 @@ function OrderPanel({ reservation, orderId }: { reservation: Reservation; orderI
 function OrderBill({ order, reloading }: { order: Order; reloading: boolean }) {
   const changes = useOrderChanges(order);
   const editable = canEditOrder(order);
-  const busy = changes.isPending || reloading;
+  // Any change to the order (a line, the waiter, closing) disables every control.
+  const busy = useOrderBusy(order.id) || reloading;
   const onOrder = new Map(order.items.map((line) => [line.menuItemId, line.quantity]));
 
   return (

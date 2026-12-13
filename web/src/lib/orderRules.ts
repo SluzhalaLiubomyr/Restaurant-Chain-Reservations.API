@@ -33,3 +33,26 @@ export function parseQuantity(input: string | number): number | null {
 export function quantityStepAllowed(quantity: number, step: -1 | 1): boolean {
   return isValidQuantity(quantity + step);
 }
+
+/**
+ * Why the order can't be closed, or null when it can:
+ * - `closed`: it is already closed.
+ * - `noLines`: it has no dishes (the server refuses to close an empty order).
+ */
+export type CloseOrderBlocker = 'closed' | 'noLines';
+
+export function closeOrderBlocker(order: OrderLike): CloseOrderBlocker | null {
+  if (order.status !== 'Open') return 'closed';
+  if (order.items.length === 0) return 'noLines';
+  return null;
+}
+
+/** An order can be closed while it is open and has at least one line. */
+export function canCloseOrder(order: OrderLike): boolean {
+  return closeOrderBlocker(order) === null;
+}
+
+/** The waiter can be changed only while the order is open. */
+export function canChangeWaiter(order: OrderLike): boolean {
+  return order.status === 'Open';
+}

@@ -45,3 +45,19 @@ export function changeOrderItemQuantity(orderId: number, itemId: number, quantit
 export function removeOrderItem(orderId: number, itemId: number): Promise<Order> {
   return unwrap(apiClient.DELETE('/orders/{id}/items/{itemId}', { params: { path: { id: orderId, itemId } } }));
 }
+
+/**
+ * Hands an open order to another waiter of the reservation's restaurant and returns the updated order.
+ * 422 when the order is closed or the employee isn't a waiter there; 409 on a concurrent change.
+ */
+export function changeOrderWaiter(orderId: number, waiterId: number): Promise<Order> {
+  return unwrap(apiClient.PUT('/orders/{id}', { params: { path: { id: orderId } }, body: { waiterId } }));
+}
+
+/**
+ * Closes the order: the bill becomes final and the reservation becomes Completed. Returns the closed order.
+ * 422 when it has no dishes or is already closed; 409 on a concurrent change.
+ */
+export function closeOrder(orderId: number): Promise<Order> {
+  return unwrap(apiClient.POST('/orders/{id}/close', { params: { path: { id: orderId } } }));
+}

@@ -1,0 +1,676 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @prd/prd-restaurant-admin-web-ui.md do phase 10                               
+  ⎿  Read prd\prd-restaurant-admin-web-ui.md (179 lines)
+
+  Read 1 file, ran 5 shell commands (ctrl+o to expand)
+
+● Phase 9 sits uncommitted in the working tree, and I'm starting phase 10 (order
+  lines, menu picker, quantity controls, totals) on top of it after reading the
+  API contract. Checking the test helpers next. · summary
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● Writing the pure modules first: money formatting and the order rules, with
+  their tests.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src" && mkdir
+      -p x && rmdir x && cat > lib/money.ts <<'EOF'
+      const uah = new Intl.NumberFormat('en-US…)
+  ⎿  Created web\src\lib\money.test.ts +19
+       1 +import { describe, expect, it } from 'vitest';                 
+       2 +import { formatUah } from './money';                           
+       3 +                                                               
+       4 +describe('formatUah', () => {                                  
+       5 +  it.each([                                                    
+       6 +    [0, '0.00 UAH'],                                           
+       7 +    [185, '185.00 UAH'],                                       
+       8 +    [185.5, '185.50 UAH'],                                     
+       9 +    [1234.56, '1,234.56 UAH'],                                 
+      10 +    [1000000, '1,000,000.00 UAH'],                             
+      11 +    [0.1 + 0.2, '0.30 UAH'],                                   
+      12 +  ])('formats %d as %s', (amount, expected) => {               
+      13 +    expect(formatUah(amount)).toBe(expected);                  
+      14 +  });                                                          
+      15 +                                                               
+      16 +  it('shows a negative amount with a minus sign', () => {      
+      17 +    expect(formatUah(-41.5)).toBe('-41.50 UAH');               
+      18 +  });                                                          
+      19 +});                                                            
+  ⎿  Created web\src\lib\money.ts +9
+      1 +const uah = new Intl.NumberFormat('en-US', { minimumFractionDigi
+        +ts: 2, maximumFractionDigits: 2, useGrouping: true });          
+      2 +                                                                
+      3 +/**                                                             
+      4 + * An amount in UAH with two decimals, e.g. "1,234.50 UAH". Only
+        + formats: amounts always come from                              
+      5 + * the server and are never computed on the client.             
+      6 + */                                                             
+      7 +export function formatUah(amount: number): string {             
+      8 +  return `${uah.format(amount)} UAH`;                           
+      9 +}                                                               
+  ⎿  Created web\src\lib\orderRules.test.ts +46
+       1 +import { describe, expect, it } from 'vitest';                 
+       2 +import { canEditOrder, isValidQuantity, MAX_QUANTITY, MIN_QUANT
+         +ITY, parseQuantity, quantityStepAllowed } from './orderRules'; 
+       3 +                                                               
+       4 +describe('canEditOrder', () => {                               
+       5 +  it('allows changes to an open order', () => {                
+       6 +    expect(canEditOrder({ status: 'Open', items: [] })).toBe(tr
+         +ue);                                                           
+       7 +  });                                                          
+       8 +  it('forbids changes to a closed order', () => {              
+       9 +    expect(canEditOrder({ status: 'Closed', items: [{}] })).toB
+         +e(false);                                                      
+      10 +  });                                                          
+      11 +});                                                            
+      12 +                                                               
+      13 +describe('isValidQuantity', () => {                            
+      14 +  it.each([1, 2, 999, 1000])('accepts %d', (q) => expect(isVali
+         +dQuantity(q)).toBe(true));                                     
+      15 +  it.each([0, -1, 1001, 1.5, Number.NaN, Number.POSITIVE_INFINI
+         +TY, '5', null])('rejects %s', (q) =>                           
+      16 +    expect(isValidQuantity(q)).toBe(false),                    
+      17 +  );                                                           
+      18 +  it('uses the API bounds', () => {                            
+      19 +    expect([MIN_QUANTITY, MAX_QUANTITY]).toEqual([1, 1000]);   
+      20 +  });                                                          
+      21 +});                                                            
+      22 +                                                               
+      23 +describe('parseQuantity', () => {                              
+      24 +  it.each([                                                    
+      25 +    ['1', 1],                                                  
+      26 +    [' 12 ', 12],                                              
+      27 +    ['1000', 1000],                                            
+      28 +    [7, 7],                                                    
+      29 +    ['007', 7],                                                
+      30 +  ])('reads %j as %d', (input, expected) => expect(parseQuantit
+         +y(input)).toBe(expected));                                     
+      31 +                                                               
+      32 +  it.each(['', '  ', '0', '-3', '1001', '2.5', '1e3', 'abc', '5
+         + portions', 2.5])('rejects %j', (input) =>                     
+      33 +    expect(parseQuantity(input)).toBeNull(),                   
+      34 +  );                                                           
+      35 +});                                                            
+      36 +                                                               
+      37 +describe('quantityStepAllowed', () => {                        
+      38 +  it('stops − at 1', () => {                                   
+      39 +    expect(quantityStepAllowed(1, -1)).toBe(false);            
+      40 +    expect(quantityStepAllowed(2, -1)).toBe(true);             
+     … +6 lines (ctrl+o to expand)
+  ⎿  Created web\src\lib\orderRules.ts +35
+       1 +/**                                                            
+       2 + * UI-side mirrors of the order rules. The server stays the aut
+         +hority: these only decide what to                              
+       3 + * show and disable.                                           
+       4 + */                                                            
+       5 +                                                               
+       6 +export const MIN_QUANTITY = 1;                                 
+       7 +export const MAX_QUANTITY = 1000;                              
+       8 +                                                               
+       9 +type OrderLike = { status: 'Open' | 'Closed'; items: readonly u
+         +nknown[] };                                                    
+      10 +                                                               
+      11 +/** Lines can be added, changed and removed only while the orde
+         +r is open. */                                                  
+      12 +export function canEditOrder(order: OrderLike): boolean {      
+      13 +  return order.status === 'Open';                              
+      14 +}                                                              
+      15 +                                                               
+      16 +/** A quantity the API accepts: a whole number from 1 to 1000. 
+         +*/                                                             
+      17 +export function isValidQuantity(value: unknown): value is numbe
+         +r {                                                            
+      18 +  return typeof value === 'number' && Number.isInteger(value) &
+         +& value >= MIN_QUANTITY && value <= MAX_QUANTITY;              
+      19 +}                                                              
+      20 +                                                               
+      21 +/**                                                            
+      22 + * Reads a typed quantity. Returns the number, or null when it 
+         +isn't a whole number from 1 to 1000                            
+      23 + * (empty, decimal, zero, negative or too large).              
+      24 + */                                                            
+      25 +export function parseQuantity(input: string | number): number |
+         + null {                                                        
+      26 +  const text = String(input).trim();                           
+      27 +  if (!/^\d+$/.test(text)) return null;                        
+      28 +  const value = Number(text);                                  
+      29 +  return isValidQuantity(value) ? value : null;                
+      30 +}                                                              
+      31 +                                                               
+      32 +/** Whether the − and + buttons can move the quantity (they nev
+         +er leave 1–1000). */                                           
+      33 +export function quantityStepAllowed(quantity: number, step: -1 
+         +| 1): boolean {                                                
+      34 +  return isValidQuantity(quantity + step);                     
+      35 +}                                                              
+
+● Now the API functions and query key.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web/src" && cat
+      >> api/orders.ts <<'EOF'…)
+  ⎿  Python was not found; run without arguments to install from the Micros
+     oft Store, or disable this shortcut from Settings > Apps > Advanced ap
+     p settings > App execution aliases.
+  ⎿  Created web\src\api\menu.ts +14
+       1 +import { apiClient, unwrap } from './client';                  
+       2 +import type { components } from './schema';                    
+       3 +                                                               
+       4 +export type MenuItem = components['schemas']['MenuItemResponse'
+         +];                                                             
+       5 +                                                               
+       6 +/** The dishes of one restaurant that can be added to orders, o
+         +rdered by category and name. */                                
+       7 +export function listAvailableMenuItems(restaurantId: number, si
+         +gnal?: AbortSignal): Promise<MenuItem[]> {                     
+       8 +  return unwrap(                                               
+       9 +    apiClient.GET('/restaurants/{restaurantId}/menu-items', {  
+      10 +      params: { path: { restaurantId }, query: { isAvailable: t
+         +rue } },                                                       
+      11 +      signal,                                                  
+      12 +    }),                                                        
+      13 +  ).then((list) => [...list]);                                 
+      14 +}                                                              
+  ⎿  Updated web\src\api\orders.ts +24
+      21      apiClient.POST('/reservations/{reservationId}/order', { par
+          ams: { path: { reservationId } }, body: { waiterId } }),
+      22    );
+      23  }
+      24 +                                                               
+      25 +export type OrderItem = components['schemas']['OrderItemRespons
+         +e'];                                                           
+      26 +                                                               
+      27 +/**                                                            
+      28 + * Adds portions of an available dish of the order's restaurant
+         + and returns the updated order. A dish                         
+      29 + * already in the order is added to its line (at the price it w
+         +as first added at), so there is one line per dish.             
+      30 + */                                                            
+      31 +export function addOrderItem(orderId: number, menuItemId: numbe
+         +r, quantity: number): Promise<Order> {                         
+      32 +  return unwrap(                                               
+      33 +    apiClient.POST('/orders/{id}/items', { params: { path: { id
+         +: orderId } }, body: { menuItemId, quantity } }),              
+      34 +  );                                                           
+      35 +}                                                              
+      36 +                                                               
+      37 +/** Sets a line's quantity (1–1000) and returns the updated ord
+         +er. The line keeps its locked unit price. */                   
+      38 +export function changeOrderItemQuantity(orderId: number, itemId
+         +: number, quantity: number): Promise<Order> {                  
+      39 +  return unwrap(                                               
+      40 +    apiClient.PATCH('/orders/{id}/items/{itemId}', { params: { 
+         +path: { id: orderId, itemId } }, body: { quantity } }),        
+      41 +  );                                                           
+      42 +}                                                              
+      43 +                                                               
+      44 +/** Removes a line and returns the updated order. */           
+      45 +export function removeOrderItem(orderId: number, itemId: number
+         +): Promise<Order> {                                            
+      46 +  return unwrap(apiClient.DELETE('/orders/{id}/items/{itemId}',
+         + { params: { path: { id: orderId, itemId } } }));              
+      47 +}                                                              
+
+● Update(web\src\api\queryKeys.ts)
+  ⎿  Added 2 lines
+      16    reservation: (id: number) => ['reservations', 'detail', id] a
+          s const,
+      17    /** The order with this id; order changes write the returned 
+          order here. */
+      18    order: (id: number) => ['orders', id] as const,
+      19 +  /** The restaurant's available menu items, for the order's di
+         +sh picker. */                                                  
+      20 +  availableMenu: (restaurantId: number) => ['menu', restaurantI
+         +d, 'available'] as const,                                      
+      21    waiters: (restaurantId: number) => ['employees', 'waiters', r
+          estaurantId] as const,
+      22    customerSearch: (search: string) => ['customers', 'search', s
+          earch] as const,
+      23    availableTables: (search: AvailableTablesSearch) =>
+
+● Now the hook that runs every line change through one mutation, so a single
+  in-flight flag covers them all.
+
+● Write(web\src\features\order\useOrderChanges.ts)
+  ⎿  Wrote 56 lines to web\src\features\order\useOrderChanges.ts
+       1 import { useMutation, useQueryClient } from '@tanstack/react-que
+         ry';
+       2 import { addOrderItem, changeOrderItemQuantity, removeOrderItem,
+          type Order } from '../../api/orders';
+       3 import { queryKeys } from '../../api/queryKeys';
+       4 import { isApiError } from '../../api/errors';
+       5 import { notifyError } from '../../components/notifyError';
+       6 
+       7 /** One change to an open order's lines. */
+       8 export type OrderChange =
+     … +48 lines (ctrl+o to expand)
+
+● Write(web\src\features\order\OrderLines.tsx)
+  ⎿  Wrote 183 lines to web\src\features\order\OrderLines.tsx
+       1 import { useState } from 'react';
+       2 import { ActionIcon, Group, NumberInput, Table, Text } from '@ma
+         ntine/core';
+       3 import type { Order, OrderItem } from '../../api/orders';
+       4 import { formatUah } from '../../lib/money';
+       5 import { MAX_QUANTITY, MIN_QUANTITY, parseQuantity, quantityStep
+         Allowed } from '../../lib/orderRules';
+       6 import type { OrderChange } from './useOrderChanges';
+       7 
+       8 type Props = {
+     … +175 lines (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain
+      Reservations.API/web/src/features/order" && node -e "
+      const fs=require('fs');let s=fs.readFileSync('OrderLines.tsx','utf8…)
+  ⎿  2:import { ActionIcon, Group, NumberInput, Table, Text, VisuallyHidden
+      } from '@mantine/core';
+     39:                  <VisuallyHidden>Actions</VisuallyHidden>
+  ⎿  Updated web\src\features\order\OrderLines.tsx +2 -13
+      1  import { useState } from 'react';
+      2 -import { ActionIcon, Group, NumberInput, Table, Text } from '@ma
+        -ntine/core';                                                    
+      2 +import { ActionIcon, Group, NumberInput, Table, Text, VisuallyHi
+        +dden } from '@mantine/core';                                    
+      3  import type { Order, OrderItem } from '../../api/orders';
+      4  import { formatUah } from '../../lib/money';
+      5  import { MAX_QUANTITY, MIN_QUANTITY, parseQuantity, quantityStep
+         Allowed } from '../../lib/orderRules';
+     ...
+      36                <Table.Th ta="right">Line total</Table.Th>
+      37                {editable && (
+      38                  <Table.Th>
+      39 -                  <span className="sr-only" style={visuallyHidd
+         -en}>                                                           
+      40 -                    Actions                                    
+      41 -                  </span>                                      
+      39 +                  <VisuallyHidden>Actions</VisuallyHidden>     
+      40                  </Table.Th>
+      41                )}
+      42              </Table.Tr>
+     ...
+       84    );
+       85  }
+       86 
+       89 -const visuallyHidden = {                                      
+       90 -  position: 'absolute',                                       
+       91 -  width: 1,                                                   
+       92 -  height: 1,                                                  
+       93 -  overflow: 'hidden',                                         
+       94 -  clip: 'rect(0 0 0 0)',                                      
+       95 -  whiteSpace: 'nowrap',                                       
+       96 -} as const;                                                   
+       97 -                                                              
+       87  const QUANTITY_HINT = `Enter a whole number from ${MIN_QUANTIT
+           Y} to ${MAX_QUANTITY}.`;
+       88 
+       89  /** − / typed value / +, kept within 1–1000. A typed value is 
+           sent on Enter or when the field loses focus. */
+
+● Now the menu picker and the totals.
+
+● Write(web\src\features\order\MenuPicker.tsx)
+  ⎿  Wrote 103 lines to web\src\features\order\MenuPicker.tsx
+       1 import { useState } from 'react';
+       2 import { Alert, Button, Group, Select, Text, type ComboboxItemGr
+         oup } from '@mantine/core';
+       3 import { useQuery } from '@tanstack/react-query';
+       4 import { listAvailableMenuItems, type MenuItem } from '../../api
+         /menu';
+       5 import { queryKeys } from '../../api/queryKeys';
+       6 import { describeError } from '../../api/errors';
+       7 import { formatUah } from '../../lib/money';
+       8 
+     … +95 lines (ctrl+o to expand)
+
+● Write(web\src\features\order\OrderTotals.tsx)
+  ⎿  Wrote 37 lines to web\src\features\order\OrderTotals.tsx
+       1 import type { ReactNode } from 'react';
+       2 import { Divider, Group, Stack, Text } from '@mantine/core';
+       3 import type { Order } from '../../api/orders';
+       4 import { formatUah } from '../../lib/money';
+       5 import { formatPercent } from './formatPercent';
+       6 
+       7 /** Subtotal, discount and total exactly as the server calculate
+         d them. Nothing is computed here. */
+       8 export function OrderTotals({ order }: { order: Order }) {
+       9   const hasDiscount = order.discountPercent > 0;
+     … +28 lines (ctrl+o to expand)
+
+● Write(web\src\features\order\formatPercent.ts)
+  ⎿  Wrote 4 lines to web\src\features\order\formatPercent.ts
+      1 /** "10%", or "7.50%" for a fractional percent. */
+      2 export function formatPercent(value: number): string {
+      3   return `${Number.isInteger(value) ? value : value.toFixed(2)}%`
+        ;
+      4 }
+
+● Now I'm wiring these into OrderSection.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain
+      Reservations.API/web/src/features/order" && node -e "
+      const fs=require('fs');let s=fs.readFileSync('OrderSection.tsx','ut…)
+  ⎿  src/features/order/MenuPicker.tsx(10,66): error TS2707: Generic type '
+     ComboboxItemGroup<T, Group>' requires between 1 and 2 type arguments.
+     src/features/order/MenuPicker.tsx(11,34): error TS2707: Generic type '
+     ComboboxItemGroup<T, Group>' requires between 1 and 2 type arguments.
+  ⎿  Updated web\src\features\order\OrderSection.tsx +46 -6
+       1  import type { ReactNode } from 'react';
+       2 -import { Badge, Card, Center, Group, Loader, SimpleGrid, Stack,
+         - Text, Title } from '@mantine/core';                           
+       2 +import { Badge, Card, Center, Divider, Group, Loader, SimpleGri
+         +d, Stack, Text, Title } from '@mantine/core';                  
+       3  import { useQuery } from '@tanstack/react-query';
+       4  import { getReservationOrder, type Order, type OrderStatus } fr
+          om '../../api/orders';
+       5  import type { Reservation } from '../../api/reservations';
+       6  import { queryKeys } from '../../api/queryKeys';
+       7  import { ErrorState } from '../../components/ErrorState';
+       8  import { datePart, formatDate, formatTime } from '../../lib/tim
+          e';
+       9 +import { canEditOrder } from '../../lib/orderRules';           
+      10 +import { formatPercent } from './formatPercent';               
+      11 +import { MenuPicker } from './MenuPicker';                     
+      12 +import { OrderLines } from './OrderLines';                     
+      13 +import { OrderTotals } from './OrderTotals';                   
+      14 +import { useOrderChanges } from './useOrderChanges';           
+      15  import { OpenOrder } from './OpenOrder';
+      16  import { useWaiters } from './useWaiters';
+      17 
+     ...
+       60        <ErrorState title="Could not load the order" error={orde
+           r.error} onRetry={() => void order.refetch()} />
+       61      );
+       62    }
+       57 -  return <OrderHeader order={order.data} reservationDay={dateP
+          -art(reservation.startsAt)} />;                                
+       63 +  return (                                                    
+       64 +    <Stack gap="md">                                          
+       65 +      <OrderHeader order={order.data} reservationDay={datePart
+          +(reservation.startsAt)} />                                    
+       66 +      <Divider />                                             
+       67 +      <OrderBill order={order.data} reloading={order.isFetchin
+          +g} />                                                         
+       68 +    </Stack>                                                  
+       69 +  );                                                          
+       70 +}                                                             
+       71 +                                                              
+       72 +/**                                                           
+       73 + * The lines, the dish picker (open orders only) and the serve
+          +r's totals. While a change is in flight, or the               
+       74 + * order is reloading after one failed, every control is disab
+          +led so the same change can't be sent twice.                   
+       75 + */                                                           
+       76 +function OrderBill({ order, reloading }: { order: Order; reloa
+          +ding: boolean }) {                                            
+       77 +  const changes = useOrderChanges(order);                     
+       78 +  const editable = canEditOrder(order);                       
+       79 +  const busy = changes.isPending || reloading;                
+       80 +  const onOrder = new Map(order.items.map((line) => [line.menu
+          +ItemId, line.quantity]));                                     
+     … +34 lines (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && sed -i
+      "s/type ComboboxItemGroup }/type ComboboxItem, type ComboboxItemGroup }/;
+      s/ComboboxItemG…)
+  ⎿   RUN  v5.1.2 C:/Programs/study/Restaurant Chain Reservations.API/web
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\order\MenuPicker.tsx +3 -3
+      1  import { useState } from 'react';
+      2 -import { Alert, Button, Group, Select, Text, type ComboboxItemGr
+        -oup } from '@mantine/core';                                     
+      2 +import { Alert, Button, Group, Select, Text, type ComboboxItem, 
+        +type ComboboxItemGroup } from '@mantine/core';                  
+      3  import { useQuery } from '@tanstack/react-query';
+      4  import { listAvailableMenuItems, type MenuItem } from '../../api
+         /menu';
+      5  import { queryKeys } from '../../api/queryKeys';
+     ...
+       7  import { formatUah } from '../../lib/money';
+       8 
+       9  /** Groups the menu by category, keeping the server's order (ca
+          tegory, then name). */
+      10 -export function groupMenuByCategory(items: readonly MenuItem[])
+         -: ComboboxItemGroup[] {                                        
+      11 -  const groups = new Map<string, ComboboxItemGroup>();         
+      10 +export function groupMenuByCategory(items: readonly MenuItem[])
+         +: ComboboxItemGroup<ComboboxItem>[] {                          
+      11 +  const groups = new Map<string, ComboboxItemGroup<ComboboxItem
+         +>>();                                                          
+      12    for (const item of items) {
+      13      let group = groups.get(item.category);
+      14      if (!group) {
+
+● Existing tests still pass. Now the flow test for lines and totals, with an
+  in-memory order mock that computes totals the way the server would.
+
+● Write(web\src\features\order\OrderLines.test.tsx)
+  ⎿  Wrote 416 lines to web\src\features\order\OrderLines.test.tsx
+      1 import { screen, waitFor, within } from '@testing-library/react';
+      2 import userEvent from '@testing-library/user-event';
+      3 import { http, HttpResponse } from 'msw';
+      4 import { describe, expect, it } from 'vitest';
+      5 import { apiUrl, server } from '../../test/server';
+      6 import { renderApp } from '../../test/render';
+      7 import { queryKeys } from '../../api/queryKeys';
+      8 import { todayInKyiv } from '../../lib/time';
+      9 import { groupMenuByCategory } from './MenuPicker';
+     … +407 lines (ctrl+o to expand)
+
+● Removing a redundant duplicate handler block I left in one test, then running
+  the tests.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && node -e "
+      const fs=require('fs');const
+      p='src/features/order/OrderLines.test.tsx';let s=fs.readF…)
+  ⎿          <main
+               class="m_8983817 mantine-AppShell-main"
+             >
+     … +56 lines (ctrl+o to expand)
+  ⎿  Updated web\src\features\order\OrderLines.test.tsx +1 -10
+      242    });
+      243 
+      244    it('shows totals exactly as the server sent them, without re
+           computing', async () => {
+      245 -    server.use(                                               
+      246 -      http.get(apiUrl('/reservations/12/order'), () =>        
+      247 -        HttpResponse.json({                                   
+      248 -          id: 31, reservationId: 12, restaurantId: 1, waiterId
+          -: 4, status: 'Open', createdAt: `${TODAY}T12:05:41`, closedAt:
+          - null,                                                        
+      249 -          items: [{ id: 1, menuItemId: 101, menuItemName: 'Bor
+          -scht', quantity: 3, unitPrice: 33.33, lineTotal: 99.99 }],    
+      250 -          // Deliberately not 99.99 − 10%: the UI must not do 
+          -its own arithmetic.                                           
+      251 -          subtotal: 99.99, discountPercent: 10, discountAmount
+          -: 10, total: 89.99,                                           
+      252 -        }),                                                   
+      253 -      ),                                                      
+      254 -    );                                                        
+      245      serveOrder();
+      246      server.use(
+      247        http.get(apiUrl('/reservations/12/order'), () =>
+      248          HttpResponse.json({
+      249            id: 31, reservationId: 12, restaurantId: 1, waiterId
+           : 4, status: 'Open', createdAt: `${TODAY}T12:05:41`, closedAt:
+            null,
+      250            items: [{ id: 1, menuItemId: 101, menuItemName: 'Bor
+           scht', quantity: 3, unitPrice: 33.33, lineTotal: 99.99 }],
+      251 +          // Deliberately not 99.99 − 10%: the UI must not do 
+          +its own arithmetic.                                           
+      252            subtotal: 99.99, discountPercent: 10, discountAmount
+           : 10, total: 89.99,
+      253          }),
+      254        ),
+  Ran 1 shell command (ctrl+o to expand)
+
+● The Mantine Select is a combobox, not a textbox. Fixing the test queries.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API/web" && sed -i
+      "s/getByRole('textbox', { name: 'Add a dish' })/getByRole('combobox', {
+      name: 'Add a dish…)
+  ⎿  Updated web\src\features\order\OrderLines.test.tsx +2 -2
+      127    return app;
+      128  }
+      129 
+      130 -const dishInput = () => screen.getByRole('textbox', { name: 'A
+          -dd a dish' });                                                
+      130 +const dishInput = () => screen.getByRole('combobox', { name: '
+          +Add a dish' });                                               
+      131  const lineRow = (menuItemId: number) => screen.getByTestId(`or
+           der-line-${menuItemId}`);
+      132  const lineRows = () => within(screen.getByRole('table', { name
+           : 'Order lines' })).getAllByRole('row').slice(1);
+      133  const total = (name: 'subtotal' | 'discount' | 'total') => scr
+           een.getByTestId(`order-${name}`);
+     ...
+      391      expect(within(lineRow(101)).getByText('2')).toBeInTheDocum
+           ent();
+      392      expect(screen.queryByRole('textbox', { name: 'Quantity of 
+           Borscht' })).not.toBeInTheDocument();
+      393      expect(screen.queryByRole('button', { name: /Borscht/ })).
+           not.toBeInTheDocument();
+      394 -    expect(screen.queryByRole('textbox', { name: 'Add a dish' 
+          -})).not.toBeInTheDocument();                                  
+      394 +    expect(screen.queryByRole('combobox', { name: 'Add a dish'
+          + })).not.toBeInTheDocument();                                 
+      395      expect(total('total')).toHaveTextContent('371.00 UAH');
+      396    });
+      397  });
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 9 pass. Now the full suite and typecheck, and I'm checking for
+  unhandled-request warnings from the older order tests.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The build is clean and there are no warnings. Next I'm checking the edited
+  OrderSection.tsx, because my scripted replace there was clumsy.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The code checks out. Ticking off the phase 10 acceptance criteria in the plan:
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && node -e "
+      const fs=require('fs');const p='plans/restaurant-admin-web-ui.md';let
+      s=fs.readFileSync(p,…)
+  ⎿   M plans/restaurant-admin-web-ui.md
+      M src/Reservations.Api/Controllers/OrdersController.cs
+      M src/Reservations.Domain/Exceptions/NotFoundException.cs
+     … +17 lines (ctrl+o to expand)
+  ⎿  Updated plans\restaurant-admin-web-ui.md +6 -6
+      205 
+      206  ### Acceptance criteria
+      207 
+      208 -- [ ] The menu picker is grouped by category, searchable, and 
+          -shows prices.                                                 
+      209 -- [ ] Adding an existing dish increases its quantity, so there
+          - is one line per dish.                                        
+      210 -- [ ] Quantity is limited to 1–1000 for both buttons and typed
+          - values.                                                      
+      211 -- [ ] Totals come only from server responses (no client arithm
+          -etic) and use UAH with 2 decimals.                            
+      212 -- [ ] A flow test covers add → change quantity → remove, inclu
+          -ding the 409 reload-and-notify path and a 422.                
+      213 -- [ ] Mutations write the returned order into the cache withou
+          -t an extra refetch.                                           
+      208 +- [x] The menu picker is grouped by category, searchable, and 
+          +shows prices.                                                 
+      209 +- [x] Adding an existing dish increases its quantity, so there
+          + is one line per dish.                                        
+      210 +- [x] Quantity is limited to 1–1000 for both buttons and typed
+          + values.                                                      
+      211 +- [x] Totals come only from server responses (no client arithm
+          +etic) and use UAH with 2 decimals.                            
+      212 +- [x] A flow test covers add → change quantity → remove, inclu
+          +ding the 409 reload-and-notify path and a 422.                
+      213 +- [x] Mutations write the returned order into the cache withou
+          +t an extra refetch.                                           
+      214 
+      215  ---
+      216 
+
+● Phase 10 is done: an open order on the reservation card now has its dish list,
+  a menu picker, quantity controls and totals. All 370 frontend tests pass (16
+  files), and the typecheck and production build are clean. Nothing needed to
+  change in the backend.
+
+  What the admin now sees on an open order
+  - Order lines: dish, quantity, unit price and line total, with a note that
+    unit prices are locked when a dish is added.
+  - Menu picker: a searchable "Add a dish" field listing only the restaurant's
+    available dishes, grouped by category, each with its current price. Dishes
+    already on the order show "(×N on order)". Picking a dish adds one portion.
+    The server merges a repeated dish into its existing line, so there is one
+    line per dish.
+  - Quantity:
+    - The − and + buttons stop at 1 and 1000.
+    - A typed number is sent on Enter or when the field loses focus. An invalid
+      value (0, over 1000, empty) shows "Enter a whole number from 1 to 1000."
+      on Enter, or goes back to the saved quantity when you leave the field.
+    - Minus signs and decimal points can't be typed.
+  - Remove: each line has a remove button.
+  - Totals: subtotal, discount (percent and amount) and total, shown exactly as
+    the server returns them. The client does no arithmetic, and amounts look
+    like "1,234.50 UAH".
+  - Closed orders: lines and totals only, with no controls.
+
+  How changes behave
+  - Success: every change writes the order the server returns straight into the
+    cache, with no extra refetch. A test checks this.
+  - 409: the order is reloaded and the admin sees "The order was changed
+    elsewhere at the same time. It has been reloaded; please redo your change."
+  - 422: the server's detail is shown as is, and the order and menu are
+    reloaded.
+  - 404: the order is reloaded.
+  - Network or 5xx errors: a generic message, with no reload.
+  - In flight: all controls are disabled and a "Saving the order" spinner shows
+    while a change is in flight or the order is reloading.
+
+  New and changed files
+  - web/src/api/orders.ts: add, change-quantity and remove functions.
+  - web/src/api/menu.ts: loads the restaurant's available menu.
+  - web/src/api/queryKeys.ts: a new query key for the available menu.
+  - web/src/lib/money.ts and web/src/lib/orderRules.ts, with unit tests.
+  - web/src/features/order/: useOrderChanges.ts, OrderLines.tsx, MenuPicker.tsx,
+    OrderTotals.tsx, formatPercent.ts, and the edited OrderSection.tsx.
+  - web/src/features/order/OrderLines.test.tsx: the flow tests. They cover the
+    picker; add → add the same dish again → +/− → typed quantity → remove; the
+    1–1000 limits; the 409 path; a 422; the in-flight state; and a closed order.
+
+  The phase 10 boxes are ticked in plans/restaurant-admin-web-ui.md. Phase 9's
+  changes were still uncommitted when I started, so phases 9 and 10 now sit
+  together in the working tree on web-ui-phase-8. I haven't committed anything.
+
+✻ Sautéed for 5m 17s · done 2:32 AM
+
+❯ commit                                                                        
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Phases 9 and 10 share files with each other, so I'm committing them together,
+  as I did for phases 1–5, and including both pending AI session logs. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed phases 9 and 10 together as b3ba0ac ("Restaurant administrator web
+  UI: phases 9-10") on web-ui-phase-8, and the working tree is now clean. I
+  didn't push anything.
+
+  They went into one commit because they share files: OrderSection.tsx,
+  orders.ts, queryKeys.ts and the plan. The commit also adds the AI session logs
+  for phases 8 and 9, matching how your earlier commits included the previous
+  phase's log.
+
+  I didn't run the backend tests for phase 9 in this session, including the new
+  ReservationOrderTests.cs. The frontend tests passed earlier in this session.
+
+✻ Worked for 19s · done 2:33 AM
+
+❯ /export                                                                       
+  ⎿  Export cancelled
+
+※ recap: You're building the restaurant admin web UI phase by phase; phase 10 (order lines and totals) is done and committed together with phase 9, unpushed. Next, run the backend tests for phase 9, then start phase 11. (turn off recaps in /config)
