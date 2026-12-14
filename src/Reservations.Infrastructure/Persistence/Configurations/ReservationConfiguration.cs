@@ -36,7 +36,7 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
         builder.HasIndex(r => new { r.RestaurantId, r.StartsAt });
         // Overlap check and availability search: a table's bookings around a time.
         builder.HasIndex(r => new { r.TableId, r.StartsAt });
-        // Loyalty discount: a customer's Completed visits at one restaurant.
+        // Loyalty discount: a customer's Completed visits at one restaurant (has_order is checked on the few rows found).
         builder.HasIndex(r => new { r.CustomerId, r.RestaurantId, r.Status });
     }
 }

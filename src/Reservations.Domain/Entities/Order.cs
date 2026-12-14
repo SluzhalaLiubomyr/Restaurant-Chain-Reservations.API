@@ -48,8 +48,8 @@ public class Order
     /// </summary>
     /// <param name="reservation">The reservation being served.</param>
     /// <param name="waiter">The employee serving it.</param>
-    /// <param name="completedVisits">The customer's Completed reservations at the reservation's restaurant
-    /// (see <see cref="OrderRules.LoyaltyVisitsOf"/>).</param>
+    /// <param name="completedVisits">The customer's visits at the reservation's restaurant that were completed by
+    /// closing their order (see <see cref="OrderRules.LoyaltyVisitsOf"/>).</param>
     /// <param name="clock">Source of "now".</param>
     public static Order Create(Reservation reservation, Employee waiter, int completedVisits, TimeProvider clock)
     {

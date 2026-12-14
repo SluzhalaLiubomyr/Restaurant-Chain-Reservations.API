@@ -126,25 +126,27 @@ public class OrderCreateTests
     }
 
     [Fact]
-    public void LoyaltyVisits_CountOnlyTheCustomersCompletedVisitsAtTheSameRestaurant()
+    public void LoyaltyVisits_CountOnlyTheCustomersVisitsAtTheSameRestaurantCompletedByClosingAnOrder()
     {
         var clock = Clock();
         var here = Table();
         var elsewhere = Entities.Table.Create(restaurantId: 2, number: 1, seats: 4);
-        Reservation Visit(Table table, int day, ReservationStatus status) =>
-            Book(Tomorrow(12).AddDays(day), table: table, clock: clock).WithStatus(status);
+        Reservation Visit(Table table, int day, ReservationStatus status, bool hasOrder = true) =>
+            Book(Tomorrow(12).AddDays(day), table: table, clock: clock).WithStatus(status).WithHasOrder(hasOrder);
 
         var history = new List<Reservation>();
         for (var day = 0; day < 4; day++)
-            history.Add(Visit(here, day, ReservationStatus.Completed));      // 4 visits here
+            history.Add(Visit(here, day, ReservationStatus.Completed));      // 4 paid visits here
+        for (var day = 4; day < 7; day++)
+            history.Add(Visit(here, day, ReservationStatus.Completed, hasOrder: false)); // completed by hand
         for (var day = 0; day < 3; day++)
             history.Add(Visit(elsewhere, day, ReservationStatus.Completed)); // visits at another restaurant
-        history.Add(Visit(here, 10, ReservationStatus.Cancelled));
-        history.Add(Visit(here, 11, ReservationStatus.NoShow));
-        history.Add(Visit(here, 12, ReservationStatus.Confirmed));
+        history.Add(Visit(here, 10, ReservationStatus.Cancelled, hasOrder: false));
+        history.Add(Visit(here, 11, ReservationStatus.NoShow, hasOrder: false));
+        history.Add(Visit(here, 12, ReservationStatus.Confirmed));          // its order is still open
         var otherCustomer = Reservation.Create(
             customerId: 2, here, AlwaysOpen(), Tomorrow(12).AddDays(13), ReservationRules.DefaultDuration,
-            2, [], clock).WithStatus(ReservationStatus.Completed);
+            2, [], clock).WithStatus(ReservationStatus.Completed).WithHasOrder();
         history.Add(otherCustomer);
 
         var count = history.AsQueryable().Count(OrderRules.LoyaltyVisitsOf(customerId: 1, restaurantId: RestaurantId));

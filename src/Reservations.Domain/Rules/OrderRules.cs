@@ -52,14 +52,19 @@ public static class OrderRules
 
     /// <summary>
     /// Rule 10: the reservations that count as earlier visits for the loyalty discount: the customer's
-    /// Completed reservations at the given restaurant. Usable both in a database query and in memory.
+    /// reservations at the given restaurant that were completed by closing their order. A visit completed by hand
+    /// (<see cref="Reservation.Complete"/>, no order) doesn't count, so the discount can't be earned by marking
+    /// empty bookings as completed. A Completed reservation with <see cref="Reservation.HasOrder"/> is exactly one
+    /// whose order was closed: manual completion requires no order, and a closed order can't be deleted.
+    /// Usable both in a database query and in memory.
     /// </summary>
     public static Expression<Func<Reservation, bool>> LoyaltyVisitsOf(int customerId, int restaurantId) =>
         r => r.CustomerId == customerId
              && r.RestaurantId == restaurantId
-             && r.Status == ReservationStatus.Completed;
+             && r.Status == ReservationStatus.Completed
+             && r.HasOrder;
 
-    /// <summary>Rule 10: 10% once the customer has at least 5 completed visits at the restaurant, otherwise 0%.</summary>
+    /// <summary>Rule 10: 10% once the customer has at least 5 paid visits at the restaurant, otherwise 0%.</summary>
     public static decimal DiscountPercentFor(int completedVisits) =>
         completedVisits >= LoyaltyVisitThreshold ? LoyaltyDiscountPercent : 0.00m;
 

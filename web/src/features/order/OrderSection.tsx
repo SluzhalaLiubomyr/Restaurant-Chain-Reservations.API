@@ -137,7 +137,7 @@ export function OrderHeader({ order, reservationDay }: { order: Order; reservati
             Loyalty discount {formatPercent(order.discountPercent)}
           </Badge>
           <Text size="sm" c="dimmed">
-            The customer has 5 or more completed visits here. The discount was fixed when the order was opened.
+            The customer has 5 or more completed visits with an order here. The discount was fixed when the order was opened.
           </Text>
         </Group>
       )}

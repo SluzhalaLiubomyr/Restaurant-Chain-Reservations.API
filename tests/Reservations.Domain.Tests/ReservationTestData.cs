@@ -37,6 +37,13 @@ internal static class ReservationTestData
         return reservation;
     }
 
+    /// <summary>Forces <see cref="Reservation.HasOrder"/>, e.g. for a Completed visit whose order was closed.</summary>
+    public static Reservation WithHasOrder(this Reservation reservation, bool hasOrder = true)
+    {
+        typeof(Reservation).GetProperty(nameof(Reservation.HasOrder))!.SetValue(reservation, hasOrder);
+        return reservation;
+    }
+
     /// <summary>Gives a reservation the id the database would assign.</summary>
     public static Reservation WithId(this Reservation reservation, int id)
     {

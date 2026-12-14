@@ -173,6 +173,7 @@ Action endpoints for confirm, cancel, no-show and complete. The domain enforces 
 - [x] A manager, or a waiter from another restaurant, returns 422
 - [x] A second order for the same reservation returns 409 or 422
 - [x] A customer with 5 or more completed visits at that restaurant gets 10%, and visits at other restaurants don't count
+- [x] Only visits completed by closing an order count; a visit completed by hand (no order) doesn't
 - [x] Unit tests: rule 6 (not confirmed, previous day, next day, same day, wrong waiter) and rule 10 (4 gives no discount, 5 gives 10%, another restaurant doesn't count)
 
 ---

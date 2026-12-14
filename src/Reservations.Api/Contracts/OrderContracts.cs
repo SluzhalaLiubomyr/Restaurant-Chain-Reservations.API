@@ -44,7 +44,7 @@ public sealed record OrderItemResponse(
 /// <param name="ClosedAt">When the order was closed, or null while it is open.</param>
 /// <param name="Items">The order's lines.</param>
 /// <param name="Subtotal">Sum of the line totals.</param>
-/// <param name="DiscountPercent">Loyalty discount: 10 once the customer has 5 completed visits at the restaurant, otherwise 0.</param>
+/// <param name="DiscountPercent">Loyalty discount: 10 once the customer has 5 visits at the restaurant completed by closing an order, otherwise 0.</param>
 /// <param name="DiscountAmount">The discount in UAH, rounded to kopecks.</param>
 /// <param name="Total">Subtotal minus the discount.</param>
 public sealed record OrderResponse(

@@ -20,8 +20,8 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
     /// the reservation, the employee must be a waiter (not a manager) of the reservation's restaurant, and the
     /// reservation may not already have an order (409 if a concurrent request opened one first, or changed the
     /// reservation, e.g. cancelled it, while the order was being opened).
-    /// A customer with 5 or more completed visits at this restaurant gets a 10% discount, fixed when the order
-    /// is opened.
+    /// A customer with 5 or more visits at this restaurant completed by closing an order gets a 10% discount,
+    /// fixed when the order is opened. Visits completed by hand, without an order, don't count.
     /// </remarks>
     /// <param name="reservationId">The reservation to serve.</param>
     /// <param name="request">The serving waiter.</param>
