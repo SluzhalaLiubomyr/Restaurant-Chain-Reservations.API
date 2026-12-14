@@ -6,9 +6,21 @@ namespace Reservations.Infrastructure.Persistence.Configurations;
 
 internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reservation>
 {
+    /// <summary>Shadow property mapped to PostgreSQL's <c>xmin</c> system column.</summary>
+    private const string ConcurrencyToken = "Version";
+
     public void Configure(EntityTypeBuilder<Reservation> builder)
     {
         builder.HasKey(r => r.Id);
+
+        // Optimistic concurrency on PostgreSQL's system column xmin, which changes on every row update. Status
+        // changes, edits and deletes are checked against it, and opening an order updates the reservation row in
+        // the same save (OrdersController.Create), so a cancel racing an order being opened fails with 409
+        // instead of leaving a cancelled reservation with an open order.
+        builder.Property<uint>(ConcurrencyToken)
+            .HasColumnName("xmin")
+            .HasColumnType("xid")
+            .IsRowVersion();
 
         // Kyiv local wall-clock time; the duration is an interval so the database can compute the end.
         builder.Property(r => r.StartsAt).HasColumnType("timestamp without time zone");

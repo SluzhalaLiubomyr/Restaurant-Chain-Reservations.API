@@ -18,7 +18,8 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
     /// <remarks>
     /// Returns 422 when a business rule is broken: the reservation must be Confirmed, today must be the day of
     /// the reservation, the employee must be a waiter (not a manager) of the reservation's restaurant, and the
-    /// reservation may not already have an order (409 if a concurrent request opened one first).
+    /// reservation may not already have an order (409 if a concurrent request opened one first, or changed the
+    /// reservation, e.g. cancelled it, while the order was being opened).
     /// A customer with 5 or more completed visits at this restaurant gets a 10% discount, fixed when the order
     /// is opened.
     /// </remarks>
@@ -34,7 +35,8 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
     public async Task<ActionResult<OrderResponse>> Create(
         int reservationId, CreateOrderRequest request, CancellationToken ct)
     {
-        var reservation = await db.Reservations.AsNoTracking().FirstOrDefaultAsync(r => r.Id == reservationId, ct)
+        // Tracked, so its xmin is checked when the order is saved (see below).
+        var reservation = await db.Reservations.FirstOrDefaultAsync(r => r.Id == reservationId, ct)
                           ?? throw new NotFoundException(nameof(Reservation), reservationId);
         var waiterId = request.WaiterId!.Value;
         var waiter = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == waiterId, ct)
@@ -52,6 +54,11 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
 
         var order = Order.Create(reservation, waiter, completedVisits, clock);
         db.Orders.Add(order);
+        // The order was allowed because the reservation is Confirmed. Updating the reservation row in the same
+        // transaction checks its xmin: if it was cancelled, edited or otherwise changed since it was read, nothing
+        // is saved and the request fails with 409. It also bumps xmin, so a cancel that read the reservation
+        // before this order existed fails with 409 instead of cancelling a reservation that now has an order.
+        db.Entry(reservation).Property(r => r.Status).IsModified = true;
         await db.SaveChangesAsync(ct);
 
         return CreatedAtRoute(nameof(GetOrder), new { id = order.Id }, await ToResponseAsync(order, ct));

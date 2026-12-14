@@ -281,6 +281,12 @@ namespace Reservations.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("table_id");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id")
                         .HasName("pk_reservations");
 
