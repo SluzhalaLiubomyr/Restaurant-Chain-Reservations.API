@@ -42,23 +42,15 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
         var waiter = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == waiterId, ct)
                      ?? throw new NotFoundException(nameof(Employee), waiterId);
 
-        var existingOrderId = await db.Orders
-            .Where(o => o.ReservationId == reservationId)
-            .Select(o => (int?)o.Id)
-            .FirstOrDefaultAsync(ct);
-        if (existingOrderId is not null)
-            throw new BusinessRuleException($"Reservation {reservationId} already has order {existingOrderId}.");
-
         var completedVisits = await db.Reservations
             .CountAsync(OrderRules.LoyaltyVisitsOf(reservation.CustomerId, reservation.RestaurantId), ct);
 
         var order = Order.Create(reservation, waiter, completedVisits, clock);
         db.Orders.Add(order);
-        // The order was allowed because the reservation is Confirmed. Updating the reservation row in the same
-        // transaction checks its xmin: if it was cancelled, edited or otherwise changed since it was read, nothing
-        // is saved and the request fails with 409. It also bumps xmin, so a cancel that read the reservation
-        // before this order existed fails with 409 instead of cancelling a reservation that now has an order.
-        db.Entry(reservation).Property(r => r.Status).IsModified = true;
+        // Order.Create set reservation.HasOrder, so the reservation row is updated in the same transaction and its
+        // xmin is checked: if it was cancelled, edited or otherwise changed since it was read, nothing is saved and
+        // the request fails with 409. It also bumps xmin, so a cancel that read the reservation before this order
+        // existed fails with 409 instead of cancelling a reservation that now has an order.
         await db.SaveChangesAsync(ct);
 
         return CreatedAtRoute(nameof(GetOrder), new { id = order.Id }, await ToResponseAsync(order, ct));
@@ -205,8 +197,11 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
         var order = await FindForUpdateAsync(id, ct);
-        order.EnsureCanBeDeleted();
-        // Every FK is Restrict, so the lines are deleted explicitly. The order's DELETE is checked against xmin.
+        var reservation = await db.Reservations.FirstOrDefaultAsync(r => r.Id == order.ReservationId, ct)
+                          ?? throw new NotFoundException(nameof(Reservation), order.ReservationId);
+        order.Delete(reservation);
+        // Every FK is Restrict, so the lines are deleted explicitly. The order's DELETE and the reservation's
+        // UPDATE (it no longer has an order) are both checked against xmin, in one transaction.
         db.OrderItems.RemoveRange(order.Items);
         db.Orders.Remove(order);
         await db.SaveChangesAsync(ct);

@@ -243,6 +243,11 @@ FROM seed_item i
 JOIN orders ord ON ord.reservation_id = i.reservation_id
 ORDER BY ord.id, i.menu_item_id;
 
+-- The domain's Reservation.HasOrder: set for every reservation an order points at.
+UPDATE reservations res SET has_order = true
+FROM orders ord
+WHERE ord.reservation_id = res.id;
+
 -- Checks: any failure raises, so nothing is committed -----------------------------------------------------
 
 DO $$
@@ -271,6 +276,12 @@ BEGIN
     LEFT JOIN orders o ON o.reservation_id = res.id AND o.status = 'Closed'
     WHERE (res.status = 'Completed') <> (o.id IS NOT NULL);
     IF bad > 0 THEN RAISE EXCEPTION '% reservations break the one-Closed-order-per-Completed rule', bad; END IF;
+
+    -- has_order is true exactly for the reservations that have an order.
+    SELECT count(*) INTO bad
+    FROM reservations res
+    WHERE res.has_order <> EXISTS (SELECT 1 FROM orders o WHERE o.reservation_id = res.id);
+    IF bad > 0 THEN RAISE EXCEPTION '% reservations have a has_order flag that does not match their orders', bad; END IF;
 
     -- Every order's total equals its line sum minus the discount, rounded to kopecks.
     SELECT count(*) INTO bad

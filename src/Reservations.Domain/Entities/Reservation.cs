@@ -15,6 +15,8 @@ namespace Reservations.Domain.Entities;
 /// Created | Confirmed → NoShow (at or after the start),
 /// Confirmed → Completed.
 /// Completed, Cancelled and NoShow are final.
+/// Once an order is open (<see cref="HasOrder"/>), the reservation is settled through the order: it can no longer
+/// be edited, cancelled, marked as a no-show or completed by hand; closing the order completes it.
 /// </remarks>
 public class Reservation
 {
@@ -26,6 +28,12 @@ public class Reservation
     public TimeSpan Duration { get; private set; }
     public int GuestCount { get; private set; }
     public ReservationStatus Status { get; private set; }
+
+    /// <summary>
+    /// An order has been opened for this reservation and not deleted. Only <see cref="Order"/> sets and clears it,
+    /// so the reservation row changes in the same save as the order.
+    /// </summary>
+    public bool HasOrder { get; private set; }
 
     public DateTime EndsAt => StartsAt + Duration;
 
@@ -70,8 +78,8 @@ public class Reservation
 
     /// <summary>
     /// Changes the time, duration, table or guest count. Allowed only while the reservation is Created or
-    /// Confirmed and has not started; the new table must belong to the same restaurant. Rules 1–4 are checked
-    /// again, and the reservation's own current slot is ignored in the overlap check. The status is kept.
+    /// Confirmed, has not started and has no order; the new table must belong to the same restaurant. Rules 1–4
+    /// are checked again, and the reservation's own current slot is ignored in the overlap check. The status is kept.
     /// </summary>
     /// <param name="table">The new (or same) table.</param>
     /// <param name="restaurant">The reservation's restaurant, for its opening hours.</param>
@@ -86,6 +94,7 @@ public class Reservation
         DateTime startsAt, TimeSpan duration, int guestCount,
         IEnumerable<Reservation> tableBookings, TimeProvider clock)
     {
+        EnsureNoOrder("edit");
         if (!IsActive)
             throw new BusinessRuleException(
                 $"Only a Created or Confirmed reservation can be edited; this one is {Status}.");
@@ -112,17 +121,19 @@ public class Reservation
         Status = ReservationStatus.Confirmed;
     }
 
-    /// <summary>Created | Confirmed → Cancelled, only before the start. Frees the table.</summary>
+    /// <summary>Created | Confirmed → Cancelled, only before the start and without an order. Frees the table.</summary>
     public void Cancel(TimeProvider clock)
     {
+        EnsureNoOrder("cancel");
         EnsureStatus("cancel", ReservationStatus.Created, ReservationStatus.Confirmed);
         EnsureNotStarted("cancel", ChainTime.Now(clock));
         Status = ReservationStatus.Cancelled;
     }
 
-    /// <summary>Created | Confirmed → NoShow, only at or after the start. Frees the table.</summary>
+    /// <summary>Created | Confirmed → NoShow, only at or after the start and without an order. Frees the table.</summary>
     public void MarkNoShow(TimeProvider clock)
     {
+        EnsureNoOrder("mark as no-show");
         EnsureStatus("mark as no-show", ReservationStatus.Created, ReservationStatus.Confirmed);
         var now = ChainTime.Now(clock);
         if (now < StartsAt)
@@ -131,11 +142,40 @@ public class Reservation
         Status = ReservationStatus.NoShow;
     }
 
-    /// <summary>Confirmed → Completed. Used by hand for a visit without an order, and when an order is closed.</summary>
+    /// <summary>
+    /// Confirmed → Completed by hand, for a visit without an order. A reservation with an order is completed by
+    /// closing the order.
+    /// </summary>
     public void Complete()
+    {
+        EnsureNoOrder("complete");
+        CompleteVisit();
+    }
+
+    /// <summary>Records that an order was opened for this reservation. Called by <see cref="Order.Create"/>.</summary>
+    internal void OrderOpened()
+    {
+        if (HasOrder)
+            throw new BusinessRuleException($"Reservation {Id} already has an order.");
+        HasOrder = true;
+    }
+
+    /// <summary>Records that the reservation's open order was deleted. Called by <see cref="Order.Delete"/>.</summary>
+    internal void OrderDeleted() => HasOrder = false;
+
+    /// <summary>Confirmed → Completed when the reservation's order is closed. Called by <see cref="Order.Close"/>.</summary>
+    internal void OrderClosed() => CompleteVisit();
+
+    private void CompleteVisit()
     {
         EnsureStatus("complete", ReservationStatus.Confirmed);
         Status = ReservationStatus.Completed;
+    }
+
+    private void EnsureNoOrder(string action)
+    {
+        if (HasOrder)
+            throw new BusinessRuleException($"Cannot {action} reservation {Id}: it already has an order.");
     }
 
     private static void EnsureSlotIsValid(

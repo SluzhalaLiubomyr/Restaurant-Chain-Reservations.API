@@ -14,9 +14,9 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
         builder.HasKey(r => r.Id);
 
         // Optimistic concurrency on PostgreSQL's system column xmin, which changes on every row update. Status
-        // changes, edits and deletes are checked against it, and opening an order updates the reservation row in
-        // the same save (OrdersController.Create), so a cancel racing an order being opened fails with 409
-        // instead of leaving a cancelled reservation with an open order.
+        // changes, edits and deletes are checked against it. Opening or deleting an order sets or clears HasOrder,
+        // so the reservation row is updated in the same save as the order: a cancel racing an order being opened
+        // fails with 409 instead of leaving a cancelled reservation with an open order.
         builder.Property<uint>(ConcurrencyToken)
             .HasColumnName("xmin")
             .HasColumnType("xid")

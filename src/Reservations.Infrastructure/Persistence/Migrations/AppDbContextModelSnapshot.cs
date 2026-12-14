@@ -263,6 +263,10 @@ namespace Reservations.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("guest_count");
 
+                    b.Property<bool>("HasOrder")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_order");
+
                     b.Property<int>("RestaurantId")
                         .HasColumnType("integer")
                         .HasColumnName("restaurant_id");

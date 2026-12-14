@@ -117,11 +117,36 @@ public class OrderCloseTests
     }
 
     [Fact]
-    public void EnsureCanBeDeleted_OpenOrder_IsAllowed()
+    public void Delete_OpenOrder_FreesTheReservationForANewOrder()
     {
-        var (order, _, _) = OpenOrder();
+        var (order, reservation, clock) = OpenOrder();
 
-        order.EnsureCanBeDeleted();
+        order.Delete(reservation);
+
+        Assert.False(reservation.HasOrder);
+        Assert.Equal(ReservationStatus.Confirmed, reservation.Status);
+        var again = Order.Create(reservation, Waiter(8), completedVisits: 0, clock);
+        Assert.Equal(OrderStatus.Open, again.Status);
+    }
+
+    [Fact]
+    public void Close_CompletesTheReservation_ThatCanNoLongerBeCompletedByHand()
+    {
+        var visit = ClosedOrder();
+
+        Assert.True(visit.Reservation.HasOrder);
+        Assert.Throws<BusinessRuleException>(() => visit.Reservation.Complete());
+    }
+
+    [Fact]
+    public void DeleteOrClose_WithAnotherReservation_IsRejected()
+    {
+        var (order, _, clock) = OpenOrder();
+        var other = Book(Tomorrow(19), clock: Clock()).WithId(43);
+
+        Assert.Throws<ArgumentException>(() => order.Delete(other));
+        Assert.Throws<ArgumentException>(() => order.Close(other, clock));
+        Assert.False(other.HasOrder);
     }
 
     // Rule 9: every mutating method fails on a Closed order and leaves it unchanged.
@@ -133,7 +158,7 @@ public class OrderCloseTests
         { "change a line's quantity", v => v.Order.ChangeItemQuantity(11, 5) },
         { "remove a line", v => v.Order.RemoveItem(11) },
         { "change the waiter", v => v.Order.ChangeWaiter(Waiter(8)) },
-        { "delete the order", v => v.Order.EnsureCanBeDeleted() },
+        { "delete the order", v => v.Order.Delete(v.Reservation) },
         { "close it again", v => v.Order.Close(v.Reservation, v.Clock) },
     };
 

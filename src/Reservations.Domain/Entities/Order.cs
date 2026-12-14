@@ -42,8 +42,9 @@ public class Order
     private Order() { } // EF Core
 
     /// <summary>
-    /// Opens an order for a reservation after checking rule 6 (the reservation is Confirmed, today is its day,
-    /// and the waiter is a waiter of its restaurant) and setting the discount from rule 10.
+    /// Opens an order for a reservation after checking rule 6 (the reservation is Confirmed and has no order yet,
+    /// today is its day, and the waiter is a waiter of its restaurant) and setting the discount from rule 10.
+    /// The reservation is marked as having an order: save it together with the new order.
     /// </summary>
     /// <param name="reservation">The reservation being served.</param>
     /// <param name="waiter">The employee serving it.</param>
@@ -65,6 +66,7 @@ public class Order
             CreatedAt = TruncateToMicroseconds(ChainTime.Now(clock)),
         };
         order.RecalculateTotals();
+        reservation.OrderOpened();
         return order;
     }
 
@@ -135,20 +137,35 @@ public class Order
     public void Close(Reservation reservation, TimeProvider clock)
     {
         EnsureOpen();
-        if (reservation.Id != ReservationId)
-            throw new ArgumentException(
-                $"Reservation {reservation.Id} is not the reservation of order {Id} ({ReservationId}).",
-                nameof(reservation));
+        EnsureIsOrderOf(reservation);
         if (_items.Count == 0)
             throw new BusinessRuleException($"Order {Id} has no dishes and can't be closed.");
 
-        reservation.Complete();
+        reservation.OrderClosed();
         Status = OrderStatus.Closed;
         ClosedAt = TruncateToMicroseconds(ChainTime.Now(clock));
     }
 
-    /// <summary>Rule 9: only an open order can be deleted; a closed order is part of the history.</summary>
-    public void EnsureCanBeDeleted() => EnsureOpen();
+    /// <summary>
+    /// Prepares the order for deletion. Rule 9: only an open order can be deleted; a closed order is part of the
+    /// history. The reservation stays Confirmed and no longer has an order, so it can again be edited, cancelled
+    /// or given a new order: save it together with the deletion.
+    /// </summary>
+    /// <param name="reservation">The order's reservation.</param>
+    public void Delete(Reservation reservation)
+    {
+        EnsureOpen();
+        EnsureIsOrderOf(reservation);
+        reservation.OrderDeleted();
+    }
+
+    private void EnsureIsOrderOf(Reservation reservation)
+    {
+        if (reservation.Id != ReservationId)
+            throw new ArgumentException(
+                $"Reservation {reservation.Id} is not the reservation of order {Id} ({ReservationId}).",
+                nameof(reservation));
+    }
 
     private OrderItem FindItem(int itemId) =>
         _items.FirstOrDefault(i => i.Id == itemId) ?? throw new NotFoundException(nameof(OrderItem), itemId);

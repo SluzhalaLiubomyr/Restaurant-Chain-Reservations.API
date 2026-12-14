@@ -56,9 +56,9 @@ public sealed class ReservationConcurrencyTests(ApiFactory api) : IClassFixture<
         // ...then the reservation is cancelled...
         await PostAsync(client, $"/reservations/{booking.ReservationId}/cancel");
 
-        // ...so saving the order (with the reservation row, as the controller does) must fail.
+        // ...so saving the order must fail: Order.Create marked the reservation as having an order, so its row is
+        // updated in the same save and the stale xmin is caught.
         stale.Orders.Add(order);
-        stale.Entry(reservation).Property(r => r.Status).IsModified = true;
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => stale.SaveChangesAsync(Ct));
 
         Assert.Equal("Cancelled", await StatusAsync(client, booking.ReservationId));
