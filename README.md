@@ -57,7 +57,13 @@ dotnet test
 dotnet run --project src/Reservations.Api      # Development; needs Postgres on localhost:5432, e.g. `docker compose up db`
 ```
 
-The API tests (`tests/Reservations.Api.Tests`) run the API in memory against a throwaway database, created and dropped on each run, on the Postgres server at localhost:5432 (`docker compose up -d db`). Set `RESERVATIONS_TEST_DB` to an Npgsql connection string without a database to use another server. When no server answers, these tests are skipped.
+The API tests (`tests/Reservations.Api.Tests`) run the API in memory against a throwaway database, created and dropped on each run. They use the first Postgres server they find:
+
+1. `RESERVATIONS_TEST_DB`, an Npgsql connection string without a database, when it is set;
+2. the server at localhost:5432 (`docker compose up -d db`), when it answers;
+3. otherwise a `postgres:17` container that the tests start themselves with [Testcontainers](https://dotnet.testcontainers.org/), when Docker is running. It is removed when the test run ends.
+
+With no server at all, these tests are skipped on your machine. They fail instead when `CI=true` (set by GitHub Actions and most CI systems) or `RESERVATIONS_TEST_REQUIRE_DB=true`, so a green CI run means they really ran. [.github/workflows/ci.yml](.github/workflows/ci.yml) builds and tests the API and the web UI on every push to `main` and every pull request.
 
 Add a migration:
 

@@ -9,9 +9,9 @@ namespace Reservations.Api.Tests;
 
 /// <summary>
 /// Runs the real API in memory against a throwaway PostgreSQL database, created and migrated on start and
-/// dropped at the end. The server comes from <c>RESERVATIONS_TEST_DB</c> (an Npgsql connection string without
-/// a database), by default the docker-compose <c>db</c> service on localhost:5432. When no server answers,
-/// the tests are skipped rather than failed.
+/// dropped at the end. <see cref="TestDatabaseServer"/> picks the server: <c>RESERVATIONS_TEST_DB</c>, the
+/// docker-compose <c>db</c> service, or a Testcontainers container. With none, the tests are skipped locally
+/// and fail in CI.
 /// The clock is fixed at <see cref="Now"/>, so bookings and orders can be made on a known day.
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
@@ -19,10 +19,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>2026-06-10 12:00 in Kyiv (UTC+3 in summer).</summary>
     public static readonly DateTimeOffset Now = new(2026, 6, 10, 9, 0, 0, TimeSpan.Zero);
 
-    private const string DefaultServer = "Host=localhost;Port=5432;Username=postgres;Password=postgres";
-
-    private readonly string _serverConnectionString =
-        Environment.GetEnvironmentVariable("RESERVATIONS_TEST_DB") is { Length: > 0 } server ? server : DefaultServer;
+    private string _serverConnectionString = "";
 
     private readonly string _databaseName = $"reservations_test_{Guid.NewGuid():N}";
 
@@ -36,18 +33,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        try
+        var server = await TestDatabaseServer.GetAsync();
+        if (server.ConnectionString is null)
         {
-            await using var connection = new NpgsqlConnection(
-                new NpgsqlConnectionStringBuilder(_serverConnectionString) { Timeout = 3 }.ConnectionString);
-            await connection.OpenAsync();
-        }
-        catch (Exception ex) when (ex is NpgsqlException or TimeoutException or System.Net.Sockets.SocketException)
-        {
-            SkipReason = $"PostgreSQL is not reachable ({ex.Message}). Start it with `docker compose up -d db` " +
-                         "or set RESERVATIONS_TEST_DB.";
+            if (TestDatabaseServer.IsRequired)
+                throw new InvalidOperationException(
+                    $"{server.UnavailableReason} The API tests must run here (CI or RESERVATIONS_TEST_REQUIRE_DB), " +
+                    "so they fail instead of being skipped.");
+            SkipReason = server.UnavailableReason;
             return;
         }
+
+        _serverConnectionString = server.ConnectionString;
 
         // Starting the host applies the migrations (Database:MigrateOnStartup), which creates the database.
         _ = Server;
