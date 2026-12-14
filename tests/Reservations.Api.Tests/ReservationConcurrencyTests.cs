@@ -50,8 +50,9 @@ public sealed class ReservationConcurrencyTests(ApiFactory api) : IClassFixture<
         using var scope = api.Services.CreateScope();
         var stale = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var reservation = await stale.Reservations.FirstAsync(r => r.Id == booking.ReservationId, Ct);
+        var restaurant = await stale.Restaurants.AsNoTracking().FirstAsync(r => r.Id == reservation.RestaurantId, Ct);
         var waiter = await stale.Employees.AsNoTracking().FirstAsync(e => e.Id == waiterId, Ct);
-        var order = Order.Create(reservation, waiter, completedVisits: 0, api.Clock);
+        var order = Order.Create(reservation, restaurant, waiter, completedVisits: 0, api.Clock);
 
         // ...then the reservation is cancelled...
         await PostAsync(client, $"/reservations/{booking.ReservationId}/cancel");

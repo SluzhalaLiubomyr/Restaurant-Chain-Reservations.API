@@ -47,13 +47,15 @@ public class Order
     /// The reservation is marked as having an order: save it together with the new order.
     /// </summary>
     /// <param name="reservation">The reservation being served.</param>
+    /// <param name="restaurant">The reservation's restaurant; its opening hours decide which day is "today".</param>
     /// <param name="waiter">The employee serving it.</param>
     /// <param name="completedVisits">The customer's visits at the reservation's restaurant that were completed by
     /// closing their order (see <see cref="OrderRules.LoyaltyVisitsOf"/>).</param>
     /// <param name="clock">Source of "now".</param>
-    public static Order Create(Reservation reservation, Employee waiter, int completedVisits, TimeProvider clock)
+    public static Order Create(
+        Reservation reservation, Restaurant restaurant, Employee waiter, int completedVisits, TimeProvider clock)
     {
-        OrderRules.EnsureReservationCanBeServed(reservation, clock);
+        OrderRules.EnsureReservationCanBeServed(reservation, restaurant, clock);
         OrderRules.EnsureWaiterCanServe(waiter, reservation.RestaurantId);
 
         var order = new Order

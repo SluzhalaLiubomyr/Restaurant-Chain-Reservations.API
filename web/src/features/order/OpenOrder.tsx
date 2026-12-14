@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { openOrder } from '../../api/orders';
+import { getRestaurant } from '../../api/restaurants';
 import type { Reservation } from '../../api/reservations';
 import { queryKeys } from '../../api/queryKeys';
 import { isApiError } from '../../api/errors';
 import { notifyError, notifySuccess } from '../../components/notifyError';
-import { openOrderBlocker, type OpenOrderBlocker } from '../../lib/reservationRules';
-import { datePart, formatDate } from '../../lib/time';
+import { openingDateOf, openOrderBlocker, type OpenOrderBlocker } from '../../lib/reservationRules';
+import { datePart, formatDate, type OpeningHours } from '../../lib/time';
 import { useKyivNow } from '../../lib/useKyivNow';
 import { statusLabel } from '../reservations/StatusBadge';
 import { WaiterSelect } from './WaiterSelect';
@@ -15,9 +16,20 @@ import { WaiterSelect } from './WaiterSelect';
 const CONFLICT_MESSAGE =
   'An order was just opened for this reservation elsewhere. The reservation has been reloaded.';
 
-/** Why "Open order" is disabled, in words the admin can act on. */
-export function openOrderReason(blocker: Exclude<OpenOrderBlocker, 'hasOrder'>, r: Reservation): string {
-  const day = formatDate(datePart(r.startsAt));
+/**
+ * Why "Open order" is disabled, in words the admin can act on. The day is the restaurant's opening day, so a
+ * booking past midnight at a late-closing restaurant names the evening it belongs to.
+ */
+export function openOrderReason(
+  blocker: Exclude<OpenOrderBlocker, 'hasOrder'>,
+  r: Reservation,
+  hours?: OpeningHours,
+): string {
+  const openingDate = openingDateOf(r.startsAt, hours);
+  const day =
+    openingDate === datePart(r.startsAt)
+      ? formatDate(openingDate)
+      : `${formatDate(openingDate)} (an after-midnight booking belongs to the evening before)`;
   switch (blocker) {
     case 'notConfirmed':
       return 'Confirm the reservation first: an order can be opened only for a Confirmed reservation.';
@@ -37,6 +49,12 @@ export function openOrderReason(blocker: Exclude<OpenOrderBlocker, 'hasOrder'>, 
 export function OpenOrder({ reservation }: { reservation: Reservation }) {
   const now = useKyivNow();
   const queryClient = useQueryClient();
+  // Usually already loaded by the reservation card; its hours decide which opening day "now" is.
+  const restaurant = useQuery({
+    queryKey: queryKeys.restaurant(reservation.restaurantId),
+    queryFn: ({ signal }) => getRestaurant(reservation.restaurantId, signal),
+  });
+  const hours = restaurant.data;
   const [asking, setAsking] = useState(false);
   const [waiterId, setWaiterId] = useState<number | null>(null);
   const [waiterError, setWaiterError] = useState<string | undefined>();
@@ -72,7 +90,7 @@ export function OpenOrder({ reservation }: { reservation: Reservation }) {
     },
   });
 
-  const blocker = openOrderBlocker(reservation, now);
+  const blocker = openOrderBlocker(reservation, now, hours);
   if (blocker === 'hasOrder') return null;
   const busy = mutation.isPending;
 
@@ -102,7 +120,7 @@ export function OpenOrder({ reservation }: { reservation: Reservation }) {
       </Group>
       {blocker !== null && (
         <Text size="sm" c="orange.8" id="open-order-reason" data-testid="open-order-reason">
-          {openOrderReason(blocker, reservation)}
+          {openOrderReason(blocker, reservation, hours)}
         </Text>
       )}
 

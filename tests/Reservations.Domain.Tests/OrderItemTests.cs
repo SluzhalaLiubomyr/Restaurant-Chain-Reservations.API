@@ -22,7 +22,7 @@ public class OrderItemTests
         reservation.Confirm(clock);
         clock.SetUtcNow(clock.GetUtcNow().AddDays(1)); // tomorrow at 12:00, the visit day
         var waiter = Employee.Create("Olena Koval", RestaurantId, EmployeePosition.Waiter).WithId(7);
-        return Order.Create(reservation, waiter, completedVisits, clock);
+        return Order.Create(reservation, AlwaysOpen(), waiter, completedVisits, clock);
     }
 
     private static MenuItem Dish(int id, decimal price, int restaurantId = RestaurantId, bool isAvailable = true) =>

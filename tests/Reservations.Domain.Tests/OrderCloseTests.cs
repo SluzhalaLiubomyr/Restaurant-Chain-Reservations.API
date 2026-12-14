@@ -23,7 +23,7 @@ public class OrderCloseTests
         var reservation = Book(Tomorrow(19), clock: clock).WithId(42);
         reservation.Confirm(clock);
         clock.SetUtcNow(clock.GetUtcNow().AddDays(1));
-        var order = Order.Create(reservation, Waiter(7), completedVisits: 0, clock);
+        var order = Order.Create(reservation, AlwaysOpen(), Waiter(7), completedVisits: 0, clock);
         return new Visit(order, reservation, clock);
     }
 
@@ -125,7 +125,7 @@ public class OrderCloseTests
 
         Assert.False(reservation.HasOrder);
         Assert.Equal(ReservationStatus.Confirmed, reservation.Status);
-        var again = Order.Create(reservation, Waiter(8), completedVisits: 0, clock);
+        var again = Order.Create(reservation, AlwaysOpen(), Waiter(8), completedVisits: 0, clock);
         Assert.Equal(OrderStatus.Open, again.Status);
     }
 

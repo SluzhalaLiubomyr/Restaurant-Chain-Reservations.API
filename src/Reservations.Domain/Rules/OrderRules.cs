@@ -17,17 +17,22 @@ public static class OrderRules
     public const decimal LoyaltyDiscountPercent = 10.00m;
 
     /// <summary>
-    /// Rule 6: an order can be opened only for a Confirmed reservation, and only on the day the reservation
-    /// starts (Europe/Kyiv, from <paramref name="clock"/>).
+    /// Rule 6: an order can be opened only for a Confirmed reservation, and only on the restaurant's opening day
+    /// the reservation starts in (Europe/Kyiv, from <paramref name="clock"/>). Days are opening days, not calendar
+    /// days (see <see cref="Restaurant.OpeningDayOf"/>): at a restaurant open 18:00–02:00, a 00:30 booking on the
+    /// 11th belongs to the 10th's evening, so its order can be opened from 02:00 on the 10th until 02:00 on the 11th.
     /// </summary>
-    public static void EnsureReservationCanBeServed(Reservation reservation, TimeProvider clock)
+    /// <param name="reservation">The reservation being served.</param>
+    /// <param name="restaurant">The reservation's restaurant, for its opening hours.</param>
+    /// <param name="clock">Source of "now".</param>
+    public static void EnsureReservationCanBeServed(Reservation reservation, Restaurant restaurant, TimeProvider clock)
     {
         if (reservation.Status != ReservationStatus.Confirmed)
             throw new BusinessRuleException(
                 $"An order can be opened only for a Confirmed reservation; this one is {reservation.Status}.");
 
-        var today = DateOnly.FromDateTime(ChainTime.Now(clock));
-        var visitDay = DateOnly.FromDateTime(reservation.StartsAt);
+        var today = restaurant.OpeningDayOf(ChainTime.Now(clock));
+        var visitDay = restaurant.OpeningDayOf(reservation.StartsAt);
         if (today != visitDay)
             throw new BusinessRuleException(
                 $"An order can be opened only on the day of the reservation ({visitDay:yyyy-MM-dd}); today is {today:yyyy-MM-dd}.");

@@ -192,7 +192,25 @@ describe('canOpenOrder / openOrderBlocker', () => {
     expect(canOpenOrder(r, moments[moment])).toBe(blocker === null);
   });
 
-  it('uses the calendar day of the start, so an after-midnight start opens on its own date', () => {
+  it.each([
+    ['2026-12-09T23:00:00', 'beforeDay'],
+    ['2026-12-10T01:59:00', 'beforeDay'], // still the 9th's opening
+    ['2026-12-10T17:00:00', null],
+    ['2026-12-10T23:50:00', null], // refused when calendar days were compared
+    ['2026-12-11T00:30:00', null],
+    ['2026-12-11T01:59:00', null],
+    ['2026-12-11T02:00:00', 'afterDay'], // closed: the evening is over
+  ] as const)(
+    'at an 18:00–02:00 restaurant, a 00:30 start on the 11th opens on the 10th: now %s → %s',
+    (now, blocker) => {
+      const hours = { openTime: '18:00:00', closeTime: '02:00:00', closesAfterMidnight: true };
+      const r = { status: 'Confirmed' as const, startsAt: '2026-12-11T00:30:00', orderId: null };
+
+      expect(openOrderBlocker(r, now, hours)).toBe(blocker);
+    },
+  );
+
+  it('without the restaurant hours, uses the calendar day of the start', () => {
     const r = { status: 'Confirmed' as const, startsAt: '2026-12-11T01:00:00', orderId: null };
 
     expect(openOrderBlocker(r, '2026-12-10T23:30:00')).toBe('beforeDay');

@@ -33,7 +33,7 @@ public class OrderCreateTests
     {
         var (reservation, clock) = ConfirmedVisitToday();
 
-        var order = Order.Create(reservation, Waiter(), completedVisits: 0, clock);
+        var order = Order.Create(reservation, AlwaysOpen(), Waiter(), completedVisits: 0, clock);
 
         Assert.Equal(OrderStatus.Open, order.Status);
         Assert.Equal(42, order.ReservationId);
@@ -54,7 +54,7 @@ public class OrderCreateTests
     {
         var (reservation, clock) = ConfirmedVisitToday(nowHour);
 
-        var order = Order.Create(reservation, Waiter(), 0, clock);
+        var order = Order.Create(reservation, AlwaysOpen(), Waiter(), 0, clock);
 
         Assert.Equal(OrderStatus.Open, order.Status);
     }
@@ -64,7 +64,7 @@ public class OrderCreateTests
     {
         var (reservation, clock) = ConfirmedVisitToday(nowHour: -1); // 23:00 the day before
 
-        var ex = Assert.Throws<BusinessRuleException>(() => Order.Create(reservation, Waiter(), 0, clock));
+        var ex = Assert.Throws<BusinessRuleException>(() => Order.Create(reservation, AlwaysOpen(), Waiter(), 0, clock));
         Assert.Contains("day of the reservation", ex.Message);
     }
 
@@ -73,8 +73,39 @@ public class OrderCreateTests
     {
         var (reservation, clock) = ConfirmedVisitToday(nowHour: 24); // 00:00 the day after
 
-        var ex = Assert.Throws<BusinessRuleException>(() => Order.Create(reservation, Waiter(), 0, clock));
+        var ex = Assert.Throws<BusinessRuleException>(() => Order.Create(reservation, AlwaysOpen(), Waiter(), 0, clock));
         Assert.Contains("day of the reservation", ex.Message);
+    }
+
+    /// <summary>
+    /// A restaurant open 18:00–02:00 and a Confirmed 00:30 booking on the 11th: it belongs to the evening that
+    /// opens on the 10th, so its order can be opened on that opening day (until closing at 02:00 on the 11th).
+    /// </summary>
+    [Theory]
+    [InlineData("2026-06-10T17:00", true)]  // the opening day, before opening
+    [InlineData("2026-06-10T23:50", true)]  // the evening before midnight: refused when calendar days were compared
+    [InlineData("2026-06-11T00:30", true)]
+    [InlineData("2026-06-11T01:59", true)]
+    [InlineData("2026-06-11T02:00", false)] // closed: the evening is over
+    [InlineData("2026-06-11T12:00", false)]
+    [InlineData("2026-06-09T23:00", false)]
+    public void Create_AfterMidnightBookingAtAnOvernightRestaurant_UsesTheOpeningDay(string now, bool allowed)
+    {
+        var restaurant = Restaurant(18, 2);
+        var reservation = Book(Tomorrow(0, 30), restaurant, duration: TimeSpan.FromHours(1)).WithId(42);
+        reservation.Confirm(Clock());
+        var clock = new FakeTimeProvider(new DateTimeOffset(
+            DateTime.Parse(now, System.Globalization.CultureInfo.InvariantCulture), TimeSpan.FromHours(3))); // Kyiv summer
+
+        if (allowed)
+        {
+            Assert.Equal(OrderStatus.Open, Order.Create(reservation, restaurant, Waiter(), 0, clock).Status);
+        }
+        else
+        {
+            var ex = Assert.Throws<BusinessRuleException>(() => Order.Create(reservation, restaurant, Waiter(), 0, clock));
+            Assert.Contains("day of the reservation (2026-06-10)", ex.Message);
+        }
     }
 
     [Theory]
@@ -87,7 +118,7 @@ public class OrderCreateTests
         var (reservation, clock) = ConfirmedVisitToday();
         reservation.WithStatus(status);
 
-        var ex = Assert.Throws<BusinessRuleException>(() => Order.Create(reservation, Waiter(), 0, clock));
+        var ex = Assert.Throws<BusinessRuleException>(() => Order.Create(reservation, AlwaysOpen(), Waiter(), 0, clock));
         Assert.Contains(status.ToString(), ex.Message);
     }
 
@@ -97,7 +128,7 @@ public class OrderCreateTests
         var (reservation, clock) = ConfirmedVisitToday();
         var manager = Employee.Create("Ihor Bondar", RestaurantId, EmployeePosition.Manager).WithId(8);
 
-        var ex = Assert.Throws<BusinessRuleException>(() => Order.Create(reservation, manager, 0, clock));
+        var ex = Assert.Throws<BusinessRuleException>(() => Order.Create(reservation, AlwaysOpen(), manager, 0, clock));
         Assert.Contains("only a waiter", ex.Message);
     }
 
@@ -107,7 +138,7 @@ public class OrderCreateTests
         var (reservation, clock) = ConfirmedVisitToday();
 
         var ex = Assert.Throws<BusinessRuleException>(
-            () => Order.Create(reservation, Waiter(restaurantId: 2), 0, clock));
+            () => Order.Create(reservation, AlwaysOpen(), Waiter(restaurantId: 2), 0, clock));
         Assert.Contains("restaurant", ex.Message);
     }
 
@@ -120,7 +151,7 @@ public class OrderCreateTests
     {
         var (reservation, clock) = ConfirmedVisitToday();
 
-        var order = Order.Create(reservation, Waiter(), completedVisits, clock);
+        var order = Order.Create(reservation, AlwaysOpen(), Waiter(), completedVisits, clock);
 
         Assert.Equal(expectedPercent, order.DiscountPercent);
     }

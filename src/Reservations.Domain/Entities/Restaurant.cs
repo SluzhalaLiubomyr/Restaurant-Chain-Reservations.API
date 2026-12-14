@@ -49,6 +49,21 @@ public class Restaurant
         return false;
     }
 
+    /// <summary>
+    /// The opening day a moment belongs to. For a restaurant that closes after midnight (but not around the
+    /// clock), the small hours before closing belong to the evening before: with 18:00–02:00, 01:00 on the 11th
+    /// is the 10th's opening. Every other moment, closed hours included, belongs to its own calendar date.
+    /// The web client's <c>openingDayOf</c> uses the same rule.
+    /// </summary>
+    public DateOnly OpeningDayOf(DateTime moment)
+    {
+        var date = DateOnly.FromDateTime(moment);
+        var aroundTheClock = OpeningDuration >= TimeSpan.FromDays(1);
+        return ClosesAfterMidnight && !aroundTheClock && TimeOnly.FromDateTime(moment) < CloseTime
+            ? date.AddDays(-1)
+            : date;
+    }
+
     private Restaurant() { } // EF Core
 
     public static Restaurant Create(string name, string address, TimeOnly openTime, TimeOnly closeTime)

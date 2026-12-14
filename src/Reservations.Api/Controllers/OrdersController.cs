@@ -17,7 +17,8 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
     /// <summary>Opens an order for a reservation, served by a waiter.</summary>
     /// <remarks>
     /// Returns 422 when a business rule is broken: the reservation must be Confirmed, today must be the day of
-    /// the reservation, the employee must be a waiter (not a manager) of the reservation's restaurant, and the
+    /// the reservation (the restaurant's opening day: past midnight, until closing, still counts as the evening
+    /// before), the employee must be a waiter (not a manager) of the reservation's restaurant, and the
     /// reservation may not already have an order (409 if a concurrent request opened one first, or changed the
     /// reservation, e.g. cancelled it, while the order was being opened).
     /// A customer with 5 or more visits at this restaurant completed by closing an order gets a 10% discount,
@@ -38,6 +39,7 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
         // Tracked, so its xmin is checked when the order is saved (see below).
         var reservation = await db.Reservations.FirstOrDefaultAsync(r => r.Id == reservationId, ct)
                           ?? throw new NotFoundException(nameof(Reservation), reservationId);
+        var restaurant = await db.Restaurants.AsNoTracking().FirstAsync(r => r.Id == reservation.RestaurantId, ct);
         var waiterId = request.WaiterId!.Value;
         var waiter = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == waiterId, ct)
                      ?? throw new NotFoundException(nameof(Employee), waiterId);
@@ -45,7 +47,7 @@ public sealed class OrdersController(AppDbContext db, TimeProvider clock) : Cont
         var completedVisits = await db.Reservations
             .CountAsync(OrderRules.LoyaltyVisitsOf(reservation.CustomerId, reservation.RestaurantId), ct);
 
-        var order = Order.Create(reservation, waiter, completedVisits, clock);
+        var order = Order.Create(reservation, restaurant, waiter, completedVisits, clock);
         db.Orders.Add(order);
         // Order.Create set reservation.HasOrder, so the reservation row is updated in the same transaction and its
         // xmin is checked: if it was cancelled, edited or otherwise changed since it was read, nothing is saved and

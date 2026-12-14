@@ -25,7 +25,7 @@ public class ReservationWithOrderTests
         var reservation = Book(Tomorrow(19), clock: clock).WithId(42);
         reservation.Confirm(clock);
         clock.SetUtcNow(clock.GetUtcNow().AddDays(1));
-        var order = Order.Create(reservation, Waiter(), completedVisits: 0, clock);
+        var order = Order.Create(reservation, AlwaysOpen(), Waiter(), completedVisits: 0, clock);
         return (reservation, order, clock);
     }
 
@@ -51,7 +51,7 @@ public class ReservationWithOrderTests
                 reservation.Complete();
                 break;
             case Action.OpenAnotherOrder:
-                Order.Create(reservation, Waiter(), completedVisits: 0, clock);
+                Order.Create(reservation, AlwaysOpen(), Waiter(), completedVisits: 0, clock);
                 break;
         }
     }

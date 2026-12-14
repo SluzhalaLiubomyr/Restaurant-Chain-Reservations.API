@@ -66,6 +66,29 @@ public class RestaurantTests
             Restaurant.Create("Name", address, new TimeOnly(10, 0), new TimeOnly(22, 0)));
     }
 
+    [Theory]
+    // Overnight 18:00–02:00: the small hours before closing belong to the evening before.
+    [InlineData("18:00", "02:00", "2026-12-11T00:00", "2026-12-10")]
+    [InlineData("18:00", "02:00", "2026-12-11T01:59", "2026-12-10")]
+    [InlineData("18:00", "02:00", "2026-12-11T02:00", "2026-12-11")] // closed: a new day
+    [InlineData("18:00", "02:00", "2026-12-11T10:00", "2026-12-11")]
+    [InlineData("18:00", "02:00", "2026-12-10T23:59", "2026-12-10")]
+    [InlineData("18:00", "02:00", "2027-01-01T00:30", "2026-12-31")]
+    // Closing at midnight, daytime hours and around the clock: always the calendar date.
+    [InlineData("12:00", "00:00", "2026-12-11T00:00", "2026-12-11")]
+    [InlineData("10:00", "22:00", "2026-12-11T01:00", "2026-12-11")]
+    [InlineData("10:00", "22:00", "2026-12-11T23:00", "2026-12-11")]
+    [InlineData("09:00", "09:00", "2026-12-11T01:00", "2026-12-11")]
+    public void OpeningDayOf_AssignsAfterMidnightHoursToTheEveningBefore(
+        string open, string close, string moment, string expected)
+    {
+        var restaurant = Create(open, close);
+
+        var day = restaurant.OpeningDayOf(DateTime.Parse(moment, CultureInfo.InvariantCulture));
+
+        Assert.Equal(DateOnly.Parse(expected, CultureInfo.InvariantCulture), day);
+    }
+
     [Fact]
     public void Update_TrimsTextAndReplacesHours()
     {
