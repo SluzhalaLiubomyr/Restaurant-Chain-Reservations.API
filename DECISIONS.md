@@ -44,7 +44,7 @@ This file records the main decisions in the project. For each one it gives what 
   - A single API project.
   - Full Clean Architecture with MediatR, CQRS, repositories and a service layer.
 - **Why:** the spec asks for unit tests of the business rules. Keeping the rules in a project that doesn't reference EF means they can be tested without a database. Full Clean Architecture was too much ceremony for this scope.
-- **Trade-off:** controllers use `AppDbContext` directly. They load what the domain needs, call the domain method and save. A service layer would be the next step if the controllers grow.
+- **Trade-off:** at first, controllers used `AppDbContext` directly. They loaded what the domain needed, called the domain method and saved. Once the controllers grew, this moved into a service layer, a fourth project (decision 21).
 
 ### 4. Business rules live on the entities (rich domain model)
 
@@ -226,6 +226,25 @@ This file records the main decisions in the project. For each one it gives what 
   3. a `postgres:17` container started with Testcontainers
 - **No database:** the tests skip on a developer machine. They **fail** when `CI=true` or `RESERVATIONS_TEST_REQUIRE_DB=true`, because silent skipping meant a green run could hide that they never ran.
 - **CI:** GitHub Actions builds and tests both the API and the web UI on every push to `main` and on every pull request.
+
+---
+
+## Later changes
+
+### 21. A service layer in `Reservations.Application`
+
+- **Chosen:**
+  - A fourth project, `Reservations.Application`, between Api and Infrastructure.
+  - One service per controller (`OrderService`, `ReservationService`, …): a concrete class with no interface, registered as scoped. It loads what the domain needs, calls the domain method, saves, and maps the result to a response record.
+  - The request/response records moved there too (`Reservations.Application.Contracts`).
+  - Each controller action is now one call to a service. Routes, status codes, `CreatedAtRoute`/`NoContent` and the Swagger docs stay in the controller.
+  - Business rules stay on the entities (decision 4), and errors are still exceptions turned into ProblemDetails (decision 6).
+- **Options:**
+  - Keep `AppDbContext` in the controllers.
+  - MediatR, with one handler per request.
+  - Repositories over `AppDbContext`.
+- **Why:** `OrdersController` and `ReservationsController` had grown to around 300 lines of queries, concurrency handling and mapping, mixed in with HTTP attributes and docs. Now the controller shows the HTTP contract and the service shows the data access. Services have no ASP.NET types, so other code can call them without HTTP. MediatR adds a layer of indirection that this size doesn't need. Repositories would hide the EF features the code relies on (`xmin` checks, `Include`, projections to response records).
+- **Trade-off:** one more project to keep in step: the Dockerfile, the `.sln` and Swagger's XML comments all need it. The services still use EF directly, so they are tested through the API tests against PostgreSQL, not with mocks. The HTTP contract didn't change, with one exception: a Swagger description that had shown the old namespace (`Reservations.Api.Contracts…Date`) now says `Date`.
 
 # Unfamiliar Concept
 

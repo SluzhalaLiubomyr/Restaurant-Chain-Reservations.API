@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Reservations.Domain.Entities;
 
-namespace Reservations.Api.Contracts;
+namespace Reservations.Application.Contracts;
 
 /// <summary>Body for creating or updating a menu item.</summary>
 /// <param name="Name">Dish name.</param>

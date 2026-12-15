@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Reservations.Domain.Entities;
 using Reservations.Domain.Rules;
 
-namespace Reservations.Api.Contracts;
+namespace Reservations.Application.Contracts;
 
 /// <summary>Body for opening an order for a reservation.</summary>
 /// <param name="WaiterId">The waiter serving the table; must be a waiter of the reservation's restaurant.</param>

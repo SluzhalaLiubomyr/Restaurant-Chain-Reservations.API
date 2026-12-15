@@ -27,7 +27,7 @@ export interface paths {
                     Date: string;
                     /**
                      * @description Start time, Europe/Kyiv local time, e.g. `19:00`. A time after midnight
-                     *                 (e.g. `01:00`) on Reservations.Api.Contracts.AvailableTablesQuery.Date falls in the previous evening's window of an overnight restaurant.
+                     *                 (e.g. `01:00`) on `Date` falls in the previous evening's window of an overnight restaurant.
                      */
                     Time: string;
                     /** @description Length of the visit in minutes, 30–360. Defaults to 120. */

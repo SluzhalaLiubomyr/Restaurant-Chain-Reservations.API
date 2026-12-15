@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
-using Reservations.Api.Contracts;
-using Reservations.Api.Persistence;
-using Reservations.Infrastructure.Persistence;
-using Reservations.Infrastructure.Reports;
+using Reservations.Application.Contracts;
+using Reservations.Application.Reports;
 
 namespace Reservations.Api.Controllers;
 
@@ -14,7 +12,7 @@ namespace Reservations.Api.Controllers;
 [ApiController]
 [Route("reports")]
 [Produces("application/json")]
-public sealed class ReportsController(AppDbContext db, ReportQueries reports) : ControllerBase
+public sealed class ReportsController(ReportService reports) : ControllerBase
 {
     /// <summary>A restaurant's revenue for a range of days: the sum of closed order totals after discount.</summary>
     /// <remarks>Both days are inclusive. Returns 404 for an unknown restaurant and 400 when <c>from</c> is after <c>to</c>.</remarks>
@@ -24,14 +22,8 @@ public sealed class ReportsController(AppDbContext db, ReportQueries reports) : 
     [ProducesResponseType<RevenueReport>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<RevenueReport> Revenue([FromQuery] ReportPeriodQuery query, CancellationToken ct)
-    {
-        var restaurantId = query.RestaurantId!.Value;
-        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
-
-        var row = await reports.RevenueAsync(restaurantId, query.FromStart(), query.ToExclusive(), ct);
-        return new RevenueReport(restaurantId, query.From!.Value, query.To!.Value, row.OrderCount, row.Revenue);
-    }
+    public Task<RevenueReport> Revenue([FromQuery] ReportPeriodQuery query, CancellationToken ct) =>
+        reports.RevenueAsync(query, ct);
 
     /// <summary>Order count and average check of each waiter of a restaurant for a range of days.</summary>
     /// <remarks>
@@ -44,15 +36,9 @@ public sealed class ReportsController(AppDbContext db, ReportQueries reports) : 
     [ProducesResponseType<IReadOnlyList<WaiterAverageCheck>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IReadOnlyList<WaiterAverageCheck>> AverageCheckByWaiter(
-        [FromQuery] ReportPeriodQuery query, CancellationToken ct)
-    {
-        var restaurantId = query.RestaurantId!.Value;
-        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
-
-        var rows = await reports.AverageCheckByWaiterAsync(restaurantId, query.FromStart(), query.ToExclusive(), ct);
-        return rows.Select(r => new WaiterAverageCheck(r.WaiterId, r.WaiterName, r.OrderCount, r.AverageCheck)).ToList();
-    }
+    public Task<IReadOnlyList<WaiterAverageCheck>> AverageCheckByWaiter(
+        [FromQuery] ReportPeriodQuery query, CancellationToken ct) =>
+        reports.AverageCheckByWaiterAsync(query, ct);
 
     /// <summary>A restaurant's top 10 dishes by quantity sold in a month.</summary>
     /// <remarks>
@@ -65,12 +51,6 @@ public sealed class ReportsController(AppDbContext db, ReportQueries reports) : 
     [ProducesResponseType<IReadOnlyList<TopDish>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IReadOnlyList<TopDish>> TopDishes([FromQuery] ReportMonthQuery query, CancellationToken ct)
-    {
-        var restaurantId = query.RestaurantId!.Value;
-        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
-
-        var rows = await reports.TopDishesAsync(restaurantId, query.MonthStart(), query.MonthEnd(), ct);
-        return rows.Select(r => new TopDish(r.MenuItemId, r.Name, r.Quantity)).ToList();
-    }
+    public Task<IReadOnlyList<TopDish>> TopDishes([FromQuery] ReportMonthQuery query, CancellationToken ct) =>
+        reports.TopDishesAsync(query, ct);
 }

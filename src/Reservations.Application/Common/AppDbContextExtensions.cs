@@ -3,7 +3,7 @@ using Reservations.Domain.Entities;
 using Reservations.Domain.Exceptions;
 using Reservations.Infrastructure.Persistence;
 
-namespace Reservations.Api.Persistence;
+namespace Reservations.Application.Common;
 
 internal static class AppDbContextExtensions
 {

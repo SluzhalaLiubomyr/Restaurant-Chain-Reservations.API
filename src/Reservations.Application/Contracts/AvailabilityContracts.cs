@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Reservations.Api.Contracts;
+namespace Reservations.Application.Contracts;
 
 /// <summary>Query string of the availability search.</summary>
 public sealed class AvailableTablesQuery
@@ -10,7 +10,7 @@ public sealed class AvailableTablesQuery
     public DateOnly? Date { get; init; }
 
     /// <summary>Start time, Europe/Kyiv local time, e.g. <c>19:00</c>. A time after midnight
-    /// (e.g. <c>01:00</c>) on <see cref="Date"/> falls in the previous evening's window of an overnight restaurant.</summary>
+    /// (e.g. <c>01:00</c>) on <c>Date</c> falls in the previous evening's window of an overnight restaurant.</summary>
     [Required]
     public TimeOnly? Time { get; init; }
 

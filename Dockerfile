@@ -7,6 +7,7 @@ WORKDIR /source
 COPY Directory.Build.props ./
 COPY src/Reservations.Domain/Reservations.Domain.csproj src/Reservations.Domain/
 COPY src/Reservations.Infrastructure/Reservations.Infrastructure.csproj src/Reservations.Infrastructure/
+COPY src/Reservations.Application/Reservations.Application.csproj src/Reservations.Application/
 COPY src/Reservations.Api/Reservations.Api.csproj src/Reservations.Api/
 RUN dotnet restore src/Reservations.Api/Reservations.Api.csproj
 

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Reservations.Api.Contracts;
+namespace Reservations.Application.Contracts;
 
 /// <summary>A restaurant and an inclusive range of days (Europe/Kyiv local time).</summary>
 public sealed class ReportPeriodQuery : IValidatableObject

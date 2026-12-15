@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using Reservations.Api.ErrorHandling;
 using Reservations.Api.OpenApi;
+using Reservations.Application;
 using Reservations.Infrastructure;
 using Reservations.Infrastructure.Persistence;
 
@@ -20,6 +21,7 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
         "Set it in appsettings.Development.json (local) or the ConnectionStrings__Default environment variable.");
 
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddApplication();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddControllers()
@@ -53,6 +55,8 @@ builder.Services.AddSwaggerGen(options =>
 
     var xmlFile =$"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
     options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, xmlFile));
+    // The request and response contracts are in Reservations.Application, so their descriptions are in its XML file.
+    options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, "Reservations.Application.xml"));
 });
 
 var app = builder.Build();

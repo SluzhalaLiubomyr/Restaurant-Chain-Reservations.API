@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservations.Domain.Tests",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservations.Api.Tests", "tests\Reservations.Api.Tests\Reservations.Api.Tests.csproj", "{7E364FDB-8E1B-4346-8898-DA1B491BB003}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservations.Application", "src\Reservations.Application\Reservations.Application.csproj", "{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -87,6 +89,18 @@ Global
 		{7E364FDB-8E1B-4346-8898-DA1B491BB003}.Release|x64.Build.0 = Release|Any CPU
 		{7E364FDB-8E1B-4346-8898-DA1B491BB003}.Release|x86.ActiveCfg = Release|Any CPU
 		{7E364FDB-8E1B-4346-8898-DA1B491BB003}.Release|x86.Build.0 = Release|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|x64.Build.0 = Debug|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|x86.Build.0 = Debug|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release|x64.ActiveCfg = Release|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release|x64.Build.0 = Release|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release|x86.ActiveCfg = Release|Any CPU
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -97,5 +111,6 @@ Global
 		{3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C03} = {8F2D6A51-3C47-4B0E-9E1A-1D5C2B7A9001}
 		{3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C04} = {8F2D6A51-3C47-4B0E-9E1A-1D5C2B7A9002}
 		{7E364FDB-8E1B-4346-8898-DA1B491BB003} = {8F2D6A51-3C47-4B0E-9E1A-1D5C2B7A9002}
+		{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F} = {8F2D6A51-3C47-4B0E-9E1A-1D5C2B7A9001}
 	EndGlobalSection
 EndGlobal

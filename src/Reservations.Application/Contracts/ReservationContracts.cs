@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Reservations.Domain.Entities;
 
-namespace Reservations.Api.Contracts;
+namespace Reservations.Application.Contracts;
 
 /// <summary>Body for creating a reservation.</summary>
 /// <param name="CustomerId">The customer making the booking.</param>

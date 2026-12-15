@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Reservations.Domain.Entities;
 
-namespace Reservations.Api.Contracts;
+namespace Reservations.Application.Contracts;
 
 /// <summary>Body for creating or updating a table.</summary>
 /// <param name="Number">Table number, unique within the restaurant.</param>

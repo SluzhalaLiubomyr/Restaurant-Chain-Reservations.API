@@ -103,7 +103,8 @@ npm run generate:api   # regenerate src/api/schema.d.ts from the running Develop
 |---|---|
 | `src/Reservations.Domain` | Entities, business rules, domain exceptions (no EF or ASP.NET dependencies) |
 | `src/Reservations.Infrastructure` | `AppDbContext`, Fluent configurations, migrations |
-| `src/Reservations.Api` | Controllers, request/response records, ProblemDetails error handling, Swagger |
+| `src/Reservations.Application` | Services that load data, call the domain and save; request/response records |
+| `src/Reservations.Api` | Controllers (one service call per action), ProblemDetails error handling, Swagger |
 | `tests/Reservations.Domain.Tests` | xUnit tests for the domain |
 | `tests/Reservations.Api.Tests` | xUnit tests of HTTP responses, against a throwaway Postgres database |
 | `web` | Admin web UI (React + Vite) and its nginx image |

@@ -1,10 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Reservations.Api.Contracts;
-using Reservations.Domain.Entities;
-using Reservations.Domain.Exceptions;
-using Reservations.Domain.Rules;
-using Reservations.Infrastructure.Persistence;
+using Reservations.Application.Availability;
+using Reservations.Application.Contracts;
 
 namespace Reservations.Api.Controllers;
 
@@ -12,7 +8,7 @@ namespace Reservations.Api.Controllers;
 [ApiController]
 [Route("restaurants/{restaurantId:int}/available-tables")]
 [Produces("application/json")]
-public sealed class AvailabilityController(AppDbContext db, TimeProvider clock) : ControllerBase
+public sealed class AvailabilityController(AvailabilityService availability) : ControllerBase
 {
     /// <summary>Lists the restaurant's tables that can be booked for the slot, ordered by number.</summary>
     /// <remarks>
@@ -30,37 +26,7 @@ public sealed class AvailabilityController(AppDbContext db, TimeProvider clock) 
     [ProducesResponseType<IReadOnlyList<TableResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IReadOnlyList<TableResponse>> Search(
-        int restaurantId, [FromQuery] AvailableTablesQuery query, CancellationToken ct)
-    {
-        var restaurant = await db.Restaurants.AsNoTracking().FirstOrDefaultAsync(r => r.Id == restaurantId, ct)
-                         ?? throw new NotFoundException(nameof(Restaurant), restaurantId);
-
-        var startsAt = query.Date!.Value.ToDateTime(query.Time!.Value);
-        var duration = query.Duration is { } minutes
-            ? TimeSpan.FromMinutes(minutes)
-            : ReservationRules.DefaultDuration;
-        var guests = query.Guests!.Value;
-        var excludeId = query.ExcludeReservationId ?? 0;
-
-        var tables = await db.Tables.AsNoTracking()
-            .Where(t => t.RestaurantId == restaurantId && t.Seats >= guests)
-            .ToListAsync(ct);
-
-        // Coarse SQL window (no booking is longer than the maximum duration); the domain rule decides exactly.
-        var windowStart = startsAt - ReservationRules.MaxDuration - ReservationRules.CleaningBuffer;
-        var windowEnd = startsAt + duration + ReservationRules.CleaningBuffer;
-        var bookings = tables.Count == 0
-            ? []
-            : await db.Reservations.AsNoTracking()
-                .Where(r => r.RestaurantId == restaurantId
-                            && (r.Status == ReservationStatus.Created || r.Status == ReservationStatus.Confirmed)
-                            && r.StartsAt > windowStart && r.StartsAt < windowEnd
-                            && r.Id != excludeId)
-                .ToListAsync(ct);
-
-        var available = ReservationRules.FindAvailableTables(
-            restaurant, tables, bookings, startsAt, duration, guests, clock);
-        return available.Select(TableResponse.From).ToList();
-    }
+    public Task<IReadOnlyList<TableResponse>> Search(
+        int restaurantId, [FromQuery] AvailableTablesQuery query, CancellationToken ct) =>
+        availability.SearchAsync(restaurantId, query, ct);
 }

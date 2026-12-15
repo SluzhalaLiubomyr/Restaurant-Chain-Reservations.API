@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Reservations.Domain.Entities;
 
-namespace Reservations.Api.Contracts;
+namespace Reservations.Application.Contracts;
 
 /// <summary>Body for creating or updating a restaurant.</summary>
 /// <param name="Name">Display name of the restaurant.</param>

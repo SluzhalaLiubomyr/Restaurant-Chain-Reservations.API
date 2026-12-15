@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Reservations.Application</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Missing XML comments on public members are not errors. -->
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Reservations.Domain\Reservations.Domain.csproj" />
+    <ProjectReference Include="..\Reservations.Infrastructure\Reservations.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
