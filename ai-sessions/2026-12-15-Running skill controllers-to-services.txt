@@ -1,0 +1,2556 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ /controllers-to-services                                                      
+
+● I'll start by looking at the project layout, the skill's reference file, and
+  the controllers.
+
+  Read 1 file, ran 6 shell commands (ctrl+o to expand)
+
+● The plan is clear. Next I'll run the baseline: build, tests, and a copy of
+  swagger.json from before the change.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Baseline is green: 239 domain tests and 20 API tests, all running against a
+  real database. Now I'll save the before copy of swagger.json.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now I'll scaffold Reservations.Application.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && dotnet new
+      classlib -n Reservations.Application -o src/Reservations.Application 2>&1
+      | tail -1 && rm…)
+  ⎿  Project `src\Reservations.Application\Reservations.Application.csproj`
+      added to the solution.
+     Reference `..\Reservations.Infrastructure\Reservations.Infrastructure.
+     … +53 lines (ctrl+o to expand)
+  ⎿  Updated RestaurantReservations.sln +15
+      17  EndProject
+      18  Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservatio
+          ns.Api.Tests", "tests\Reservations.Api.Tests\Reservations.Api.T
+          ests.csproj", "{7E364FDB-8E1B-4346-8898-DA1B491BB003}"
+      19  EndProject
+      20 +Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reservatio
+         +ns.Application", "src\Reservations.Application\Reservations.App
+         +lication.csproj", "{1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}"     
+      21 +EndProject                                                     
+      22  Global
+      23          GlobalSection(SolutionConfigurationPlatforms) = preSolu
+          tion
+      24                  Debug|Any CPU = Debug|Any CPU
+     ...
+       89                  {7E364FDB-8E1B-4346-8898-DA1B491BB003}.Release
+           |x64.Build.0 = Release|Any CPU
+       90                  {7E364FDB-8E1B-4346-8898-DA1B491BB003}.Release
+           |x86.ActiveCfg = Release|Any CPU
+       91                  {7E364FDB-8E1B-4346-8898-DA1B491BB003}.Release
+           |x86.Build.0 = Release|Any CPU
+       92 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|A
+          +ny CPU.ActiveCfg = Debug|Any CPU                              
+       93 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|A
+          +ny CPU.Build.0 = Debug|Any CPU                                
+       94 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|x
+          +64.ActiveCfg = Debug|Any CPU                                  
+       95 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|x
+          +64.Build.0 = Debug|Any CPU                                    
+       96 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|x
+          +86.ActiveCfg = Debug|Any CPU                                  
+       97 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Debug|x
+          +86.Build.0 = Debug|Any CPU                                    
+       98 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release
+          +|Any CPU.ActiveCfg = Release|Any CPU                          
+       99 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release
+          +|Any CPU.Build.0 = Release|Any CPU                            
+      100 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release
+          +|x64.ActiveCfg = Release|Any CPU                              
+      101 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release
+          +|x64.Build.0 = Release|Any CPU                                
+      102 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release
+          +|x86.ActiveCfg = Release|Any CPU                              
+      103 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F}.Release
+          +|x86.Build.0 = Release|Any CPU                                
+      104          EndGlobalSection
+      105          GlobalSection(SolutionProperties) = preSolution
+      106                  HideSolutionNode = FALSE
+     ...
+      111                  {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C03} = {8F2D
+           6A51-3C47-4B0E-9E1A-1D5C2B7A9001}
+      112                  {3A1B5C7D-0E2F-4A6B-8C9D-0E1F2A3B4C04} = {8F2D
+           6A51-3C47-4B0E-9E1A-1D5C2B7A9002}
+      113                  {7E364FDB-8E1B-4346-8898-DA1B491BB003} = {8F2D
+           6A51-3C47-4B0E-9E1A-1D5C2B7A9002}
+      114 +                {1B1B869C-89B0-4DE5-AB74-DC7326F6E10F} = {8F2D
+          +6A51-3C47-4B0E-9E1A-1D5C2B7A9001}                             
+      115          EndGlobalSection
+      116  EndGlobal
+  ⎿  Created src\Reservations.Application\Reservations.Application.csproj
+     +14
+       1 +<Project Sdk="Microsoft.NET.Sdk">                              
+       2 +                                                               
+       3 +  <ItemGroup>                                                  
+       4 +    <ProjectReference Include="..\Reservations.Domain\Reservati
+         +ons.Domain.csproj" />                                          
+       5 +    <ProjectReference Include="..\Reservations.Infrastructure\R
+         +eservations.Infrastructure.csproj" />                          
+       6 +  </ItemGroup>                                                 
+       7 +                                                               
+       8 +  <PropertyGroup>                                              
+       9 +    <TargetFramework>net11.0</TargetFramework>                 
+      10 +    <ImplicitUsings>enable</ImplicitUsings>                    
+      11 +    <Nullable>enable</Nullable>                                
+      12 +  </PropertyGroup>                                             
+      13 +                                                               
+      14 +</Project>                                                     
+  ⎿  (timeout 2m)
+
+● The template targeted net11.0, so the Api reference was probably refused. I'll
+  fix the csproj and add the reference again.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && cat >
+      src/Reservations.Application/Reservations.Application.csproj <<'EOF'
+      <Project Sdk="Microsoft.N…)
+  ⎿  Reference `..\Reservations.Application\Reservations.Application.csproj
+     ` added to the project.
+     12:    <ProjectReference Include="..\Reservations.Domain\Reservations.
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Api\Reservations.Api.csproj +1
+      11    <ItemGroup>
+      12      <ProjectReference Include="..\Reservations.Domain\Reservati
+          ons.Domain.csproj" />
+      13      <ProjectReference Include="..\Reservations.Infrastructure\R
+          eservations.Infrastructure.csproj" />
+      14 +    <ProjectReference Include="..\Reservations.Application\Rese
+         +rvations.Application.csproj" />                                
+      15    </ItemGroup>
+      16 
+      17    <ItemGroup>
+  ⎿  Updated src\Reservations.Application\Reservations.Application.csproj
+     +15 -14
+       1 -<Project Sdk="Microsoft.NET.Sdk">                              
+       2 -                                                               
+       3 -  <ItemGroup>                                                  
+       4 -    <ProjectReference Include="..\Reservations.Domain\Reservati
+         -ons.Domain.csproj" />                                          
+       5 -    <ProjectReference Include="..\Reservations.Infrastructure\R
+         -eservations.Infrastructure.csproj" />                          
+       6 -  </ItemGroup>                                                 
+       7 -                                                               
+       8 -  <PropertyGroup>                                              
+       9 -    <TargetFramework>net11.0</TargetFramework>                 
+      10 -    <ImplicitUsings>enable</ImplicitUsings>                    
+      11 -    <Nullable>enable</Nullable>                                
+      12 -  </PropertyGroup>                                             
+      13 -                                                               
+      14 -</Project>                                                     
+       1 +<Project Sdk="Microsoft.NET.Sdk">                              
+       2 +                                                               
+       3 +  <PropertyGroup>                                              
+       4 +    <RootNamespace>Reservations.Application</RootNamespace>    
+       5 +    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+       6 +    <!-- Missing XML comments on public members are not errors.
+         + -->                                                           
+       7 +    <NoWarn>$(NoWarn);1591</NoWarn>                            
+       8 +  </PropertyGroup>                                             
+       9 +                                                               
+      10 +  <ItemGroup>                                                  
+      11 +    <ProjectReference Include="..\Reservations.Domain\Reservati
+         +ons.Domain.csproj" />                                          
+      12 +    <ProjectReference Include="..\Reservations.Infrastructure\R
+         +eservations.Infrastructure.csproj" />                          
+      13 +  </ItemGroup>                                                 
+      14 +                                                               
+      15 +</Project>                                                     
+
+● Next I'll move the Contracts and the AppDbContextExtensions helper into the
+  new project.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && mkdir -p
+      src/Reservations.Application/Common && git mv
+      src/Reservations.Api/Contracts src/Reservatio…)
+  ⎿  src/Reservations.Application/Common/AppDbContextExtensions.cs:6:namesp
+     ace Reservations.Application.Common;
+     src/Reservations.Application/Contracts/AvailabilityContracts.cs:3:name
+     … +23 lines (ctrl+o to expand)
+  ⎿  Deleted src\Reservations.Api\Contracts\AvailabilityContracts.cs -29
+       1 -using System.ComponentModel.DataAnnotations;                   
+       2 -                                                               
+       3 -namespace Reservations.Api.Contracts;                          
+       4 -                                                               
+       5 -/// <summary>Query string of the availability search.</summary>
+       6 -public sealed class AvailableTablesQuery                       
+       7 -{                                                              
+       8 -    /// <summary>Day of the visit, e.g. <c>2026-12-05</c>.</sum
+         -mary>                                                          
+       9 -    [Required]                                                 
+      10 -    public DateOnly? Date { get; init; }                       
+      11 -                                                               
+      12 -    /// <summary>Start time, Europe/Kyiv local time, e.g. <c>19
+         -:00</c>. A time after midnight                                 
+      13 -    /// (e.g. <c>01:00</c>) on <see cref="Date"/> falls in the 
+         -previous evening's window of an overnight restaurant.</summary>
+      14 -    [Required]                                                 
+      15 -    public TimeOnly? Time { get; init; }                       
+      16 -                                                               
+      17 -    /// <summary>Length of the visit in minutes, 30–360. Defaul
+         -ts to 120.</summary>                                           
+      18 -    [Range(30, 360)]                                           
+      19 -    public int? Duration { get; init; }                        
+      20 -                                                               
+      21 -    /// <summary>Number of guests, at least 1.</summary>       
+      22 -    [Required, Range(1, int.MaxValue)]                         
+      23 -    public int? Guests { get; init; }                          
+      24 -                                                               
+      25 -    /// <summary>Optional. A reservation to leave out, e.g. the
+         - one being edited, so that its own current slot                
+      26 -    /// does not hide its table.</summary>                     
+      27 -    [Range(1, int.MaxValue)]                                   
+      28 -    public int? ExcludeReservationId { get; init; }            
+      29 -}                                                              
+  ⎿  Deleted src\Reservations.Api\Contracts\CustomerContracts.cs -29
+       1 -using System.ComponentModel.DataAnnotations;                   
+       2 -using Reservations.Domain.Entities;                            
+       3 -                                                               
+       4 -namespace Reservations.Api.Contracts;                          
+       5 -                                                               
+       6 -/// <summary>Body for creating or updating a customer.</summary
+         ->                                                              
+       7 -/// <param name="Name">Full name.</param>                      
+       8 -/// <param name="Phone">Phone in international (E.164) format, 
+         -e.g. "+380501234567". Unique.</param>                          
+       9 -public sealed record CustomerRequest(                          
+      10 -    [Required, StringLength(Customer.NameMaxLength, MinimumLeng
+         -th = 1)] string Name,                                          
+      11 -    [Required, RegularExpression(Customer.PhonePattern, ErrorMe
+         -ssage = "Phone must be in international format, e.g. +380501234
+         -567.")]                                                        
+      12 -    string Phone);                                             
+      13 -                                                               
+      14 -/// <summary>A customer as returned by the API.</summary>      
+      15 -/// <param name="Id">Customer id.</param>                      
+      16 -/// <param name="Name">Full name.</param>                      
+      17 -/// <param name="Phone">Phone in E.164 format.</param>         
+      18 -public sealed record CustomerResponse(int Id, string Name, stri
+         -ng Phone)                                                      
+      19 -{                                                              
+      20 -    public static CustomerResponse From(Customer c) => new(c.Id
+         -, c.Name, c.Phone);                                            
+      21 -}                                                              
+      22 -                                                               
+      23 -/// <summary>Filter and page for the customer list.</summary>  
+      24 -public sealed class CustomerListQuery : PageQuery              
+      25 -{                                                              
+      26 -    /// <summary>Optional text: matches a name containing it (c
+         -ase-insensitive) or a phone starting with it.</summary>        
+      27 -    [StringLength(Customer.NameMaxLength)]                     
+      28 -    public string? Search { get; init; }                       
+      29 -}                                                              
+  ⎿  Deleted src\Reservations.Api\Contracts\EmployeeContracts.cs -23
+       1 -using System.ComponentModel.DataAnnotations;                   
+       2 -using Reservations.Domain.Entities;                            
+       3 -                                                               
+       4 -namespace Reservations.Api.Contracts;                          
+       5 -                                                               
+       6 -/// <summary>Body for creating or updating an employee.</summar
+         -y>                                                             
+       7 -/// <param name="Name">Full name.</param>                      
+       8 -/// <param name="RestaurantId">Restaurant the employee works at
+         -.</param>                                                      
+       9 -/// <param name="Position">Waiter or Manager. Only waiters can 
+         -serve orders.</param>                                          
+      10 -public sealed record EmployeeRequest(                          
+      11 -    [Required, StringLength(Employee.NameMaxLength, MinimumLeng
+         -th = 1)] string Name,                                          
+      12 -    [Required, Range(1, int.MaxValue)] int? RestaurantId,      
+      13 -    [Required] EmployeePosition? Position);                    
+      14 -                                                               
+      15 -/// <summary>An employee as returned by the API.</summary>     
+      16 -/// <param name="Id">Employee id.</param>                      
+      17 -/// <param name="Name">Full name.</param>                      
+      18 -/// <param name="RestaurantId">Restaurant the employee works at
+         -.</param>                                                      
+      19 -/// <param name="Position">Waiter or Manager.</param>          
+      20 -public sealed record EmployeeResponse(int Id, string Name, int 
+         -RestaurantId, EmployeePosition Position)                       
+      21 -{                                                              
+      22 -    public static EmployeeResponse From(Employee e) => new(e.Id
+         -, e.Name, e.RestaurantId, e.Position);                         
+      23 -}                                                              
+  ⎿  Deleted src\Reservations.Api\Contracts\MenuItemContracts.cs -31
+       1 -using System.ComponentModel.DataAnnotations;                   
+       2 -using Reservations.Domain.Entities;                            
+       3 -                                                               
+       4 -namespace Reservations.Api.Contracts;                          
+       5 -                                                               
+       6 -/// <summary>Body for creating or updating a menu item.</summar
+         -y>                                                             
+       7 -/// <param name="Name">Dish name.</param>                      
+       8 -/// <param name="Category">Menu section, e.g. "Soups".</param> 
+       9 -/// <param name="Price">Price in UAH with at most two decimals,
+         - e.g. 185.50.</param>                                          
+      10 -/// <param name="IsAvailable">                                 
+      11 -/// Whether the dish can be added to orders. Defaults to true. 
+         -Changing the price later                                       
+      12 -/// does not change orders that already contain the dish.      
+      13 -/// </param>                                                   
+      14 -public sealed record MenuItemRequest(                          
+      15 -    [Required, StringLength(MenuItem.NameMaxLength, MinimumLeng
+         -th = 1)] string Name,                                          
+      16 -    [Required, StringLength(MenuItem.CategoryMaxLength, Minimum
+         -Length = 1)] string Category,                                  
+      17 -    [Required, Range(typeof(decimal), "0.01", "9999999999.99")]
+         - decimal? Price,                                               
+      18 -    bool IsAvailable = true);                                  
+      19 -                                                               
+      20 -/// <summary>A menu item as returned by the API.</summary>     
+      21 -/// <param name="Id">Menu item id.</param>                     
+      22 -/// <param name="RestaurantId">Restaurant whose menu it is on.<
+         -/param>                                                        
+      23 -/// <param name="Name">Dish name.</param>                      
+      24 -/// <param name="Category">Menu section.</param>               
+      25 -/// <param name="Price">Price in UAH, two decimals.</param>    
+      26 -/// <param name="IsAvailable">Whether the dish can be added to 
+         -orders.</param>                                                
+      27 -public sealed record MenuItemResponse(int Id, int RestaurantId,
+         - string Name, string Category, decimal Price, bool IsAvailable)
+      28 -{                                                              
+      29 -    public static MenuItemResponse From(MenuItem m) =>         
+      30 -        new(m.Id, m.RestaurantId, m.Name, m.Category, m.Price, 
+         -m.IsAvailable);                                                
+      31 -}                                                              
+  ⎿  Deleted src\Reservations.Api\Contracts\OrderContracts.cs -107
+        1 -using System.ComponentModel.DataAnnotations;                  
+        2 -using Reservations.Domain.Entities;                           
+        3 -using Reservations.Domain.Rules;                              
+        4 -                                                              
+        5 -namespace Reservations.Api.Contracts;                         
+        6 -                                                              
+        7 -/// <summary>Body for opening an order for a reservation.</sum
+          -mary>                                                         
+        8 -/// <param name="WaiterId">The waiter serving the table; must 
+          -be a waiter of the reservation's restaurant.</param>          
+        9 -public sealed record CreateOrderRequest([Required, Range(1, in
+          -t.MaxValue)] int? WaiterId);                                  
+       10 -                                                              
+       11 -/// <summary>Body for editing an open order. The waiter is the
+          - only field that can change: lines have their own             
+       12 -/// endpoints, and the discount is fixed when the order is ope
+          -ned.</summary>                                                
+       13 -/// <param name="WaiterId">The waiter now serving the table; m
+          -ust be a waiter of the reservation's restaurant.</param>      
+       14 -public sealed record UpdateOrderRequest([Required, Range(1, in
+          -t.MaxValue)] int? WaiterId);                                  
+       15 -                                                              
+       16 -/// <summary>Body for adding a dish to an order.</summary>    
+       17 -/// <param name="MenuItemId">An available dish from the menu o
+          -f the order's restaurant.</param>                             
+       18 -/// <param name="Quantity">Portions to add, 1–1000. If the dis
+          -h is already in the order, they are added to its line.</param>
+       19 -public sealed record AddOrderItemRequest(                     
+       20 -    [Required, Range(1, int.MaxValue)] int? MenuItemId,       
+       21 -    [Required, Range(1, OrderRules.MaxQuantity)] int? Quantity
+          -);                                                            
+       22 -                                                              
+       23 -/// <summary>Body for changing the quantity of an order line.<
+          -/summary>                                                     
+       24 -/// <param name="Quantity">The line's new quantity, 1–1000. To
+          - drop the dish, delete the line instead.</param>              
+       25 -public sealed record ChangeOrderItemRequest([Required, Range(1
+          -, OrderRules.MaxQuantity)] int? Quantity);                    
+       26 -                                                              
+       27 -/// <summary>One line of an order.</summary>                  
+       28 -/// <param name="Id">Order line id.</param>                   
+       29 -/// <param name="MenuItemId">The dish.</param>                
+       30 -/// <param name="MenuItemName">The dish's current name on the 
+          -menu.</param>                                                 
+       31 -/// <param name="Quantity">How many portions.</param>         
+       32 -/// <param name="UnitPrice">Price per portion in UAH, locked w
+          -hen the dish was added.</param>                               
+       33 -/// <param name="LineTotal">Quantity × unit price in UAH.</par
+          -am>                                                           
+       34 -public sealed record OrderItemResponse(                       
+       35 -    int Id, int MenuItemId, string MenuItemName, int Quantity,
+          - decimal UnitPrice, decimal LineTotal);                       
+       36 -                                                              
+       37 -/// <summary>An order with its lines and totals. Money is UAH;
+          - times are Europe/Kyiv local time.</summary>                  
+       38 -/// <param name="Id">Order id.</param>                        
+       39 -/// <param name="ReservationId">The reservation being served.<
+          -/param>                                                       
+       40 -/// <param name="RestaurantId">The reservation's restaurant.</
+          -param>                                                        
+     … +67 lines (ctrl+o to expand)
+  ⎿  … +17 files changed
+     src\Reservations.Api\Contracts\PagingContracts.cs (deleted)
+     src\Reservations.Api\Contracts\ReportContracts.cs (deleted)
+     src\Reservations.Api\Contracts\ReservationContracts.cs (deleted)
+     +14 more
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The tests only use their own namespace, so nothing there needs changing. Next
+  I'll write the services, smallest first, keeping each query and the order of
+  the checks exactly as they are now.
+
+● Write(src\Reservations.Application\Restaurants\RestaurantService.cs)
+  ⎿  Wrote 50 lines to
+     src\Reservations.Application\Restaurants\RestaurantService.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Reservations.Application.Contracts;
+       3 using Reservations.Domain.Entities;
+       4 using Reservations.Domain.Exceptions;
+       5 using Reservations.Infrastructure.Persistence;
+       6 
+       7 namespace Reservations.Application.Restaurants;
+       8 
+       9 /// <summary>Restaurants of the chain and their opening hours.</
+         summary>
+     … +41 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Application\Tables\TableService.cs)
+  ⎿  Wrote 58 lines to src\Reservations.Application\Tables\TableService.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Reservations.Application.Common;
+       3 using Reservations.Application.Contracts;
+       4 using Reservations.Domain.Entities;
+       5 using Reservations.Domain.Exceptions;
+       6 using Reservations.Infrastructure.Persistence;
+       7 
+       8 namespace Reservations.Application.Tables;
+       9 
+      10 /// <summary>Tables of a restaurant.</summary>
+     … +48 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Application\MenuItems\MenuItemService.cs)
+  ⎿  Wrote 60 lines to
+     src\Reservations.Application\MenuItems\MenuItemService.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Reservations.Application.Common;
+       3 using Reservations.Application.Contracts;
+       4 using Reservations.Domain.Entities;
+       5 using Reservations.Domain.Exceptions;
+       6 using Reservations.Infrastructure.Persistence;
+       7 
+       8 namespace Reservations.Application.MenuItems;
+       9 
+      10 /// <summary>The menu of a restaurant.</summary>
+     … +50 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Application\Employees\EmployeeService.cs)
+  ⎿  Wrote 66 lines to
+     src\Reservations.Application\Employees\EmployeeService.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Reservations.Application.Common;
+       3 using Reservations.Application.Contracts;
+       4 using Reservations.Domain.Entities;
+       5 using Reservations.Domain.Exceptions;
+       6 using Reservations.Infrastructure.Persistence;
+       7 
+       8 namespace Reservations.Application.Employees;
+       9 
+      10 /// <summary>Staff of the chain: waiters and managers, each at o
+     … +57 lines (~2 KB) (ctrl+o to expand)
+
+● Write(src\Reservations.Application\Customers\CustomerService.cs)
+  ⎿  Wrote 70 lines to
+     src\Reservations.Application\Customers\CustomerService.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Reservations.Application.Contracts;
+       3 using Reservations.Domain.Entities;
+       4 using Reservations.Domain.Exceptions;
+       5 using Reservations.Infrastructure.Persistence;
+       6 
+       7 namespace Reservations.Application.Customers;
+       8 
+       9 /// <summary>Customers of the chain, identified by phone.</summa
+         ry>
+     … +61 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Application\Availability\AvailabilityService.cs)
+  ⎿  Wrote 46 lines to
+     src\Reservations.Application\Availability\AvailabilityService.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Reservations.Application.Contracts;
+       3 using Reservations.Domain.Entities;
+       4 using Reservations.Domain.Exceptions;
+       5 using Reservations.Domain.Rules;
+       6 using Reservations.Infrastructure.Persistence;
+       7 
+       8 namespace Reservations.Application.Availability;
+       9 
+      10 /// <summary>Search for free tables. The rules are in <see cref=
+     … +37 lines (~2 KB) (ctrl+o to expand)
+
+● Write(src\Reservations.Application\Reports\ReportService.cs)
+  ⎿  Wrote 38 lines to
+     src\Reservations.Application\Reports\ReportService.cs
+       1 using Reservations.Application.Common;
+       2 using Reservations.Application.Contracts;
+       3 using Reservations.Infrastructure.Persistence;
+       4 using Reservations.Infrastructure.Reports;
+       5 
+       6 namespace Reservations.Application.Reports;
+       7 
+       8 /// <summary>Owner reports, read-only. The SQL is in <see cref="
+         ReportQueries"/>; this checks the restaurant and maps the rows.<
+         /summary>
+     … +30 lines (ctrl+o to expand)
+
+● Next are the two big ones, Reservations and Orders.
+
+● Write(src\Reservations.Application\Reservations\ReservationService.cs)
+  ⎿  Wrote 180 lines to
+     src\Reservations.Application\Reservations\ReservationService.cs
+      1 using Microsoft.EntityFrameworkCore;
+      2 using Reservations.Application.Contracts;
+      3 using Reservations.Domain.Common;
+      4 using Reservations.Domain.Entities;
+      5 using Reservations.Domain.Exceptions;
+      6 using Reservations.Domain.Rules;
+      7 using Reservations.Infrastructure.Persistence;
+      8 
+      9 namespace Reservations.Application.Reservations;
+     … +171 lines (ctrl+o to expand)
+
+● Write(src\Reservations.Application\Orders\OrderService.cs)
+  ⎿  Wrote 205 lines to src\Reservations.Application\Orders\OrderService.cs
+       1 using Microsoft.EntityFrameworkCore;
+       2 using Reservations.Application.Contracts;
+       3 using Reservations.Domain.Entities;
+       4 using Reservations.Domain.Exceptions;
+       5 using Reservations.Domain.Rules;
+       6 using Reservations.Infrastructure.Persistence;
+       7 
+       8 namespace Reservations.Application.Orders;
+       9 
+      10 /// <summary>Opens, edits and closes orders. Rules are on <see c
+     … +196 lines (~10 KB) (ctrl+o to expand)
+
+● Write(src\Reservations.Application\DependencyInjection.cs)  ⎿  Wrote 29 lines to src\Reservations.Application\DependencyInjection.cs
+       1 using Microsoft.Extensions.DependencyInjection;
+       2 using Reservations.Application.Availability;
+       3 using Reservations.Application.Customers;
+       4 using Reservations.Application.Employees;
+       5 using Reservations.Application.MenuItems;
+       6 using Reservations.Application.Orders;
+       7 using Reservations.Application.Reports;
+       8 using Reservations.Application.Reservations;
+       9 using Reservations.Application.Restaurants;
+      10 using Reservations.Application.Tables;
+     … +19 lines (ctrl+o to expand)
+
+● Next I'll rewrite the controllers: the attributes and XML docs stay word for
+  word, and each body becomes one service call.
+
+● Write(src\Reservations.Api\Controllers\RestaurantsController.cs)
+  ⎿  Added 10 lines, removed 35 lines
+      1  using Microsoft.AspNetCore.Mvc;
+      2 -using Microsoft.EntityFrameworkCore;                            
+      3 -using Reservations.Api.Contracts;                               
+      4 -using Reservations.Domain.Entities;                             
+      5 -using Reservations.Domain.Exceptions;                           
+      6 -using Reservations.Infrastructure.Persistence;                  
+      2 +using Reservations.Application.Contracts;                       
+      3 +using Reservations.Application.Restaurants;                     
+      4 
+      5  namespace Reservations.Api.Controllers;
+      6 
+     ...
+       8  [ApiController]
+       9  [Route("restaurants")]
+      10  [Produces("application/json")]
+      14 -public sealed class RestaurantsController(AppDbContext db) : Co
+         -ntrollerBase                                                   
+      11 +public sealed class RestaurantsController(RestaurantService res
+         +taurants) : ControllerBase                                     
+      12  {
+      13      /// <summary>Lists all restaurants, ordered by id.</summary
+          >
+      14      [HttpGet]
+      15      [ProducesResponseType<IReadOnlyList<RestaurantResponse>>(St
+          atusCodes.Status200OK)]
+      19 -    public async Task<IReadOnlyList<RestaurantResponse>> List(C
+         -ancellationToken ct)                                           
+      20 -    {                                                          
+      21 -        var restaurants = await db.Restaurants.AsNoTracking().O
+         -rderBy(r => r.Id).ToListAsync(ct);                             
+      22 -        return restaurants.Select(RestaurantResponse.From).ToLi
+         -st();                                                          
+      23 -    }                                                          
+      16 +    public Task<IReadOnlyList<RestaurantResponse>> List(Cancell
+         +ationToken ct) => restaurants.ListAsync(ct);                   
+      17 
+      18      /// <summary>Gets one restaurant.</summary>
+      19      /// <param name="id">Restaurant id.</param>
+     ...
+      21      [HttpGet("{id:int}", Name = nameof(GetRestaurant))]
+      22      [ProducesResponseType<RestaurantResponse>(StatusCodes.Statu
+          s200OK)]
+      23      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      31 -    public async Task<RestaurantResponse> GetRestaurant(int id,
+         - CancellationToken ct) =>                                      
+      32 -        RestaurantResponse.From(await Find(id, ct, tracking: fa
+         -lse));                                                         
+      24 +    public Task<RestaurantResponse> GetRestaurant(int id, Cance
+         +llationToken ct) => restaurants.GetAsync(id, ct);              
+      25 
+      26      /// <summary>Creates a restaurant.</summary>
+      27      /// <remarks>Opening hours may run past midnight, e.g. 18:0
+          0–02:00.</remarks>
+     ...
+      31      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      32      public async Task<ActionResult<RestaurantResponse>> Create(
+          RestaurantRequest request, CancellationToken ct)
+      33      {
+      42 -        var restaurant = Restaurant.Create(request.Name, reques
+         -t.Address, request.OpenTime!.Value, request.CloseTime!.Value); 
+      43 -        db.Restaurants.Add(restaurant);                        
+      44 -        await db.SaveChangesAsync(ct);                         
+      45 -                                                               
+      46 -        return CreatedAtRoute(nameof(GetRestaurant), new { id =
+         - restaurant.Id }, RestaurantResponse.From(restaurant));        
+      34 +        var restaurant = await restaurants.CreateAsync(request,
+         + ct);                                                          
+      35 +        return CreatedAtRoute(nameof(GetRestaurant), new { id =
+         + restaurant.Id }, restaurant);                                 
+      36      }
+      37 
+      38      /// <summary>Updates a restaurant's name, address and openi
+          ng hours.</summary>
+     ...
+      44      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      45      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      46      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      58 -    public async Task<RestaurantResponse> Update(int id, Restau
+         -rantRequest request, CancellationToken ct)                     
+      59 -    {                                                          
+      60 -        var restaurant = await Find(id, ct);                   
+      61 -        restaurant.Update(request.Name, request.Address, reques
+         -t.OpenTime!.Value, request.CloseTime!.Value);                  
+      62 -        await db.SaveChangesAsync(ct);                         
+      63 -        return RestaurantResponse.From(restaurant);            
+      64 -    }                                                          
+      47 +    public Task<RestaurantResponse> Update(int id, RestaurantRe
+         +quest request, CancellationToken ct) =>                        
+      48 +        restaurants.UpdateAsync(id, request, ct);              
+      49 
+      50      /// <summary>Deletes a restaurant that has no dependent dat
+          a.</summary>
+      51      /// <remarks>Returns 409 if tables, staff, menu items or re
+          servations still reference it.</remarks>
+     ...
+      57      [ProducesResponseType<ProblemDetails>(StatusCodes.Status409
+          Conflict)]
+      58      public async Task<IActionResult> Delete(int id, Cancellatio
+          nToken ct)
+      59      {
+      76 -        var restaurant = await Find(id, ct);                   
+      77 -        db.Restaurants.Remove(restaurant);                     
+      78 -        await db.SaveChangesAsync(ct);                         
+      60 +        await restaurants.DeleteAsync(id, ct);                 
+      61          return NoContent();
+      62      }
+      81 -                                                               
+      82 -    private async Task<Restaurant> Find(int id, CancellationTok
+         -en ct, bool tracking = true)                                   
+      83 -    {                                                          
+      84 -        var query = tracking ? db.Restaurants : db.Restaurants.
+         -AsNoTracking();                                                
+      85 -        return await query.FirstOrDefaultAsync(r => r.Id == id,
+         - ct)                                                           
+      86 -               ?? throw new NotFoundException(nameof(Restaurant
+         -), id);                                                        
+      87 -    }                                                          
+      63  }
+
+● Write(src\Reservations.Api\Controllers\TablesController.cs)
+  ⎿  Added 12 lines, removed 43 lines
+       1  using Microsoft.AspNetCore.Mvc;
+       2 -using Microsoft.EntityFrameworkCore;                           
+       3 -using Reservations.Api.Contracts;                              
+       4 -using Reservations.Api.Persistence;                            
+       5 -using Reservations.Domain.Entities;                            
+       6 -using Reservations.Domain.Exceptions;                          
+       7 -using Reservations.Infrastructure.Persistence;                 
+       2 +using Reservations.Application.Contracts;                      
+       3 +using Reservations.Application.Tables;                         
+       4 
+       5  namespace Reservations.Api.Controllers;
+       6 
+     ...
+       8  [ApiController]
+       9  [Route("restaurants/{restaurantId:int}/tables")]
+      10  [Produces("application/json")]
+      15 -public sealed class TablesController(AppDbContext db) : Control
+         -lerBase                                                        
+      11 +public sealed class TablesController(TableService tables) : Con
+         +trollerBase                                                    
+      12  {
+      13      /// <summary>Lists the restaurant's tables, ordered by numb
+          er.</summary>
+      14      /// <param name="restaurantId">Restaurant id.</param>
+     ...
+      16      [HttpGet]
+      17      [ProducesResponseType<IReadOnlyList<TableResponse>>(StatusC
+          odes.Status200OK)]
+      18      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      23 -    public async Task<IReadOnlyList<TableResponse>> List(int re
+         -staurantId, CancellationToken ct)                              
+      24 -    {                                                          
+      25 -        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      26 -        var tables = await db.Tables.AsNoTracking()            
+      27 -            .Where(t => t.RestaurantId == restaurantId)        
+      28 -            .OrderBy(t => t.Number)                            
+      29 -            .ToListAsync(ct);                                  
+      30 -        return tables.Select(TableResponse.From).ToList();     
+      31 -    }                                                          
+      19 +    public Task<IReadOnlyList<TableResponse>> List(int restaura
+         +ntId, CancellationToken ct) =>                                 
+      20 +        tables.ListAsync(restaurantId, ct);                    
+      21 
+      22      /// <summary>Gets one table of the restaurant.</summary>
+      23      /// <param name="restaurantId">Restaurant id.</param>
+     ...
+      26      [HttpGet("{id:int}", Name = nameof(GetTable))]
+      27      [ProducesResponseType<TableResponse>(StatusCodes.Status200O
+          K)]
+      28      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      40 -    public async Task<TableResponse> GetTable(int restaurantId,
+         - int id, CancellationToken ct) =>                              
+      41 -        TableResponse.From(await Find(restaurantId, id, ct, tra
+         -cking: false));                                                
+      29 +    public Task<TableResponse> GetTable(int restaurantId, int i
+         +d, CancellationToken ct) =>                                    
+      30 +        tables.GetAsync(restaurantId, id, ct);                 
+      31 
+      32      /// <summary>Adds a table to the restaurant.</summary>
+      33      /// <remarks>The number must be unique within the restauran
+          t (409 otherwise); other restaurants may reuse it.</remarks>
+     ...
+      42      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      43      public async Task<ActionResult<TableResponse>> Create(int r
+          estaurantId, TableRequest request, CancellationToken ct)
+      44      {
+      56 -        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      57 -                                                               
+      58 -        var table = Table.Create(restaurantId, request.Number!.
+         -Value, request.Seats!.Value);                                  
+      59 -        db.Tables.Add(table);                                  
+      60 -        await db.SaveChangesAsync(ct);                         
+      61 -                                                               
+      62 -        return CreatedAtRoute(nameof(GetTable), new { restauran
+         -tId, id = table.Id }, TableResponse.From(table));              
+      45 +        var table = await tables.CreateAsync(restaurantId, requ
+         +est, ct);                                                      
+      46 +        return CreatedAtRoute(nameof(GetTable), new { restauran
+         +tId, id = table.Id }, table);                                  
+      47      }
+      48 
+      49      /// <summary>Changes a table's number or seat count.</summa
+          ry>
+     ...
+      57      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      58      [ProducesResponseType<ProblemDetails>(StatusCodes.Status409
+          Conflict)]
+      59      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      76 -    public async Task<TableResponse> Update(int restaurantId, i
+         -nt id, TableRequest request, CancellationToken ct)             
+      77 -    {                                                          
+      78 -        var table = await Find(restaurantId, id, ct);          
+      79 -        table.Update(request.Number!.Value, request.Seats!.Valu
+         -e);                                                            
+      80 -        await db.SaveChangesAsync(ct);                         
+      81 -        return TableResponse.From(table);                      
+      82 -    }                                                          
+      60 +    public Task<TableResponse> Update(int restaurantId, int id,
+         + TableRequest request, CancellationToken ct) =>                
+      61 +        tables.UpdateAsync(restaurantId, id, request, ct);     
+      62 
+      63      /// <summary>Deletes a table that has no reservations.</sum
+          mary>
+      64      /// <remarks>Returns 409 if any reservation still reference
+          s the table.</remarks>
+     ...
+       71      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+       72      public async Task<IActionResult> Delete(int restaurantId, 
+           int id, CancellationToken ct)
+       73      {
+       95 -        var table = await Find(restaurantId, id, ct);         
+       96 -        db.Tables.Remove(table);                              
+       97 -        await db.SaveChangesAsync(ct);                        
+       74 +        await tables.DeleteAsync(restaurantId, id, ct);       
+       75          return NoContent();
+       76      }
+      100 -                                                              
+      101 -    private async Task<Table> Find(int restaurantId, int id, C
+          -ancellationToken ct, bool tracking = true)                    
+      102 -    {                                                         
+      103 -        await db.EnsureRestaurantExistsAsync(restaurantId, ct)
+          -;                                                             
+      104 -        var query = tracking ? db.Tables : db.Tables.AsNoTrack
+          -ing();                                                        
+      105 -        return await query.FirstOrDefaultAsync(t => t.Id == id
+          - && t.RestaurantId == restaurantId, ct)                       
+      106 -               ?? throw new NotFoundException(nameof(Table), i
+          -d);                                                           
+      107 -    }                                                         
+       77  }
+
+● Write(src\Reservations.Api\Controllers\MenuItemsController.cs)
+  ⎿  Added 12 lines, removed 45 lines
+       1  using Microsoft.AspNetCore.Mvc;
+       2 -using Microsoft.EntityFrameworkCore;                           
+       3 -using Reservations.Api.Contracts;                              
+       4 -using Reservations.Api.Persistence;                            
+       5 -using Reservations.Domain.Entities;                            
+       6 -using Reservations.Domain.Exceptions;                          
+       7 -using Reservations.Infrastructure.Persistence;                 
+       2 +using Reservations.Application.Contracts;                      
+       3 +using Reservations.Application.MenuItems;                      
+       4 
+       5  namespace Reservations.Api.Controllers;
+       6 
+     ...
+       8  [ApiController]
+       9  [Route("restaurants/{restaurantId:int}/menu-items")]
+      10  [Produces("application/json")]
+      15 -public sealed class MenuItemsController(AppDbContext db) : Cont
+         -rollerBase                                                     
+      11 +public sealed class MenuItemsController(MenuItemService menuIte
+         +ms) : ControllerBase                                           
+      12  {
+      13      /// <summary>Lists the restaurant's menu, ordered by catego
+          ry and name.</summary>
+      14      /// <param name="restaurantId">Restaurant id.</param>
+     ...
+      17      [HttpGet]
+      18      [ProducesResponseType<IReadOnlyList<MenuItemResponse>>(Stat
+          usCodes.Status200OK)]
+      19      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      24 -    public async Task<IReadOnlyList<MenuItemResponse>> List(int
+         - restaurantId, bool? isAvailable, CancellationToken ct)        
+      25 -    {                                                          
+      26 -        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      20 +    public Task<IReadOnlyList<MenuItemResponse>> List(int resta
+         +urantId, bool? isAvailable, CancellationToken ct) =>           
+      21 +        menuItems.ListAsync(restaurantId, isAvailable, ct);    
+      22 
+      28 -        var query = db.MenuItems.AsNoTracking().Where(m => m.Re
+         -staurantId == restaurantId);                                   
+      29 -        if (isAvailable is not null)                           
+      30 -            query = query.Where(m => m.IsAvailable == isAvailab
+         -le);                                                           
+      31 -                                                               
+      32 -        var items = await query.OrderBy(m => m.Category).ThenBy
+         -(m => m.Name).ThenBy(m => m.Id).ToListAsync(ct);               
+      33 -        return items.Select(MenuItemResponse.From).ToList();   
+      34 -    }                                                          
+      35 -                                                               
+      23      /// <summary>Gets one menu item of the restaurant.</summary
+          >
+      24      /// <param name="restaurantId">Restaurant id.</param>
+      25      /// <param name="id">Menu item id.</param>
+     ...
+      27      [HttpGet("{id:int}", Name = nameof(GetMenuItem))]
+      28      [ProducesResponseType<MenuItemResponse>(StatusCodes.Status2
+          00OK)]
+      29      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      43 -    public async Task<MenuItemResponse> GetMenuItem(int restaur
+         -antId, int id, CancellationToken ct) =>                        
+      44 -        MenuItemResponse.From(await Find(restaurantId, id, ct, 
+         -tracking: false));                                             
+      30 +    public Task<MenuItemResponse> GetMenuItem(int restaurantId,
+         + int id, CancellationToken ct) =>                              
+      31 +        menuItems.GetAsync(restaurantId, id, ct);              
+      32 
+      33      /// <summary>Adds a dish to the restaurant's menu.</summary
+          >
+      34      /// <param name="restaurantId">Restaurant id.</param>
+     ...
+      41      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      42      public async Task<ActionResult<MenuItemResponse>> Create(in
+          t restaurantId, MenuItemRequest request, CancellationToken ct)
+      43      {
+      57 -        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      58 -                                                               
+      59 -        var item = MenuItem.Create(restaurantId, request.Name, 
+         -request.Category, request.Price!.Value, request.IsAvailable);  
+      60 -        db.MenuItems.Add(item);                                
+      61 -        await db.SaveChangesAsync(ct);                         
+      62 -                                                               
+      63 -        return CreatedAtRoute(nameof(GetMenuItem), new { restau
+         -rantId, id = item.Id }, MenuItemResponse.From(item));          
+      44 +        var item = await menuItems.CreateAsync(restaurantId, re
+         +quest, ct);                                                    
+      45 +        return CreatedAtRoute(nameof(GetMenuItem), new { restau
+         +rantId, id = item.Id }, item);                                 
+      46      }
+      47 
+      48      /// <summary>Updates a dish, including its price and availa
+          bility.</summary>
+     ...
+      56      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      57      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      58      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      77 -    public async Task<MenuItemResponse> Update(int restaurantId
+         -, int id, MenuItemRequest request, CancellationToken ct)       
+      78 -    {                                                          
+      79 -        var item = await Find(restaurantId, id, ct);           
+      80 -        item.Update(request.Name, request.Category, request.Pri
+         -ce!.Value, request.IsAvailable);                               
+      81 -        await db.SaveChangesAsync(ct);                         
+      82 -        return MenuItemResponse.From(item);                    
+      83 -    }                                                          
+      59 +    public Task<MenuItemResponse> Update(int restaurantId, int 
+         +id, MenuItemRequest request, CancellationToken ct) =>          
+      60 +        menuItems.UpdateAsync(restaurantId, id, request, ct);  
+      61 
+      62      /// <summary>Deletes a dish that has never been ordered.</s
+          ummary>
+      63      /// <remarks>Returns 409 if any order line references the d
+          ish; mark it unavailable instead.</remarks>
+     ...
+       70      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+       71      public async Task<IActionResult> Delete(int restaurantId, 
+           int id, CancellationToken ct)
+       72      {
+       96 -        var item = await Find(restaurantId, id, ct);          
+       97 -        db.MenuItems.Remove(item);                            
+       98 -        await db.SaveChangesAsync(ct);                        
+       73 +        await menuItems.DeleteAsync(restaurantId, id, ct);    
+       74          return NoContent();
+       75      }
+      101 -                                                              
+      102 -    private async Task<MenuItem> Find(int restaurantId, int id
+          -, CancellationToken ct, bool tracking = true)                 
+      103 -    {                                                         
+      104 -        await db.EnsureRestaurantExistsAsync(restaurantId, ct)
+          -;                                                             
+      105 -        var query = tracking ? db.MenuItems : db.MenuItems.AsN
+          -oTracking();                                                  
+      106 -        return await query.FirstOrDefaultAsync(m => m.Id == id
+          - && m.RestaurantId == restaurantId, ct)                       
+      107 -               ?? throw new NotFoundException(nameof(MenuItem)
+          -, id);                                                        
+      108 -    }                                                         
+       76  }
+
+● Write(src\Reservations.Api\Controllers\EmployeesController.cs)
+  ⎿  Added 11 lines, removed 49 lines
+       1  using Microsoft.AspNetCore.Mvc;
+       2 -using Microsoft.EntityFrameworkCore;                           
+       3 -using Reservations.Api.Contracts;                              
+       4 -using Reservations.Api.Persistence;                            
+       2 +using Reservations.Application.Contracts;                      
+       3 +using Reservations.Application.Employees;                      
+       4  using Reservations.Domain.Entities;
+       6 -using Reservations.Domain.Exceptions;                          
+       7 -using Reservations.Infrastructure.Persistence;                 
+       5 
+       6  namespace Reservations.Api.Controllers;
+       7 
+     ...
+       9  [ApiController]
+      10  [Route("employees")]
+      11  [Produces("application/json")]
+      15 -public sealed class EmployeesController(AppDbContext db) : Cont
+         -rollerBase                                                     
+      12 +public sealed class EmployeesController(EmployeeService employe
+         +es) : ControllerBase                                           
+      13  {
+      14      /// <summary>Lists employees, optionally for one restaurant
+           and/or position, ordered by id.</summary>
+      15      /// <param name="restaurantId">Optional restaurant filter; 
+          an unknown restaurant returns 404.</param>
+     ...
+      19      [ProducesResponseType<IReadOnlyList<EmployeeResponse>>(Stat
+          usCodes.Status200OK)]
+      20      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      21      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      25 -    public async Task<IReadOnlyList<EmployeeResponse>> List(int
+         -? restaurantId, EmployeePosition? position, CancellationToken c
+         -t)                                                             
+      26 -    {                                                          
+      27 -        var query = db.Employees.AsNoTracking();               
+      22 +    public Task<IReadOnlyList<EmployeeResponse>> List(int? rest
+         +aurantId, EmployeePosition? position, CancellationToken ct) => 
+      23 +        employees.ListAsync(restaurantId, position, ct);       
+      24 
+      29 -        if (restaurantId is not null)                          
+      30 -        {                                                      
+      31 -            await db.EnsureRestaurantExistsAsync(restaurantId.V
+         -alue, ct);                                                     
+      32 -            query = query.Where(e => e.RestaurantId == restaura
+         -ntId);                                                         
+      33 -        }                                                      
+      34 -        if (position is not null)                              
+      35 -            query = query.Where(e => e.Position == position);  
+      36 -                                                               
+      37 -        var employees = await query.OrderBy(e => e.Id).ToListAs
+         -ync(ct);                                                       
+      38 -        return employees.Select(EmployeeResponse.From).ToList()
+         -;                                                              
+      39 -    }                                                          
+      40 -                                                               
+      25      /// <summary>Gets one employee.</summary>
+      26      /// <param name="id">Employee id.</param>
+      27      /// <param name="ct">Cancellation token.</param>
+      28      [HttpGet("{id:int}", Name = nameof(GetEmployee))]
+      29      [ProducesResponseType<EmployeeResponse>(StatusCodes.Status2
+          00OK)]
+      30      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      47 -    public async Task<EmployeeResponse> GetEmployee(int id, Can
+         -cellationToken ct) =>                                          
+      48 -        EmployeeResponse.From(await Find(id, ct, tracking: fals
+         -e));                                                           
+      31 +    public Task<EmployeeResponse> GetEmployee(int id, Cancellat
+         +ionToken ct) => employees.GetAsync(id, ct);                    
+      32 
+      33      /// <summary>Hires an employee at a restaurant.</summary>
+      34      /// <param name="request">Name, restaurant and position.</p
+          aram>
+     ...
+      40      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      41      public async Task<ActionResult<EmployeeResponse>> Create(Em
+          ployeeRequest request, CancellationToken ct)
+      42      {
+      60 -        await db.EnsureRestaurantExistsAsync(request.Restaurant
+         -Id!.Value, ct);                                                
+      61 -                                                               
+      62 -        var employee = Employee.Create(request.Name, request.Re
+         -staurantId.Value, request.Position!.Value);                    
+      63 -        db.Employees.Add(employee);                            
+      64 -        await db.SaveChangesAsync(ct);                         
+      65 -                                                               
+      66 -        return CreatedAtRoute(nameof(GetEmployee), new { id = e
+         -mployee.Id }, EmployeeResponse.From(employee));                
+      43 +        var employee = await employees.CreateAsync(request, ct)
+         +;                                                              
+      44 +        return CreatedAtRoute(nameof(GetEmployee), new { id = e
+         +mployee.Id }, employee);                                       
+      45      }
+      46 
+      47      /// <summary>Updates an employee's name, restaurant or posi
+          tion.</summary>
+     ...
+      53      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      54      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      55      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      78 -    public async Task<EmployeeResponse> Update(int id, Employee
+         -Request request, CancellationToken ct)                         
+      79 -    {                                                          
+      80 -        var employee = await Find(id, ct);                     
+      81 -        await db.EnsureRestaurantExistsAsync(request.Restaurant
+         -Id!.Value, ct);                                                
+      56 +    public Task<EmployeeResponse> Update(int id, EmployeeReques
+         +t request, CancellationToken ct) =>                            
+      57 +        employees.UpdateAsync(id, request, ct);                
+      58 
+      83 -        employee.Update(request.Name, request.RestaurantId.Valu
+         -e, request.Position!.Value);                                   
+      84 -        await db.SaveChangesAsync(ct);                         
+      85 -        return EmployeeResponse.From(employee);                
+      86 -    }                                                          
+      87 -                                                               
+      59      /// <summary>Deletes an employee who has served no orders.<
+          /summary>
+      60      /// <remarks>Returns 409 if any order still references the 
+          employee as its waiter.</remarks>
+      61      /// <param name="id">Employee id.</param>
+     ...
+       66      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+       67      public async Task<IActionResult> Delete(int id, Cancellati
+           onToken ct)
+       68      {
+       98 -        var employee = await Find(id, ct);                    
+       99 -        db.Employees.Remove(employee);                        
+      100 -        await db.SaveChangesAsync(ct);                        
+       69 +        await employees.DeleteAsync(id, ct);                  
+       70          return NoContent();
+       71      }
+      103 -                                                              
+      104 -    private async Task<Employee> Find(int id, CancellationToke
+          -n ct, bool tracking = true)                                   
+      105 -    {                                                         
+      106 -        var query = tracking ? db.Employees : db.Employees.AsN
+          -oTracking();                                                  
+      107 -        return await query.FirstOrDefaultAsync(e => e.Id == id
+          -, ct)                                                         
+      108 -               ?? throw new NotFoundException(nameof(Employee)
+          -, id);                                                        
+      109 -    }                                                         
+       72  }
+
+● Write(src\Reservations.Api\Controllers\CustomersController.cs)
+  ⎿  Added 11 lines, removed 55 lines
+      1  using Microsoft.AspNetCore.Mvc;
+      2 -using Microsoft.EntityFrameworkCore;                            
+      3 -using Reservations.Api.Contracts;                               
+      4 -using Reservations.Domain.Entities;                             
+      5 -using Reservations.Domain.Exceptions;                           
+      6 -using Reservations.Infrastructure.Persistence;                  
+      2 +using Reservations.Application.Contracts;                       
+      3 +using Reservations.Application.Customers;                       
+      4 
+      5  namespace Reservations.Api.Controllers;
+      6 
+     ...
+       8  [ApiController]
+       9  [Route("customers")]
+      10  [Produces("application/json")]
+      14 -public sealed class CustomersController(AppDbContext db) : Cont
+         -rollerBase                                                     
+      11 +public sealed class CustomersController(CustomerService custome
+         +rs) : ControllerBase                                           
+      12  {
+      13      /// <summary>Lists customers page by page, ordered by id.</
+          summary>
+      14      /// <param name="query">Optional search text, page and page
+           size (at most 100).</param>
+     ...
+      16      [HttpGet]
+      17      [ProducesResponseType<PagedResponse<CustomerResponse>>(Stat
+          usCodes.Status200OK)]
+      18      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      22 -    public async Task<PagedResponse<CustomerResponse>> List([Fr
+         -omQuery] CustomerListQuery query, CancellationToken ct)        
+      23 -    {                                                          
+      24 -        var customers = db.Customers.AsNoTracking();           
+      19 +    public Task<PagedResponse<CustomerResponse>> List([FromQuer
+         +y] CustomerListQuery query, CancellationToken ct) =>           
+      20 +        customers.ListAsync(query, ct);                        
+      21 
+      26 -        if (!string.IsNullOrWhiteSpace(query.Search))          
+      27 -        {                                                      
+      28 -            var text = EscapeLike(query.Search.Trim());        
+      29 -            customers = customers.Where(c =>                   
+      30 -                EF.Functions.ILike(c.Name, "%" + text + "%") ||
+         - EF.Functions.Like(c.Phone, text + "%"));                      
+      31 -        }                                                      
+      32 -                                                               
+      33 -        var total = await customers.CountAsync(ct);            
+      34 -        var items = await customers                            
+      35 -            .OrderBy(c => c.Id)                                
+      36 -            .Skip(query.Skip)                                  
+      37 -            .Take(query.PageSize)                              
+      38 -            .Select(c => new CustomerResponse(c.Id, c.Name, c.P
+         -hone))                                                         
+      39 -            .ToListAsync(ct);                                  
+      40 -                                                               
+      41 -        return new PagedResponse<CustomerResponse>(items, query
+         -.Page, query.PageSize, total);                                 
+      42 -    }                                                          
+      43 -                                                               
+      22      /// <summary>Gets one customer.</summary>
+      23      /// <param name="id">Customer id.</param>
+      24      /// <param name="ct">Cancellation token.</param>
+      25      [HttpGet("{id:int}", Name = nameof(GetCustomer))]
+      26      [ProducesResponseType<CustomerResponse>(StatusCodes.Status2
+          00OK)]
+      27      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      50 -    public async Task<CustomerResponse> GetCustomer(int id, Can
+         -cellationToken ct) =>                                          
+      51 -        CustomerResponse.From(await Find(id, ct, tracking: fals
+         -e));                                                           
+      28 +    public Task<CustomerResponse> GetCustomer(int id, Cancellat
+         +ionToken ct) => customers.GetAsync(id, ct);                    
+      29 
+      30      /// <summary>Registers a customer.</summary>
+      31      /// <remarks>The phone must be unique; a duplicate returns 
+          409.</remarks>
+     ...
+      38      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      39      public async Task<ActionResult<CustomerResponse>> Create(Cu
+          stomerRequest request, CancellationToken ct)
+      40      {
+      64 -        var customer = Customer.Create(request.Name, request.Ph
+         -one);                                                          
+      65 -        db.Customers.Add(customer);                            
+      66 -        await db.SaveChangesAsync(ct);                         
+      67 -                                                               
+      68 -        return CreatedAtRoute(nameof(GetCustomer), new { id = c
+         -ustomer.Id }, CustomerResponse.From(customer));                
+      41 +        var customer = await customers.CreateAsync(request, ct)
+         +;                                                              
+      42 +        return CreatedAtRoute(nameof(GetCustomer), new { id = c
+         +ustomer.Id }, customer);                                       
+      43      }
+      44 
+      45      /// <summary>Updates a customer's name and phone.</summary>
+     ...
+      52      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      53      [ProducesResponseType<ProblemDetails>(StatusCodes.Status409
+          Conflict)]
+      54      [ProducesResponseType<ProblemDetails>(StatusCodes.Status422
+          UnprocessableEntity)]
+      81 -    public async Task<CustomerResponse> Update(int id, Customer
+         -Request request, CancellationToken ct)                         
+      82 -    {                                                          
+      83 -        var customer = await Find(id, ct);                     
+      84 -        customer.Update(request.Name, request.Phone);          
+      85 -        await db.SaveChangesAsync(ct);                         
+      86 -        return CustomerResponse.From(customer);                
+      87 -    }                                                          
+      55 +    public Task<CustomerResponse> Update(int id, CustomerReques
+         +t request, CancellationToken ct) =>                            
+      56 +        customers.UpdateAsync(id, request, ct);                
+      57 
+      58      /// <summary>Deletes a customer who has no reservations.</s
+          ummary>
+      59      /// <remarks>Returns 409 if any reservation still reference
+          s the customer.</remarks>
+     ...
+       65      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+       66      public async Task<IActionResult> Delete(int id, Cancellati
+           onToken ct)
+       67      {
+       99 -        var customer = await Find(id, ct);                    
+      100 -        db.Customers.Remove(customer);                        
+      101 -        await db.SaveChangesAsync(ct);                        
+       68 +        await customers.DeleteAsync(id, ct);                  
+       69          return NoContent();
+       70      }
+      104 -                                                              
+      105 -    private async Task<Customer> Find(int id, CancellationToke
+          -n ct, bool tracking = true)                                   
+      106 -    {                                                         
+      107 -        var query = tracking ? db.Customers : db.Customers.AsN
+          -oTracking();                                                  
+      108 -        return await query.FirstOrDefaultAsync(c => c.Id == id
+          -, ct)                                                         
+      109 -               ?? throw new NotFoundException(nameof(Customer)
+          -, id);                                                        
+      110 -    }                                                         
+      111 -                                                              
+      112 -    /// <summary>Escapes LIKE wildcards so the search text is 
+          -matched literally.</summary>                                  
+      113 -    private static string EscapeLike(string text) =>          
+      114 -        text.Replace(@"\", @"\\").Replace("%", @"\%").Replace(
+          -"_", @"\_");                                                  
+       71  }
+
+● Write(src\Reservations.Api\Controllers\AvailabilityController.cs)
+  ⎿  Added 6 lines, removed 40 lines
+       1  using Microsoft.AspNetCore.Mvc;
+       2 -using Microsoft.EntityFrameworkCore;                           
+       3 -using Reservations.Api.Contracts;                              
+       4 -using Reservations.Domain.Entities;                            
+       5 -using Reservations.Domain.Exceptions;                          
+       6 -using Reservations.Domain.Rules;                               
+       7 -using Reservations.Infrastructure.Persistence;                 
+       2 +using Reservations.Application.Availability;                   
+       3 +using Reservations.Application.Contracts;                      
+       4 
+       5  namespace Reservations.Api.Controllers;
+       6 
+     ...
+       8  [ApiController]
+       9  [Route("restaurants/{restaurantId:int}/available-tables")]
+      10  [Produces("application/json")]
+      15 -public sealed class AvailabilityController(AppDbContext db, Tim
+         -eProvider clock) : ControllerBase                              
+      11 +public sealed class AvailabilityController(AvailabilityService 
+         +availability) : ControllerBase                                 
+      12  {
+      13      /// <summary>Lists the restaurant's tables that can be book
+          ed for the slot, ordered by number.</summary>
+      14      /// <remarks>
+     ...
+      26      [ProducesResponseType<IReadOnlyList<TableResponse>>(StatusC
+          odes.Status200OK)]
+      27      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      28      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      33 -    public async Task<IReadOnlyList<TableResponse>> Search(    
+      34 -        int restaurantId, [FromQuery] AvailableTablesQuery quer
+         -y, CancellationToken ct)                                       
+      35 -    {                                                          
+      36 -        var restaurant = await db.Restaurants.AsNoTracking().Fi
+         -rstOrDefaultAsync(r => r.Id == restaurantId, ct)               
+      37 -                         ?? throw new NotFoundException(nameof(
+         -Restaurant), restaurantId);                                    
+      38 -                                                               
+      39 -        var startsAt = query.Date!.Value.ToDateTime(query.Time!
+         -.Value);                                                       
+      40 -        var duration = query.Duration is { } minutes           
+      41 -            ? TimeSpan.FromMinutes(minutes)                    
+      42 -            : ReservationRules.DefaultDuration;                
+      43 -        var guests = query.Guests!.Value;                      
+      44 -        var excludeId = query.ExcludeReservationId ?? 0;       
+      45 -                                                               
+      46 -        var tables = await db.Tables.AsNoTracking()            
+      47 -            .Where(t => t.RestaurantId == restaurantId && t.Sea
+         -ts >= guests)                                                  
+      48 -            .ToListAsync(ct);                                  
+      49 -                                                               
+      50 -        // Coarse SQL window (no booking is longer than the max
+         -imum duration); the domain rule decides exactly.               
+      51 -        var windowStart = startsAt - ReservationRules.MaxDurati
+         -on - ReservationRules.CleaningBuffer;                          
+      52 -        var windowEnd = startsAt + duration + ReservationRules.
+         -CleaningBuffer;                                                
+      53 -        var bookings = tables.Count == 0                       
+      54 -            ? []                                               
+      55 -            : await db.Reservations.AsNoTracking()             
+      56 -                .Where(r => r.RestaurantId == restaurantId     
+      57 -                            && (r.Status == ReservationStatus.C
+         -reated || r.Status == ReservationStatus.Confirmed)             
+      58 -                            && r.StartsAt > windowStart && r.St
+         -artsAt < windowEnd                                             
+      59 -                            && r.Id != excludeId)              
+      60 -                .ToListAsync(ct);                              
+      61 -                                                               
+      62 -        var available = ReservationRules.FindAvailableTables(  
+      63 -            restaurant, tables, bookings, startsAt, duration, g
+         -uests, clock);                                                 
+      64 -        return available.Select(TableResponse.From).ToList();  
+      65 -    }                                                          
+      29 +    public Task<IReadOnlyList<TableResponse>> Search(          
+      30 +        int restaurantId, [FromQuery] AvailableTablesQuery quer
+         +y, CancellationToken ct) =>                                    
+      31 +        availability.SearchAsync(restaurantId, query, ct);     
+      32  }
+
+● Write(src\Reservations.Api\Controllers\ReportsController.cs)
+  ⎿  Added 10 lines, removed 30 lines
+      1  using Microsoft.AspNetCore.Mvc;
+      2 -using Reservations.Api.Contracts;                               
+      3 -using Reservations.Api.Persistence;                             
+      4 -using Reservations.Infrastructure.Persistence;                  
+      5 -using Reservations.Infrastructure.Reports;                      
+      2 +using Reservations.Application.Contracts;                       
+      3 +using Reservations.Application.Reports;                         
+      4 
+      5  namespace Reservations.Api.Controllers;
+      6 
+     ...
+      12  [ApiController]
+      13  [Route("reports")]
+      14  [Produces("application/json")]
+      17 -public sealed class ReportsController(AppDbContext db, ReportQu
+         -eries reports) : ControllerBase                                
+      15 +public sealed class ReportsController(ReportService reports) : 
+         +ControllerBase                                                 
+      16  {
+      17      /// <summary>A restaurant's revenue for a range of days: th
+          e sum of closed order totals after discount.</summary>
+      18      /// <remarks>Both days are inclusive. Returns 404 for an un
+          known restaurant and 400 when <c>from</c> is after <c>to</c>.</
+          remarks>
+     ...
+      22      [ProducesResponseType<RevenueReport>(StatusCodes.Status200O
+          K)]
+      23      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      24      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      27 -    public async Task<RevenueReport> Revenue([FromQuery] Report
+         -PeriodQuery query, CancellationToken ct)                       
+      28 -    {                                                          
+      29 -        var restaurantId = query.RestaurantId!.Value;          
+      30 -        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      25 +    public Task<RevenueReport> Revenue([FromQuery] ReportPeriod
+         +Query query, CancellationToken ct) =>                          
+      26 +        reports.RevenueAsync(query, ct);                       
+      27 
+      32 -        var row = await reports.RevenueAsync(restaurantId, quer
+         -y.FromStart(), query.ToExclusive(), ct);                       
+      33 -        return new RevenueReport(restaurantId, query.From!.Valu
+         -e, query.To!.Value, row.OrderCount, row.Revenue);              
+      34 -    }                                                          
+      35 -                                                               
+      28      /// <summary>Order count and average check of each waiter o
+          f a restaurant for a range of days.</summary>
+      29      /// <remarks>
+      30      /// Lists every waiter with at least one closed order in th
+          e period, highest average first.
+     ...
+      36      [ProducesResponseType<IReadOnlyList<WaiterAverageCheck>>(St
+          atusCodes.Status200OK)]
+      37      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      38      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      47 -    public async Task<IReadOnlyList<WaiterAverageCheck>> Averag
+         -eCheckByWaiter(                                                
+      48 -        [FromQuery] ReportPeriodQuery query, CancellationToken 
+         -ct)                                                            
+      49 -    {                                                          
+      50 -        var restaurantId = query.RestaurantId!.Value;          
+      51 -        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      39 +    public Task<IReadOnlyList<WaiterAverageCheck>> AverageCheck
+         +ByWaiter(                                                      
+      40 +        [FromQuery] ReportPeriodQuery query, CancellationToken 
+         +ct) =>                                                         
+      41 +        reports.AverageCheckByWaiterAsync(query, ct);          
+      42 
+      53 -        var rows = await reports.AverageCheckByWaiterAsync(rest
+         -aurantId, query.FromStart(), query.ToExclusive(), ct);         
+      54 -        return rows.Select(r => new WaiterAverageCheck(r.Waiter
+         -Id, r.WaiterName, r.OrderCount, r.AverageCheck)).ToList();     
+      55 -    }                                                          
+      56 -                                                               
+      43      /// <summary>A restaurant's top 10 dishes by quantity sold 
+          in a month.</summary>
+      44      /// <remarks>
+      45      /// At most 10 rows, highest quantity first (ties by menu i
+          tem id).
+     ...
+      51      [ProducesResponseType<IReadOnlyList<TopDish>>(StatusCodes.S
+          tatus200OK)]
+      52      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      53      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      68 -    public async Task<IReadOnlyList<TopDish>> TopDishes([FromQu
+         -ery] ReportMonthQuery query, CancellationToken ct)             
+      69 -    {                                                          
+      70 -        var restaurantId = query.RestaurantId!.Value;          
+      71 -        await db.EnsureRestaurantExistsAsync(restaurantId, ct);
+      72 -                                                               
+      73 -        var rows = await reports.TopDishesAsync(restaurantId, q
+         -uery.MonthStart(), query.MonthEnd(), ct);                      
+      74 -        return rows.Select(r => new TopDish(r.MenuItemId, r.Nam
+         -e, r.Quantity)).ToList();                                      
+      75 -    }                                                          
+      54 +    public Task<IReadOnlyList<TopDish>> TopDishes([FromQuery] R
+         +eportMonthQuery query, CancellationToken ct) =>                
+      55 +        reports.TopDishesAsync(query, ct);                     
+      56  }
+
+● Write(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 15 lines, removed 159 lines
+       1  using Microsoft.AspNetCore.Mvc;
+       2 -using Microsoft.EntityFrameworkCore;                           
+       3 -using Reservations.Api.Contracts;                              
+       4 -using Reservations.Domain.Common;                              
+       5 -using Reservations.Domain.Entities;                            
+       6 -using Reservations.Domain.Exceptions;                          
+       7 -using Reservations.Domain.Rules;                               
+       8 -using Reservations.Infrastructure.Persistence;                 
+       2 +using Reservations.Application.Contracts;                      
+       3 +using Reservations.Application.Reservations;                   
+       4 
+       5  namespace Reservations.Api.Controllers;
+       6 
+     ...
+       8  [ApiController]
+       9  [Route("reservations")]
+      10  [Produces("application/json")]
+      16 -public sealed class ReservationsController(AppDbContext db, Tim
+         -eProvider clock) : ControllerBase                              
+      11 +public sealed class ReservationsController(ReservationService r
+         +eservations) : ControllerBase                                  
+      12  {
+      13      /// <summary>Lists reservations page by page, ordered by st
+          art time, with the customer's name, the table number
+      14      /// and the order id (null while no order is open).</summar
+          y>
+     ...
+      23      [ProducesResponseType<PagedResponse<ReservationListItem>>(S
+          tatusCodes.Status200OK)]
+      24      [ProducesResponseType<ValidationProblemDetails>(StatusCodes
+          .Status400BadRequest)]
+      25      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      31 -    public async Task<PagedResponse<ReservationListItem>> List(
+         -[FromQuery] ReservationListQuery query, CancellationToken ct)  
+      32 -    {                                                          
+      33 -        var reservations = db.Reservations.AsNoTracking();     
+      26 +    public Task<PagedResponse<ReservationListItem>> List([FromQ
+         +uery] ReservationListQuery query, CancellationToken ct) =>     
+      27 +        reservations.ListAsync(query, ct);                     
+      28 
+      35 -        if (query.RestaurantId is { } restaurantId)            
+      36 -        {                                                      
+      37 -            if (!await db.Restaurants.AnyAsync(r => r.Id == res
+         -taurantId, ct))                                                
+      38 -                throw new NotFoundException(nameof(Restaurant),
+         - restaurantId);                                                
+      39 -            reservations = reservations.Where(r => r.Restaurant
+         -Id == restaurantId);                                           
+      40 -        }                                                      
+      41 -                                                               
+      42 -        if (query.Date is { } date)                            
+      43 -        {                                                      
+      44 -            // A half-open range rather than a date cast, so th
+         -e (restaurant_id, starts_at) index is usable.                  
+      45 -            var dayStart = date.ToDateTime(TimeOnly.MinValue); 
+      46 -            var nextDayStart = dayStart.AddDays(1);            
+      47 -            reservations = reservations.Where(r => r.StartsAt >
+         -= dayStart && r.StartsAt < nextDayStart);                      
+      48 -        }                                                      
+      49 -                                                               
+      50 -        if (query.Status is { } status)                        
+      51 -            reservations = reservations.Where(r => r.Status == 
+         -status);                                                       
+      52 -                                                               
+      53 -        var total = await reservations.CountAsync(ct);         
+      54 -                                                               
+      55 -        var rows = await (                                     
+      56 -                from r in reservations                         
+      57 -                join c in db.Customers on r.CustomerId equals c
+         -.Id                                                            
+      58 -                join t in db.Tables on r.TableId equals t.Id   
+      59 -                orderby r.StartsAt, r.Id                       
+      60 -                select new                                     
+      61 -                {                                              
+      62 -                    r.Id, r.RestaurantId, r.CustomerId, Custome
+         -rName = c.Name, r.TableId, TableNumber = t.Number,             
+      63 -                    r.StartsAt, r.Duration, r.GuestCount, r.Sta
+         -tus,                                                           
+      64 -                    OrderId = db.Orders.Where(o => o.Reservatio
+         -nId == r.Id).Select(o => (int?)o.Id).FirstOrDefault(),         
+      65 -                })                                             
+      66 -            .Skip(query.Skip)                                  
+      67 -            .Take(query.PageSize)                              
+      68 -            .ToListAsync(ct);                                  
+      69 -                                                               
+      70 -        var items = rows                                       
+      71 -            .Select(x => new ReservationListItem(              
+      72 -                x.Id, x.RestaurantId, x.CustomerId, x.CustomerN
+         -ame, x.TableId, x.TableNumber,                                 
+      73 -                x.StartsAt, x.StartsAt + x.Duration, (int)x.Dur
+         -ation.TotalMinutes, x.GuestCount, x.Status,                    
+      74 -                x.OrderId))                                    
+      75 -            .ToList();                                         
+      76 -                                                               
+      77 -        return new PagedResponse<ReservationListItem>(items, qu
+         -ery.Page, query.PageSize, total);                              
+      78 -    }                                                          
+      79 -                                                               
+      29      /// <summary>Gets one reservation with its status, the cust
+          omer's name, the table number and the order id
+      30      /// (null while no order is open).</summary>
+      31      /// <param name="id">Reservation id.</param>
+     ...
+      33      [HttpGet("{id:int}", Name = nameof(GetReservation))]
+      34      [ProducesResponseType<ReservationResponse>(StatusCodes.Stat
+          us200OK)]
+      35      [ProducesResponseType<ProblemDetails>(StatusCodes.Status404
+          NotFound)]
+      87 -    public async Task<ReservationResponse> GetReservation(int i
+         -d, CancellationToken ct)                                       
+      88 -    {                                                          
+      89 -        var reservation = await db.Reservations.AsNoTracking().
+         -FirstOrDefaultAsync(r => r.Id == id, ct)                       
+      90 -                          ?? throw new NotFoundException(nameof
+         -(Reservation), id);                                            
+      91 -        return await ToResponseAsync(reservation, ct);         
+      92 -    }                                                          
+      36 +    public Task<ReservationResponse> GetReservation(int id, Can
+         +cellationToken ct) => reservations.GetAsync(id, ct);           
+      37 
+      38      /// <summary>Books a table for a customer. The reservation 
+          starts in the Created status.</summary>
+      39      /// <remarks>
+     ...
+       54      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+       55      public async Task<ActionResult<ReservationResponse>> Creat
+           e(CreateReservationRequest request, CancellationToken ct)
+       56      {
+      113 -        var customerId = request.CustomerId!.Value;           
+      114 -        if (!await db.Customers.AnyAsync(c => c.Id == customer
+          -Id, ct))                                                      
+      115 -            throw new NotFoundException(nameof(Customer), cust
+          -omerId);                                                      
+      116 -                                                              
+      117 -        var table = await db.Tables.AsNoTracking().FirstOrDefa
+          -ultAsync(t => t.Id == request.TableId, ct)                    
+      118 -                    ?? throw new NotFoundException(nameof(Tabl
+          -e), request.TableId!.Value);                                  
+      119 -        var restaurant = await db.Restaurants.AsNoTracking().F
+          -irstAsync(r => r.Id == table.RestaurantId, ct);               
+      120 -                                                              
+      121 -        var duration = request.DurationMinutes is { } minutes 
+      122 -            ? TimeSpan.FromMinutes(minutes)                   
+      123 -            : ReservationRules.DefaultDuration;               
+      124 -                                                              
+      125 -        var startsAt = ChainTime.ToLocal(request.StartsAt!.Val
+          -ue);                                                          
+      126 -        var tableBookings = await LoadActiveBookingsNearAsync(
+          -table.Id, startsAt, duration, ct);                            
+      127 -                                                              
+      128 -        var reservation = Reservation.Create(                 
+      129 -            customerId, table, restaurant, startsAt, duration,
+          - request.GuestCount!.Value, tableBookings, clock);            
+      130 -        db.Reservations.Add(reservation);                     
+      131 -        await db.SaveChangesAsync(ct);                        
+      132 -                                                              
+      133 -        return CreatedAtRoute(nameof(GetReservation), new { id
+          - = reservation.Id }, await ToResponseAsync(reservation, ct)); 
+       57 +        var reservation = await reservations.CreateAsync(reque
+          +st, ct);                                                      
+       58 +        return CreatedAtRoute(nameof(GetReservation), new { id
+          + = reservation.Id }, reservation);                            
+       59      }
+       60 
+       61      /// <summary>Changes a reservation's table, start, duratio
+           n or guest count.</summary>
+     ...
+       74      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+       75      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+       76      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      152 -    public async Task<ReservationResponse> Update(int id, Upda
+          -teReservationRequest request, CancellationToken ct)           
+      153 -    {                                                         
+      154 -        var reservation = await Find(id, ct);                 
+      155 -        var table = await db.Tables.AsNoTracking().FirstOrDefa
+          -ultAsync(t => t.Id == request.TableId, ct)                    
+      156 -                    ?? throw new NotFoundException(nameof(Tabl
+          -e), request.TableId!.Value);                                  
+      157 -        var restaurant = await db.Restaurants.AsNoTracking().F
+          -irstAsync(r => r.Id == reservation.RestaurantId, ct);         
+       77 +    public Task<ReservationResponse> Update(int id, UpdateRese
+          +rvationRequest request, CancellationToken ct) =>              
+       78 +        reservations.UpdateAsync(id, request, ct);            
+       79 
+      159 -        var duration = TimeSpan.FromMinutes(request.DurationMi
+          -nutes!.Value);                                                
+      160 -        var startsAt = ChainTime.ToLocal(request.StartsAt!.Val
+          -ue);                                                          
+      161 -        var tableBookings = await LoadActiveBookingsNearAsync(
+          -table.Id, startsAt, duration, ct, excludeId: id);             
+      162 -                                                              
+      163 -        reservation.Update(table, restaurant, startsAt, durati
+          -on, request.GuestCount!.Value, tableBookings, clock);         
+      164 -        await db.SaveChangesAsync(ct);                        
+      165 -        return await ToResponseAsync(reservation, ct);        
+      166 -    }                                                         
+      167 -                                                              
+       80      /// <summary>Deletes a reservation.</summary>
+       81      /// <remarks>
+       82      /// Returns 409 if an order has been opened for the reserv
+           ation. To free a table without losing
+     ...
+       90      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+       91      public async Task<IActionResult> Delete(int id, Cancellati
+           onToken ct)
+       92      {
+      181 -        var reservation = await Find(id, ct);                 
+      182 -        db.Reservations.Remove(reservation);                  
+      183 -        await db.SaveChangesAsync(ct);                        
+       93 +        await reservations.DeleteAsync(id, ct);               
+       94          return NoContent();
+       95      }
+       96 
+     ...
+      102      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      103      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      104      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      195 -    public Task<ReservationResponse> Confirm(int id, Cancellat
+          -ionToken ct) =>                                               
+      196 -        Transition(id, r => r.Confirm(clock), ct);            
+      105 +    public Task<ReservationResponse> Confirm(int id, Cancellat
+          +ionToken ct) => reservations.ConfirmAsync(id, ct);            
+      106 
+      107      /// <summary>Cancels a Created or Confirmed reservation. A
+           llowed only before the start and without an order; frees the t
+           able.</summary>
+      108      /// <param name="id">Reservation id.</param>
+     ...
+      112      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      113      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      114      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      206 -    public Task<ReservationResponse> Cancel(int id, Cancellati
+          -onToken ct) =>                                                
+      207 -        Transition(id, r => r.Cancel(clock), ct);             
+      115 +    public Task<ReservationResponse> Cancel(int id, Cancellati
+          +onToken ct) => reservations.CancelAsync(id, ct);              
+      116 
+      117      /// <summary>Marks a Created or Confirmed reservation as a
+            no-show. Allowed only at or after the start and without an or
+           der; frees the table.</summary>
+      118      /// <param name="id">Reservation id.</param>
+     ...
+      122      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      123      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      124      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      217 -    public Task<ReservationResponse> MarkNoShow(int id, Cancel
+          -lationToken ct) =>                                            
+      218 -        Transition(id, r => r.MarkNoShow(clock), ct);         
+      125 +    public Task<ReservationResponse> MarkNoShow(int id, Cancel
+          +lationToken ct) => reservations.MarkNoShowAsync(id, ct);      
+      126 
+      127      /// <summary>Marks a Confirmed reservation that has no ord
+           er as completed (a visit without an order).</summary>
+      128      /// <remarks>A reservation with an order is completed by c
+           losing the order; here it returns 422.</remarks>
+     ...
+      133      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      134      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      135      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      229 -    public Task<ReservationResponse> Complete(int id, Cancella
+          -tionToken ct) =>                                              
+      230 -        Transition(id, r => r.Complete(), ct);                
+      231 -                                                              
+      232 -    /// <param name="id">Reservation id.</param>              
+      233 -    /// <param name="change">The domain transition.</param>   
+      234 -    /// <param name="ct">Cancellation token.</param>          
+      235 -    private async Task<ReservationResponse> Transition(int id,
+          - Action<Reservation> change, CancellationToken ct)            
+      236 -    {                                                         
+      237 -        var reservation = await Find(id, ct);                 
+      238 -        change(reservation);                                  
+      239 -        await db.SaveChangesAsync(ct);                        
+      240 -        return await ToResponseAsync(reservation, ct);        
+      241 -    }                                                         
+      242 -                                                              
+      243 -    /// <summary>The response for a reservation, with the cust
+          -omer's name, the table number and the order id.</summary>     
+      244 -    private async Task<ReservationResponse> ToResponseAsync(Re
+          -servation reservation, CancellationToken ct)                  
+      245 -    {                                                         
+      246 -        var extra = await (                                   
+      247 -                from c in db.Customers                        
+      248 -                from t in db.Tables                           
+      249 -                where c.Id == reservation.CustomerId && t.Id =
+          -= reservation.TableId                                         
+      250 -                select new                                    
+      251 -                {                                             
+      252 -                    CustomerName = c.Name,                    
+      253 -                    TableNumber = t.Number,                   
+      254 -                    OrderId = db.Orders.Where(o => o.Reservati
+          -onId == reservation.Id).Select(o => (int?)o.Id).FirstOrDefault
+          -(),                                                           
+      255 -                })                                            
+      256 -            .FirstAsync(ct);                                  
+      257 -        return ReservationResponse.From(reservation, extra.Cus
+          -tomerName, extra.TableNumber, extra.OrderId);                 
+      258 -    }                                                         
+      259 -                                                              
+      260 -    private async Task<Reservation> Find(int id, CancellationT
+          -oken ct) =>                                                   
+      261 -        await db.Reservations.FirstOrDefaultAsync(r => r.Id ==
+          - id, ct)                                                      
+      262 -        ?? throw new NotFoundException(nameof(Reservation), id
+          -);                                                            
+      263 -                                                              
+      264 -    /// <summary>                                             
+      265 -    /// Loads the table's active reservations that could confl
+          -ict with the slot. The SQL filter is a coarse                 
+      266 -    /// window (no booking is longer than the maximum duration
+          -); the domain rule makes the exact decision.                  
+      267 -    /// A non-zero <c>excludeId</c> leaves that reservation ou
+          -t, e.g. the one being edited.                                 
+      268 -    /// </summary>                                            
+      269 -    private Task<List<Reservation>> LoadActiveBookingsNearAsyn
+          -c(                                                            
+      270 -        int tableId, DateTime startsAt, TimeSpan duration, Can
+          -cellationToken ct, int excludeId = 0)                         
+      271 -    {                                                         
+      272 -        var windowStart = startsAt - ReservationRules.MaxDurat
+          -ion - ReservationRules.CleaningBuffer;                        
+      273 -        var windowEnd = startsAt + duration + ReservationRules
+          -.CleaningBuffer;                                              
+      274 -        return db.Reservations.AsNoTracking()                 
+      275 -            .Where(r => r.TableId == tableId                  
+      276 -                        && r.Id != excludeId                  
+      277 -                        && (r.Status == ReservationStatus.Crea
+          -ted || r.Status == ReservationStatus.Confirmed)               
+      278 -                        && r.StartsAt > windowStart && r.Start
+          -sAt < windowEnd)                                              
+      279 -            .ToListAsync(ct);                                 
+      280 -    }                                                         
+      136 +    public Task<ReservationResponse> Complete(int id, Cancella
+          +tionToken ct) => reservations.CompleteAsync(id, ct);          
+      137  }
+
+● Write(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 20 lines, removed 183 lines
+       1  using Microsoft.AspNetCore.Mvc;
+       2 -using Microsoft.EntityFrameworkCore;                           
+       3 -using Reservations.Api.Contracts;                              
+       4 -using Reservations.Domain.Entities;                            
+       5 -using Reservations.Domain.Exceptions;                          
+       6 -using Reservations.Domain.Rules;                               
+       7 -using Reservations.Infrastructure.Persistence;                 
+       2 +using Reservations.Application.Contracts;                      
+       3 +using Reservations.Application.Orders;                         
+       4 
+       5  namespace Reservations.Api.Controllers;
+       6 
+     ...
+       8  [ApiController]
+       9  [Route("orders")]
+      10  [Produces("application/json")]
+      15 -public sealed class OrdersController(AppDbContext db, TimeProvi
+         -der clock) : ControllerBase                                    
+      11 +public sealed class OrdersController(OrderService orders) : Con
+         +trollerBase                                                    
+      12  {
+      13      /// <summary>Opens an order for a reservation, served by a 
+          waiter.</summary>
+      14      /// <remarks>
+     ...
+      32      public async Task<ActionResult<OrderResponse>> Create(
+      33          int reservationId, CreateOrderRequest request, Cancella
+          tionToken ct)
+      34      {
+      39 -        // Tracked, so its xmin is checked when the order is sa
+         -ved (see below).                                               
+      40 -        var reservation = await db.Reservations.FirstOrDefaultA
+         -sync(r => r.Id == reservationId, ct)                           
+      41 -                          ?? throw new NotFoundException(nameof
+         -(Reservation), reservationId);                                 
+      42 -        var restaurant = await db.Restaurants.AsNoTracking().Fi
+         -rstAsync(r => r.Id == reservation.RestaurantId, ct);           
+      43 -        var waiterId = request.WaiterId!.Value;                
+      44 -        var waiter = await db.Employees.AsNoTracking().FirstOrD
+         -efaultAsync(e => e.Id == waiterId, ct)                         
+      45 -                     ?? throw new NotFoundException(nameof(Empl
+         -oyee), waiterId);                                              
+      46 -                                                               
+      47 -        var completedVisits = await db.Reservations            
+      48 -            .CountAsync(OrderRules.LoyaltyVisitsOf(reservation.
+         -CustomerId, reservation.RestaurantId), ct);                    
+      49 -                                                               
+      50 -        var order = Order.Create(reservation, restaurant, waite
+         -r, completedVisits, clock);                                    
+      51 -        db.Orders.Add(order);                                  
+      52 -        // Order.Create set reservation.HasOrder, so the reserv
+         -ation row is updated in the same transaction and its           
+      53 -        // xmin is checked: if it was cancelled, edited or othe
+         -rwise changed since it was read, nothing is saved and          
+      54 -        // the request fails with 409. It also bumps xmin, so a
+         - cancel that read the reservation before this order            
+      55 -        // existed fails with 409 instead of cancelling a reser
+         -vation that now has an order.                                  
+      56 -        await db.SaveChangesAsync(ct);                         
+      57 -                                                               
+      58 -        return CreatedAtRoute(nameof(GetOrder), new { id = orde
+         -r.Id }, await ToResponseAsync(order, ct));                     
+      35 +        var order = await orders.CreateAsync(reservationId, req
+         +uest, ct);                                                     
+      36 +        return CreatedAtRoute(nameof(GetOrder), new { id = orde
+         +r.Id }, order);                                                
+      37      }
+      38 
+      39      /// <summary>Lists orders page by page, newest first, with 
+          the customer's name, the table number, the waiter's
+     ...
+       49      [ProducesResponseType<PagedResponse<OrderListItem>>(Status
+           Codes.Status200OK)]
+       50      [ProducesResponseType<ValidationProblemDetails>(StatusCode
+           s.Status400BadRequest)]
+       51      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+       74 -    public async Task<PagedResponse<OrderListItem>> List([From
+          -Query] OrderListQuery query, CancellationToken ct)            
+       75 -    {                                                         
+       76 -        var orders = db.Orders.AsNoTracking();                
+       77 -        var reservations = db.Reservations.AsNoTracking();    
+       52 +    public Task<PagedResponse<OrderListItem>> List([FromQuery]
+          + OrderListQuery query, CancellationToken ct) =>               
+       53 +        orders.ListAsync(query, ct);                          
+       54 
+       79 -        if (query.RestaurantId is { } restaurantId)           
+       80 -        {                                                     
+       81 -            if (!await db.Restaurants.AnyAsync(r => r.Id == re
+          -staurantId, ct))                                              
+       82 -                throw new NotFoundException(nameof(Restaurant)
+          -, restaurantId);                                              
+       83 -            orders = orders.Where(o => o.RestaurantId == resta
+          -urantId);                                                     
+       84 -        }                                                     
+       85 -                                                              
+       86 -        if (query.WaiterId is { } waiterId)                   
+       87 -        {                                                     
+       88 -            if (!await db.Employees.AnyAsync(e => e.Id == wait
+          -erId, ct))                                                    
+       89 -                throw new NotFoundException(nameof(Employee), 
+          -waiterId);                                                    
+       90 -            orders = orders.Where(o => o.WaiterId == waiterId)
+          -;                                                             
+       91 -        }                                                     
+       92 -                                                              
+       93 -        if (query.Status is { } status)                       
+       94 -            orders = orders.Where(o => o.Status == status);   
+       95 -                                                              
+       96 -        if (query.Date is { } date)                           
+       97 -        {                                                     
+       98 -            // A half-open range rather than a date cast, so t
+          -he reservations' starts_at indexes are usable.                
+       99 -            var dayStart = date.ToDateTime(TimeOnly.MinValue);
+      100 -            var nextDayStart = dayStart.AddDays(1);           
+      101 -            reservations = reservations.Where(r => r.StartsAt 
+          ->= dayStart && r.StartsAt < nextDayStart);                    
+      102 -        }                                                     
+      103 -                                                              
+      104 -        var matching =                                        
+      105 -            from o in orders                                  
+      106 -            join r in reservations on o.ReservationId equals r
+          -.Id                                                           
+      107 -            select new { Order = o, Reservation = r };        
+      108 -                                                              
+      109 -        var total = await matching.CountAsync(ct);            
+      110 -                                                              
+      111 -        var items = await (                                   
+      112 -                from x in matching                            
+      113 -                join c in db.Customers on x.Reservation.Custom
+          -erId equals c.Id                                              
+      114 -                join t in db.Tables on x.Reservation.TableId e
+          -quals t.Id                                                    
+      115 -                join w in db.Employees on x.Order.WaiterId equ
+          -als w.Id                                                      
+      116 -                orderby x.Order.CreatedAt descending, x.Order.
+          -Id descending                                                 
+      117 -                select new OrderListItem(                     
+      118 -                    x.Order.Id, x.Order.ReservationId, x.Order
+          -.RestaurantId, c.Name, t.Number,                              
+      119 -                    x.Reservation.StartsAt, x.Order.WaiterId, 
+          -w.Name, x.Order.Status, x.Order.CreatedAt,                    
+      120 -                    x.Order.ClosedAt, x.Order.Items.Count, x.O
+          -rder.Subtotal, x.Order.DiscountPercent,                       
+      121 -                    x.Order.Total))                           
+      122 -            .Skip(query.Skip)                                 
+      123 -            .Take(query.PageSize)                             
+      124 -            .ToListAsync(ct);                                 
+      125 -                                                              
+      126 -        return new PagedResponse<OrderListItem>(items, query.P
+          -age, query.PageSize, total);                                  
+      127 -    }                                                         
+      128 -                                                              
+       55      /// <summary>Gets the order of a reservation, with its lin
+           es, subtotal, discount and total.</summary>
+       56      /// <remarks>
+       57      /// Returns 404 both when the reservation doesn't exist an
+           d when it has no order yet; the problem detail
+     ...
+       62      [HttpGet("/reservations/{reservationId:int}/order")]
+       63      [ProducesResponseType<OrderResponse>(StatusCodes.Status200
+           OK)]
+       64      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      139 -    public async Task<OrderResponse> GetForReservation(int res
+          -ervationId, CancellationToken ct)                             
+      140 -    {                                                         
+      141 -        var order = await db.Orders.AsNoTracking().Include(o =
+          -> o.Items)                                                    
+      142 -            .FirstOrDefaultAsync(o => o.ReservationId == reser
+          -vationId, ct);                                                
+      143 -        if (order is not null)                                
+      144 -            return await ToResponseAsync(order, ct);          
+       65 +    public Task<OrderResponse> GetForReservation(int reservati
+          +onId, CancellationToken ct) =>                                
+       66 +        orders.GetForReservationAsync(reservationId, ct);     
+       67 
+      146 -        if (!await db.Reservations.AnyAsync(r => r.Id == reser
+          -vationId, ct))                                                
+      147 -            throw new NotFoundException(nameof(Reservation), r
+          -eservationId);                                                
+      148 -        throw new NotFoundException(nameof(Order), reservation
+          -Id, $"Reservation {reservationId} has no order yet.");        
+      149 -    }                                                         
+      150 -                                                              
+       68      /// <summary>Gets an order with its lines, subtotal, disco
+           unt and total.</summary>
+       69      /// <param name="id">Order id.</param>
+       70      /// <param name="ct">Cancellation token.</param>
+       71      [HttpGet("{id:int}", Name = nameof(GetOrder))]
+       72      [ProducesResponseType<OrderResponse>(StatusCodes.Status200
+           OK)]
+       73      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      157 -    public async Task<OrderResponse> GetOrder(int id, Cancella
+          -tionToken ct)                                                 
+      158 -    {                                                         
+      159 -        var order = await db.Orders.AsNoTracking().Include(o =
+          -> o.Items).FirstOrDefaultAsync(o => o.Id == id, ct)           
+      160 -                    ?? throw new NotFoundException(nameof(Orde
+          -r), id);                                                      
+      161 -        return await ToResponseAsync(order, ct);              
+      162 -    }                                                         
+       74 +    public Task<OrderResponse> GetOrder(int id, CancellationTo
+          +ken ct) => orders.GetAsync(id, ct);                           
+       75 
+       76      /// <summary>Edits an open order: hands it to another wait
+           er.</summary>
+       77      /// <remarks>
+     ...
+       87      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+       88      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+       89      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      178 -    public async Task<OrderResponse> Update(int id, UpdateOrde
+          -rRequest request, CancellationToken ct)                       
+      179 -    {                                                         
+      180 -        var order = await FindForUpdateAsync(id, ct);         
+      181 -        var waiterId = request.WaiterId!.Value;               
+      182 -        var waiter = await db.Employees.AsNoTracking().FirstOr
+          -DefaultAsync(e => e.Id == waiterId, ct)                       
+      183 -                     ?? throw new NotFoundException(nameof(Emp
+          -loyee), waiterId);                                            
+       90 +    public Task<OrderResponse> Update(int id, UpdateOrderReque
+          +st request, CancellationToken ct) =>                          
+       91 +        orders.UpdateAsync(id, request, ct);                  
+       92 
+      185 -        order.ChangeWaiter(waiter);                           
+      186 -        await SaveOrderAsync(order, ct);                      
+      187 -        return await ToResponseAsync(order, ct);              
+      188 -    }                                                         
+      189 -                                                              
+       93      /// <summary>Deletes an open order with its lines. The res
+           ervation stays Confirmed.</summary>
+       94      /// <remarks>A closed order is part of the history and can
+           't be deleted (422).</remarks>
+       95      /// <param name="id">Order id.</param>
+     ...
+      101      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      102      public async Task<IActionResult> Delete(int id, Cancellati
+           onToken ct)
+      103      {
+      201 -        var order = await FindForUpdateAsync(id, ct);         
+      202 -        var reservation = await db.Reservations.FirstOrDefault
+          -Async(r => r.Id == order.ReservationId, ct)                   
+      203 -                          ?? throw new NotFoundException(nameo
+          -f(Reservation), order.ReservationId);                         
+      204 -        order.Delete(reservation);                            
+      205 -        // Every FK is Restrict, so the lines are deleted expl
+          -icitly. The order's DELETE and the reservation's              
+      206 -        // UPDATE (it no longer has an order) are both checked
+          - against xmin, in one transaction.                            
+      207 -        db.OrderItems.RemoveRange(order.Items);               
+      208 -        db.Orders.Remove(order);                              
+      209 -        await db.SaveChangesAsync(ct);                        
+      104 +        await orders.DeleteAsync(id, ct);                     
+      105          return NoContent();
+      106      }
+      107 
+     ...
+      117      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      118      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      119      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      225 -    public async Task<OrderResponse> Close(int id, Cancellatio
+          -nToken ct)                                                    
+      226 -    {                                                         
+      227 -        var order = await FindForUpdateAsync(id, ct);         
+      228 -        var reservation = await db.Reservations.FirstOrDefault
+          -Async(r => r.Id == order.ReservationId, ct)                   
+      229 -                          ?? throw new NotFoundException(nameo
+          -f(Reservation), order.ReservationId);                         
+      120 +    public Task<OrderResponse> Close(int id, CancellationToken
+          + ct) => orders.CloseAsync(id, ct);                            
+      121 
+      231 -        order.Close(reservation, clock);                      
+      232 -        // One SaveChanges: the order and the reservation are 
+          -updated in the same transaction.                              
+      233 -        await SaveOrderAsync(order, ct);                      
+      234 -        return await ToResponseAsync(order, ct);              
+      235 -    }                                                         
+      236 -                                                              
+      122      /// <summary>Adds a dish to an open order and returns the 
+           updated order.</summary>
+      123      /// <remarks>
+      124      /// The dish must be available and on the menu of the orde
+           r's restaurant (422 otherwise). Its current menu
+     ...
+      135      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      136      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      137      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      253 -    public async Task<OrderResponse> AddItem(int id, AddOrderI
+          -temRequest request, CancellationToken ct)                     
+      254 -    {                                                         
+      255 -        var order = await FindForUpdateAsync(id, ct);         
+      256 -        var menuItemId = request.MenuItemId!.Value;           
+      257 -        var menuItem = await db.MenuItems.AsNoTracking().First
+          -OrDefaultAsync(m => m.Id == menuItemId, ct)                   
+      258 -                       ?? throw new NotFoundException(nameof(M
+          -enuItem), menuItemId);                                        
+      138 +    public Task<OrderResponse> AddItem(int id, AddOrderItemReq
+          +uest request, CancellationToken ct) =>                        
+      139 +        orders.AddItemAsync(id, request, ct);                 
+      140 
+      260 -        order.AddItem(menuItem, request.Quantity!.Value);     
+      261 -        await SaveOrderAsync(order, ct);                      
+      262 -        return await ToResponseAsync(order, ct);              
+      263 -    }                                                         
+      264 -                                                              
+      141      /// <summary>Changes the quantity of a line of an open ord
+           er and returns the updated order.</summary>
+      142      /// <remarks>The line keeps the unit price it locked in wh
+           en the dish was added.</remarks>
+      143      /// <param name="id">Order id.</param>
+     ...
+      150      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      151      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      152      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      277 -    public async Task<OrderResponse> ChangeItem(int id, int it
+          -emId, ChangeOrderItemRequest request, CancellationToken ct)   
+      278 -    {                                                         
+      279 -        var order = await FindForUpdateAsync(id, ct);         
+      280 -        order.ChangeItemQuantity(itemId, request.Quantity!.Val
+          -ue);                                                          
+      281 -        await SaveOrderAsync(order, ct);                      
+      282 -        return await ToResponseAsync(order, ct);              
+      283 -    }                                                         
+      153 +    public Task<OrderResponse> ChangeItem(int id, int itemId, 
+          +ChangeOrderItemRequest request, CancellationToken ct) =>      
+      154 +        orders.ChangeItemAsync(id, itemId, request, ct);      
+      155 
+      156      /// <summary>Removes a line from an open order and returns
+            the updated order.</summary>
+      157      /// <param name="id">Order id.</param>
+     ...
+      162      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           4NotFound)]
+      163      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      164      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      294 -    public async Task<OrderResponse> RemoveItem(int id, int it
+          -emId, CancellationToken ct)                                   
+      295 -    {                                                         
+      296 -        var order = await FindForUpdateAsync(id, ct);         
+      297 -        var line = order.RemoveItem(itemId);                  
+      298 -        // Every FK is Restrict, so EF won't delete an orphane
+          -d line by itself.                                             
+      299 -        db.OrderItems.Remove(line);                           
+      300 -        await SaveOrderAsync(order, ct);                      
+      301 -        return await ToResponseAsync(order, ct);              
+      302 -    }                                                         
+      303 -                                                              
+      304 -    /// <summary>Loads an order with its lines, tracked for ch
+          -anges.</summary>                                              
+      305 -    private async Task<Order> FindForUpdateAsync(int id, Cance
+          -llationToken ct) =>                                           
+      306 -        await db.Orders.Include(o => o.Items).FirstOrDefaultAs
+          -ync(o => o.Id == id, ct)                                      
+      307 -        ?? throw new NotFoundException(nameof(Order), id);    
+      308 -                                                              
+      309 -    /// <summary>                                             
+      310 -    /// Saves a change to an order. The order row is always up
+          -dated, even when only its lines changed, so the               
+      311 -    /// UPDATE checks the row's <c>xmin</c>: if another reques
+          -t changed the order since it was loaded, nothing is           
+      312 -    /// saved and the request fails with 409 instead of silent
+          -ly overwriting the other change.                              
+      313 -    /// </summary>                                            
+      314 -    private async Task SaveOrderAsync(Order order, Cancellatio
+          -nToken ct)                                                    
+      315 -    {                                                         
+      316 -        db.Entry(order).Property(o => o.Status).IsModified = t
+          -rue;                                                          
+      317 -        await db.SaveChangesAsync(ct);                        
+      318 -    }                                                         
+      319 -                                                              
+      320 -    private async Task<OrderResponse> ToResponseAsync(Order or
+          -der, CancellationToken ct)                                    
+      321 -    {                                                         
+      322 -        var menuItemIds = order.Items.Select(i => i.MenuItemId
+          -).Distinct().ToList();                                        
+      323 -        var names = menuItemIds.Count == 0                    
+      324 -            ? new Dictionary<int, string>()                   
+      325 -            : await db.MenuItems.AsNoTracking()               
+      326 -                .Where(m => menuItemIds.Contains(m.Id))       
+      327 -                .ToDictionaryAsync(m => m.Id, m => m.Name, ct)
+          -;                                                             
+      328 -        return OrderResponse.From(order, names);              
+      329 -    }                                                         
+      165 +    public Task<OrderResponse> RemoveItem(int id, int itemId, 
+          +CancellationToken ct) =>                                      
+      166 +        orders.RemoveItemAsync(id, itemId, ct);               
+      167  }
+
+● Next I'll update Program.cs (registration and Swagger XML docs) and the
+  Dockerfile.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python here, so I'll make those edits with the Edit tool.
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(src\Reservations.Api\Program.cs)
+  ⎿  Added 1 line
+       5  using Microsoft.OpenApi;
+       6  using Reservations.Api.ErrorHandling;
+       7  using Reservations.Api.OpenApi;
+       8 +using Reservations.Application;                                
+       9  using Reservations.Infrastructure;
+      10  using Reservations.Infrastructure.Persistence;
+      11 
+
+● Update(src\Reservations.Api\Program.cs)
+  ⎿  Added 1 line
+      21          "Set it in appsettings.Development.json (local) or the 
+          ConnectionStrings__Default environment variable.");
+      22 
+      23  builder.Services.AddInfrastructure(connectionString);
+      24 +builder.Services.AddApplication();                             
+      25  builder.Services.AddSingleton(TimeProvider.System);
+      26 
+      27  builder.Services.AddControllers()
+
+● Update(src\Reservations.Api\Program.cs)
+  ⎿  Added 2 lines
+      55 
+      56      var xmlFile =$"{Assembly.GetExecutingAssembly().GetName().N
+          ame}.xml";
+      57      options.IncludeXmlComments(Path.Combine(AppContext.BaseDire
+          ctory, xmlFile));
+      58 +    // The request and response contracts are in Reservations.A
+         +pplication, so their descriptions are in its XML file.         
+      59 +    options.IncludeXmlComments(Path.Combine(AppContext.BaseDire
+         +ctory, "Reservations.Application.xml"));                       
+      60  });
+      61 
+      62  var app = builder.Build();
+
+● Update(Dockerfile)
+  ⎿  Added 1 line
+       7  COPY Directory.Build.props ./
+       8  COPY src/Reservations.Domain/Reservations.Domain.csproj src/Res
+          ervations.Domain/
+       9  COPY src/Reservations.Infrastructure/Reservations.Infrastructur
+          e.csproj src/Reservations.Infrastructure/
+      10 +COPY src/Reservations.Application/Reservations.Application.cspr
+         +oj src/Reservations.Application/                               
+      11  COPY src/Reservations.Api/Reservations.Api.csproj src/Reservati
+          ons.Api/
+      12  RUN dotnet restore src/Reservations.Api/Reservations.Api.csproj
+      13 
+
+● Now steps 5 and 6: build, the grep check, and the full test run.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Both greps come back empty: the controllers have no EF code, and the services
+  don't use any ASP.NET types. Now the tests and the after copy of Swagger:
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● The tests pass, but Swagger changed by 8 bytes. Let me look at the difference.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The only difference is one description where <see cref="Date"/> puts the full
+  namespace into the text. Let me check whether the generated web client
+  contains it.
+
+  Ran 1 shell command (ctrl+o to expand)
+● No types change: the namespace only appears in a doc comment in schema.d.ts.
+  I'll switch the description to <c>date</c> like the other fields and update
+  that comment to match. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The query parameter is named Date in the schema, so I'll write <c>Date</c>.
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && sed -i 's|on
+      <see cref="Date"/> falls|on <c>Date</c> falls|'
+      src/Reservations.Application/Contracts/…)
+  ⎿  warning: in the working copy of 'web/src/api/schema.d.ts', LF will be
+     replaced by CRLF the next time Git touches it
+      web/src/api/schema.d.ts | 2 +-
+     … +14 lines (ctrl+o to expand)
+  ⎿  Updated
+     src\Reservations.Application\Contracts\AvailabilityContracts.cs +1 -1
+      10      public DateOnly? Date { get; init; }
+      11 
+      12      /// <summary>Start time, Europe/Kyiv local time, e.g. <c>19
+          :00</c>. A time after midnight
+      13 -    /// (e.g. <c>01:00</c>) on <see cref="Date"/> falls in the 
+         -previous evening's window of an overnight restaurant.</summary>
+      13 +    /// (e.g. <c>01:00</c>) on <c>Date</c> falls in the previou
+         +s evening's window of an overnight restaurant.</summary>       
+      14      [Required]
+      15      public TimeOnly? Time { get; init; }
+      16 
+  ⎿  Updated web\src\api\schema.d.ts +1 -1
+      27                      Date: string;
+      28                      /**
+      29                       * @description Start time, Europe/Kyiv loc
+          al time, e.g. `19:00`. A time after midnight
+      30 -                     *                 (e.g. `01:00`) on Reserv
+         -ations.Api.Contracts.AvailableTablesQuery.Date falls in the pre
+         -vious evening's window of an overnight restaurant.             
+      30 +                     *                 (e.g. `01:00`) on `Date`
+         + falls in the previous evening's window of an overnight restaur
+         +ant.                                                           
+      31                       */
+      32                      Time: string;
+      33                      /** @description Length of the visit in min
+          utes, 30–360. Defaults to 120. */
+
+● That one line is now the only difference from the before copy, and it's
+  intended. I'll make sure sed didn't change any line endings, and rerun the
+  tests on the final build.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All tests pass and the diff stats look right (the CRLF warnings are just the
+  repo's normal autocrlf). I'll check the Docker test image build in the
+  background while I update the docs.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I'll add a row to the README project table and update DECISIONS.md, putting
+  the new entry at #21 under a "Later changes" heading so existing decision
+  numbers stay put. · summary
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(README.md)
+  ⎿  Added 2 lines, removed 1 line
+      103  |---|---|
+      104  | `src/Reservations.Domain` | Entities, business rules, domain
+            exceptions (no EF or ASP.NET dependencies) |
+      105  | `src/Reservations.Infrastructure` | `AppDbContext`, Fluent c
+           onfigurations, migrations |
+      106 -| `src/Reservations.Api` | Controllers, request/response recor
+          -ds, ProblemDetails error handling, Swagger |                  
+      106 +| `src/Reservations.Application` | Services that load data, ca
+          +ll the domain and save; request/response records |            
+      107 +| `src/Reservations.Api` | Controllers (one service call per a
+          +ction), ProblemDetails error handling, Swagger |              
+      108  | `tests/Reservations.Domain.Tests` | xUnit tests for the doma
+           in |
+      109  | `tests/Reservations.Api.Tests` | xUnit tests of HTTP respons
+           es, against a throwaway Postgres database |
+      110  | `web` | Admin web UI (React + Vite) and its nginx image |
+
+● Update(DECISIONS.md)
+  ⎿  Added 1 line, removed 1 line
+      44    - A single API project.
+      45    - Full Clean Architecture with MediatR, CQRS, repositories an
+          d a service layer.
+      46  - **Why:** the spec asks for unit tests of the business rules.
+          Keeping the rules in a project that doesn't reference EF means
+          they can be tested without a database. Full Clean Architecture
+          was too much ceremony for this scope.
+      47 -- **Trade-off:** controllers use `AppDbContext` directly. They 
+         -load what the domain needs, call the domain method and save. A 
+         -service layer would be the next step if the controllers grow.  
+      47 +- **Trade-off:** at first, controllers used `AppDbContext` dire
+         +ctly. They loaded what the domain needed, called the domain met
+         +hod and saved. Once the controllers grew, this moved into a ser
+         +vice layer, a fourth project (decision 21).                    
+      48 
+      49  ### 4. Business rules live on the entities (rich domain model)
+      50 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(DECISIONS.md)
+  ⎿  Added 19 lines
+      227  - **No database:** the tests skip on a developer machine. They
+            **fail** when `CI=true` or `RESERVATIONS_TEST_REQUIRE_DB=true
+           `, because silent skipping meant a green run could hide that t
+           hey never ran.
+      228  - **CI:** GitHub Actions builds and tests both the API and the
+            web UI on every push to `main` and on every pull request.
+      229 
+      230 +---                                                           
+      231 +                                                              
+      232 +## Later changes                                              
+      233 +                                                              
+      234 +### 21. A service layer in `Reservations.Application`         
+      235 +                                                              
+      236 +- **Chosen:**                                                 
+      237 +  - A fourth project, `Reservations.Application`, between Api 
+          +and Infrastructure.                                           
+      238 +  - One service per controller (`OrderService`, `ReservationSe
+          +rvice`, …): a concrete class with no interface, registered as 
+          +scoped. It loads what the domain needs, calls the domain metho
+          +d, saves, and maps the result to a response record.           
+      239 +  - The request/response records moved there too (`Reservation
+          +s.Application.Contracts`).                                    
+      240 +  - Each controller action is now one call to a service. Route
+          +s, status codes, `CreatedAtRoute`/`NoContent` and the Swagger 
+          +docs stay in the controller.                                  
+      241 +  - Business rules stay on the entities (decision 4), and erro
+          +rs are still exceptions turned into ProblemDetails (decision 6
+          +).                                                            
+      242 +- **Options:**                                                
+      243 +  - Keep `AppDbContext` in the controllers.                   
+      244 +  - MediatR, with one handler per request.                    
+      245 +  - Repositories over `AppDbContext`.                         
+      246 +- **Why:** `OrdersController` and `ReservationsController` had
+          + grown to around 300 lines of queries, concurrency handling an
+          +d mapping, mixed in with HTTP attributes and docs. Now the con
+          +troller shows the HTTP contract and the service shows the data
+          + access. Services have no ASP.NET types, so other code can cal
+          +l them without HTTP. MediatR adds a layer of indirection that 
+          +this size doesn't need. Repositories would hide the EF feature
+          +s the code relies on (`xmin` checks, `Include`, projections to
+          + response records).                                           
+      247 +- **Trade-off:** one more project to keep in step: the Dockerf
+          +ile, the `.sln` and Swagger's XML comments all need it. The se
+          +rvices still use EF directly, so they are tested through the A
+          +PI tests against PostgreSQL, not with mocks. The HTTP contract
+          + didn't change, with one exception: a Swagger description that
+          + had shown the old namespace (`Reservations.Api.Contracts…Date
+          +`) now says `Date`.                                           
+      248 +                                                              
+      249  # Unfamiliar Concept
+      250 
+      251  Vite - Starts a dev server with instant reload - like dotnet b
+           uild/run
+
+● I'll check that the CI workflow doesn't list projects by path, then wait for
+  the Docker build.
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● CI builds the solution, so it picks up the new project on its own. Now I'll
+  wait for the Docker build to finish.
+
+● The background Docker build will notify me when it finishes, so I don't need a
+  monitor.
+
+  Everything else is done and checked: the build has no warnings, the grep check
+  is empty, all 259 tests pass, and swagger.json changed in one intended line
+  only. When the Docker build finishes I'll report the result and give the full
+  summary.
+
+✻ Sautéed for 7m 26s · done 3:41 PM
+
+● Background command "Build the Docker test image to verify the Dockerfile"
+  completed (exit code 0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I've moved the logic out of all 9 controllers into services. Every controller
+  action is now one service call, and all 259 tests still pass (239 domain, 20
+  API against a real database) without any test edits. The Swagger contract is
+  the same except for one description line.
+
+  What changed
+  - New project src/Reservations.Application, added to the .sln, the Dockerfile
+    and the Swagger XML-docs setup in Program.cs.
+    - It has 9 services, one per controller (RestaurantService … OrderService),
+      registered in AddApplication().
+    - Each one loads data, calls the domain method, saves, and maps the result
+      to a response.
+    - The xmin concurrency handling, the "why" comments and the order of the
+      checks moved with the code unchanged. Domain rules stay on the entities.
+  - Contracts/ and AppDbContextExtensions moved into Application. The type names
+    are the same, so the Swagger schema names didn't change.
+  - Controllers keep their routes, attributes, XML docs and
+    CreatedAtRoute/NoContent, and take only services in their constructors.
+  - Docs: I updated decision #3 in DECISIONS.md and added #21 for the service
+    layer under a new "Later changes" heading. I numbered it #21 instead of
+    inserting it next to #3 so that cross-references like "decision 8" stay
+    correct. I also added a row for the new project to the README table.
+
+  Checks
+  - dotnet build passes with no warnings or errors.
+  - The grep check on Controllers/ finds nothing, and the services use no
+    ASP.NET types.
+  - The Docker test image builds with the new Dockerfile (I deleted the
+    temporary image afterwards). I ran the tests directly, not through docker 
+    compose run test-api.
+  - swagger.json before and after differs in one line:
+    - AvailableTablesQuery.Time used <see cref="Date"/>, which put the full type
+      name into its description ("on
+      Reservations.Api.Contracts.AvailableTablesQuery.Date falls…").
+    - Because the namespace changed, it couldn't stay the same without showing a
+      namespace that no longer exists. I changed it to <c>Date</c>, so it now
+      says "on Date falls…".
+    - I made the matching one-line change to that doc comment in
+      web/src/api/schema.d.ts. No types changed, and tsc passes.
+
+  Nothing is committed yet. Want me to commit this to main?
+
+✻ Brewed for 12s · done 3:42 PM
+
+❯ commit this to main, and commit skill also                                    
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll make two commits: the skill first, then the refactor. I'm leaving out
+  .claude/settings.local.json (local settings) and 2026-12-15-Study.txt.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I made two commits on main. Neither is pushed.
+
+  - ad2e4ab Add the controllers-to-services skill: SKILL.md and REFERENCE.md
+    under .claude/skills/controllers-to-services/.
+  - 416d098 Move controller logic into a service layer: the new
+    Reservations.Application project, the slimmed-down controllers, the moved
+    Contracts, the Dockerfile, .sln and Program.cs wiring, the one-line
+    schema.d.ts comment, and the updates to DECISIONS.md and README.md.
+
+  I left two files out: .claude/settings.local.json, since it holds your local
+  settings, and 2026-12-15-Study.txt. Neither was part of this work, so they're
+  still untracked. The line-ending warnings during the commits are just Git
+  converting line endings and didn't change any content.
+
+✻ Crunched for 13s · done 3:44 PM
+
+❯ push it                                                                       
+
+  Pushed to main (ctrl+o to expand)
+
+● I pushed both commits to origin/main (ad77a45..416d098). This push will start
+  the GitHub Actions CI, which builds the solution and runs the tests, including
+  the new Reservations.Application project.
+
+✻ Sautéed for 7s · done 3:45 PM
