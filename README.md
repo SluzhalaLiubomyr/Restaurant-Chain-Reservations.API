@@ -51,6 +51,20 @@ To run migrations at startup in Staging as well, set `Database__MigrateOnStartup
 
 ## Develop
 
+A setup script installs what you need and skips anything already there: the .NET 10+ SDK, Node.js 24+, Docker and the `dotnet-ef` tool. It then builds the solution, runs `npm ci` in `web/` and pulls `postgres:17`. Add the tests flag to run all the tests at the end:
+
+```powershell
+# Windows (uses winget)
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -RunTests
+```
+
+```bash
+# macOS (needs Homebrew) and Linux (apt, dnf, pacman or zypper; asks for sudo for system packages and Docker)
+bash scripts/setup.sh --run-tests
+```
+
+On macOS and Linux, .NET goes into `~/.dotnet` and Node.js is installed with nvm, and both are added to your shell profile, so open a new terminal afterwards. On Linux it also installs `tzdata`: the domain needs the `Europe/Kyiv` time zone, and minimal images don't have it.
+
 ```bash
 dotnet build
 dotnet test
