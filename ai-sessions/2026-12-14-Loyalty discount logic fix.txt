@@ -1,0 +1,357 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @"2026-12-14-NEED FIX .txt"                                                   
+  Loyalty counts can be inflated. POST /reservations/{id}/complete (a visit     
+       with no order) counts toward the 5 visits for the discount. Counting     
+  closed                                                                        
+       orders instead would make the discount harder to game.                   
+  ⎿  Read 2026-12-14-NEED FIX .txt (122 lines)
+
+● I'll look at how the loyalty visit count is computed now.
+
+  Searched for 1 pattern, ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Completed plus HasOrder means a visit settled by a closed order, since closing
+  sets HasOrder to true. Next I'll check whether a closed order can be deleted,
+  then the index, docs and web client. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● A closed order can't be deleted (EnsureOpen), so Completed && HasOrder is
+  stable. Next I'll check the API tests, the seed script and the HasOrder
+  backfill.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The data checks out, so I'm making loyalty visits count only those whose order
+  is closed, updating the docs to match, and extending the domain test to cover
+  hand-completed visits. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the edits. First the rule itself:
+
+● Update(src\Reservations.Domain\Rules\OrderRules.cs)
+  ⎿  Added 8 lines, removed 3 lines
+      52 
+      53      /// <summary>
+      54      /// Rule 10: the reservations that count as earlier visits 
+          for the loyalty discount: the customer's
+      55 -    /// Completed reservations at the given restaurant. Usable 
+         -both in a database query and in memory.                        
+      55 +    /// reservations at the given restaurant that were complete
+         +d by closing their order. A visit completed by hand            
+      56 +    /// (<see cref="Reservation.Complete"/>, no order) doesn't 
+         +count, so the discount can't be earned by marking              
+      57 +    /// empty bookings as completed. A Completed reservation wi
+         +th <see cref="Reservation.HasOrder"/> is exactly one           
+      58 +    /// whose order was closed: manual completion requires no o
+         +rder, and a closed order can't be deleted.                     
+      59 +    /// Usable both in a database query and in memory.         
+      60      /// </summary>
+      61      public static Expression<Func<Reservation, bool>> LoyaltyVi
+          sitsOf(int customerId, int restaurantId) =>
+      62          r => r.CustomerId == customerId
+      63               && r.RestaurantId == restaurantId
+      60 -             && r.Status == ReservationStatus.Completed;       
+      64 +             && r.Status == ReservationStatus.Completed        
+      65 +             && r.HasOrder;                                    
+      66 
+      62 -    /// <summary>Rule 10: 10% once the customer has at least 5 
+         -completed visits at the restaurant, otherwise 0%.</summary>    
+      67 +    /// <summary>Rule 10: 10% once the customer has at least 5 
+         +paid visits at the restaurant, otherwise 0%.</summary>         
+      68      public static decimal DiscountPercentFor(int completedVisit
+          s) =>
+      69          completedVisits >= LoyaltyVisitThreshold ? LoyaltyDisco
+          untPercent : 0.00m;
+      70 
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 2 lines, removed 2 lines
+      48      /// </summary>
+      49      /// <param name="reservation">The reservation being served.
+          </param>
+      50      /// <param name="waiter">The employee serving it.</param>
+      51 -    /// <param name="completedVisits">The customer's Completed 
+         -reservations at the reservation's restaurant                   
+      52 -    /// (see <see cref="OrderRules.LoyaltyVisitsOf"/>).</param>
+      51 +    /// <param name="completedVisits">The customer's visits at 
+         +the reservation's restaurant that were completed by            
+      52 +    /// closing their order (see <see cref="OrderRules.LoyaltyV
+         +isitsOf"/>).</param>                                           
+      53      /// <param name="clock">Source of "now".</param>
+      54      public static Order Create(Reservation reservation, Employe
+          e waiter, int completedVisits, TimeProvider clock)
+      55      {
+
+● Update(src\Reservations.Api\Contracts\OrderContracts.cs)
+  ⎿  Added 1 line, removed 1 line
+      44  /// <param name="ClosedAt">When the order was closed, or null w
+          hile it is open.</param>
+      45  /// <param name="Items">The order's lines.</param>
+      46  /// <param name="Subtotal">Sum of the line totals.</param>
+      47 -/// <param name="DiscountPercent">Loyalty discount: 10 once the
+         - customer has 5 completed visits at the restaurant, otherwise 0
+         -.</param>                                                      
+      47 +/// <param name="DiscountPercent">Loyalty discount: 10 once the
+         + customer has 5 visits at the restaurant completed by closing a
+         +n order, otherwise 0.</param>                                  
+      48  /// <param name="DiscountAmount">The discount in UAH, rounded t
+          o kopecks.</param>
+      49  /// <param name="Total">Subtotal minus the discount.</param>
+      50  public sealed record OrderResponse(
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 2 lines, removed 2 lines
+      20      /// the reservation, the employee must be a waiter (not a m
+          anager) of the reservation's restaurant, and the
+      21      /// reservation may not already have an order (409 if a con
+          current request opened one first, or changed the
+      22      /// reservation, e.g. cancelled it, while the order was bei
+          ng opened).
+      23 -    /// A customer with 5 or more completed visits at this rest
+         -aurant gets a 10% discount, fixed when the order               
+      24 -    /// is opened.                                             
+      23 +    /// A customer with 5 or more visits at this restaurant com
+         +pleted by closing an order gets a 10% discount,                
+      24 +    /// fixed when the order is opened. Visits completed by han
+         +d, without an order, don't count.                              
+      25      /// </remarks>
+      26      /// <param name="reservationId">The reservation to serve.</
+          param>
+      27      /// <param name="request">The serving waiter.</param>
+
+● Update(src\Reservations.Infrastructure\Persistence\Configurations\ReservationC
+        onfiguration.cs)
+  ⎿  Added 1 line, removed 1 line
+      36          builder.HasIndex(r => new { r.RestaurantId, r.StartsAt
+          });
+      37          // Overlap check and availability search: a table's boo
+          kings around a time.
+      38          builder.HasIndex(r => new { r.TableId, r.StartsAt });
+      39 -        // Loyalty discount: a customer's Completed visits at o
+         -ne restaurant.                                                 
+      39 +        // Loyalty discount: a customer's Completed visits at o
+         +ne restaurant (has_order is checked on the few rows found).    
+      40          builder.HasIndex(r => new { r.CustomerId, r.RestaurantI
+          d, r.Status });
+      41      }
+      42  }
+
+● Update(web\src\features\order\OrderSection.tsx)
+  ⎿  Added 1 line, removed 1 line
+      137              Loyalty discount {formatPercent(order.discountPerc
+           ent)}
+      138            </Badge>
+      139            <Text size="sm" c="dimmed">
+      140 -            The customer has 5 or more completed visits here. 
+          -The discount was fixed when the order was opened.             
+      140 +            The customer has 5 or more completed visits with a
+          +n order here. The discount was fixed when the order was opened
+          +.                                                             
+      141            </Text>
+      142          </Group>
+      143        )}
+
+● Next the domain test. I'll add a WithHasOrder helper next to WithStatus, mark
+  the 4 counted visits as order-closed, and add visits completed by hand that
+  must not count.
+
+● Update(tests\Reservations.Domain.Tests\ReservationTestData.cs)
+  ⎿  Added 7 lines
+      37          return reservation;
+      38      }
+      39 
+      40 +    /// <summary>Forces <see cref="Reservation.HasOrder"/>, e.g
+         +. for a Completed visit whose order was closed.</summary>      
+      41 +    public static Reservation WithHasOrder(this Reservation res
+         +ervation, bool hasOrder = true)                                
+      42 +    {                                                          
+      43 +        typeof(Reservation).GetProperty(nameof(Reservation.HasO
+         +rder))!.SetValue(reservation, hasOrder);                       
+      44 +        return reservation;                                    
+      45 +    }                                                          
+      46 +                                                               
+      47      /// <summary>Gives a reservation the id the database would 
+          assign.</summary>
+      48      public static Reservation WithId(this Reservation reservati
+          on, int id)
+      49      {
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(tests\Reservations.Domain.Tests\OrderCreateTests.cs)
+  ⎿  Added 10 lines, removed 8 lines
+      126      }
+      127 
+      128      [Fact]
+      129 -    public void LoyaltyVisits_CountOnlyTheCustomersCompletedVi
+          -sitsAtTheSameRestaurant()                                     
+      129 +    public void LoyaltyVisits_CountOnlyTheCustomersVisitsAtThe
+          +SameRestaurantCompletedByClosingAnOrder()                     
+      130      {
+      131          var clock = Clock();
+      132          var here = Table();
+      133          var elsewhere = Entities.Table.Create(restaurantId: 2,
+            number: 1, seats: 4);
+      134 -        Reservation Visit(Table table, int day, ReservationSta
+          -tus status) =>                                                
+      135 -            Book(Tomorrow(12).AddDays(day), table: table, cloc
+          -k: clock).WithStatus(status);                                 
+      134 +        Reservation Visit(Table table, int day, ReservationSta
+          +tus status, bool hasOrder = true) =>                          
+      135 +            Book(Tomorrow(12).AddDays(day), table: table, cloc
+          +k: clock).WithStatus(status).WithHasOrder(hasOrder);          
+      136 
+      137          var history = new List<Reservation>();
+      138          for (var day = 0; day < 4; day++)
+      139 -            history.Add(Visit(here, day, ReservationStatus.Com
+          -pleted));      // 4 visits here                               
+      139 +            history.Add(Visit(here, day, ReservationStatus.Com
+          +pleted));      // 4 paid visits here                          
+      140 +        for (var day = 4; day < 7; day++)                     
+      141 +            history.Add(Visit(here, day, ReservationStatus.Com
+          +pleted, hasOrder: false)); // completed by hand               
+      142          for (var day = 0; day < 3; day++)
+      143              history.Add(Visit(elsewhere, day, ReservationStatu
+           s.Completed)); // visits at another restaurant
+      142 -        history.Add(Visit(here, 10, ReservationStatus.Cancelle
+          -d));                                                          
+      143 -        history.Add(Visit(here, 11, ReservationStatus.NoShow))
+          -;                                                             
+      144 -        history.Add(Visit(here, 12, ReservationStatus.Confirme
+          -d));                                                          
+      144 +        history.Add(Visit(here, 10, ReservationStatus.Cancelle
+          +d, hasOrder: false));                                         
+      145 +        history.Add(Visit(here, 11, ReservationStatus.NoShow, 
+          +hasOrder: false));                                            
+      146 +        history.Add(Visit(here, 12, ReservationStatus.Confirme
+          +d));          // its order is still open                      
+      147          var otherCustomer = Reservation.Create(
+      148              customerId: 2, here, AlwaysOpen(), Tomorrow(12).Ad
+           dDays(13), ReservationRules.DefaultDuration,
+      147 -            2, [], clock).WithStatus(ReservationStatus.Complet
+          -ed);                                                          
+      149 +            2, [], clock).WithStatus(ReservationStatus.Complet
+          +ed).WithHasOrder();                                           
+      150          history.Add(otherCustomer);
+      151 
+      152          var count = history.AsQueryable().Count(OrderRules.Loy
+           altyVisitsOf(customerId: 1, restaurantId: RestaurantId));
+
+● I'm also updating the plan's acceptance line and the schema.d.ts comments;
+  since regenerating needs a running API, I'm patching those two comment lines
+  by hand. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Python isn't installed, so I'll use the Edit tool instead.
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(web\src\api\schema.d.ts)
+  ⎿  Added 2 lines, removed 2 lines
+      831           * @description Returns 422 when a business rule is br
+           oken: the reservation must be Confirmed, today must be the day
+            of
+      832           *     the reservation, the employee must be a waiter
+           (not a manager) of the reservation's restaurant, and the
+      833           *     reservation may not already have an order (409
+           if a concurrent request opened one first).
+      834 -         *     A customer with 5 or more completed visits at t
+          -his restaurant gets a 10% discount, fixed when the order      
+      835 -         *     is opened.                                     
+      834 +         *     A customer with 5 or more visits at this restau
+          +rant completed by closing an order gets a 10% discount,       
+      835 +         *     fixed when the order is opened. Visits complete
+          +d by hand, without an order, don't count.                     
+      836           */
+      837          post: {
+      838              parameters: {
+
+● Update(web\src\api\schema.d.ts)
+  ⎿  Added 1 line, removed 1 line
+      2768              subtotal: number;
+      2769              /**
+      2770               * Format: double
+      2771 -             * @description Loyalty discount: 10 once the cus
+           -tomer has 5 completed visits at the restaurant, otherwise 0. 
+      2771 +             * @description Loyalty discount: 10 once the cus
+           +tomer has 5 visits at the restaurant completed by closing an 
+           +order, otherwise 0.                                          
+      2772               */
+      2773              discountPercent: number;
+      2774              /**
+
+● Update(plans\restaurant-chain-reservations-api.md)  ⎿  Added 1 line
+      173  - [x] A manager, or a waiter from another restaurant, returns
+           422
+      174  - [x] A second order for the same reservation returns 409 or 4
+           22
+      175  - [x] A customer with 5 or more completed visits at that resta
+           urant gets 10%, and visits at other restaurants don't count
+      176 +- [x] Only visits completed by closing an order count; a visit
+          + completed by hand (no order) doesn't                         
+      177  - [x] Unit tests: rule 6 (not confirmed, previous day, next da
+           y, same day, wrong waiter) and rule 10 (4 gives no discount, 5
+            gives 10%, another restaurant doesn't count)
+      178 
+      179  ---
+
+● Now I'll build and run the domain tests and the order UI tests.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I fixed item 3. Now only a visit that ends by closing its order counts toward
+  the 5 visits for the 10% discount. A reservation marked complete through POST 
+  /reservations/{id}/complete (no order) no longer counts.
+
+  The fix. OrderRules.LoyaltyVisitsOf now also requires r.HasOrder. On a
+  Completed reservation, that flag means its order was closed:
+  - Completing a reservation by hand is only allowed when it has no order.
+  - Closing an order leaves the flag set, and a closed order can't be deleted.
+
+  So the count still reads only the reservations table, using the existing
+  (CustomerId, RestaurantId, Status) index, with no join to orders. No migration
+  is needed: the HasOrder migration already backfilled the flag from the orders
+  table, and seed.sql checks that the flag matches.
+
+  Test. The loyalty test in OrderCreateTests.cs now includes 3 visits completed
+  by hand. The customer has 4 visits with an order plus those 3, and the
+  expected count is 4 with no discount. Under the old rule it would have counted
+  7 and given 10%, so the test catches a regression. I added a small
+  WithHasOrder helper in ReservationTestData.cs.
+
+  Wording. I updated every text that described the rule: the domain and
+  controller comments, the OrderResponse docs, the web discount note and the
+  plan checklist.
+
+  Results:
+  - All 222 domain tests pass, and the 14 tests in OrderSection.test.tsx pass.
+  - I didn't run the API tests. The code change there is only in comments, and
+    those tests skip themselves when Postgres isn't running.
+  - schema.d.ts was already behind the API before this change, so I edited its
+    two comments by hand. Run npm run generate:api with the API running to bring
+    the whole file up to date.
+
+  One side effect: existing customers whose visits were completed by hand now
+  count fewer visits, so some may lose the discount. Orders already open keep
+  the discount they got when they were opened. Nothing is committed yet.
+
+✻ Brewed for 1m 32s · done 5:03 PM
+
+❯ commit                                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed the loyalty fix as 283a31e on web-ui-phase-8. The commit has the
+  10 files changed for the fix and nothing else.
+
+  I didn't push it. I also left your untracked files out of the commit: the two
+  2026-12-14-NEED FIX notes and DECISIONS.md.
+
+✻ Sautéed for 5s · done 5:03 PM

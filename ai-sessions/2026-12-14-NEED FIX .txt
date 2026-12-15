@@ -1,0 +1,122 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ check project in this folder, and tell me about key decisions, and what can   
+  be done differently                                                           
+
+  Searched for 1 pattern, read 14 files, ran 1 shell command (ctrl+o to expand)
+
+● I'm partway through reading the code: the domain, controllers and persistence
+  are done. Next I'm checking auth, the web client and the earlier review notes.
+
+  Searched for 2 patterns, read 1 file (ctrl+o to expand)
+
+● I went through the backend (Domain, Infrastructure, Api), the plans and PRDs,
+  the tests and the web client's lib layer. Here's what I found.
+
+  Key decisions
+
+  Architecture
+  - Three layers: Domain, Infrastructure, Api. The domain has no EF or ASP.NET
+    dependencies. Business rules live on the entities themselves
+    (Reservation.Create, Order.AddItem, Order.Close) and in ReservationRules /
+    OrderRules, so they can be unit-tested without a database. This is the
+    strongest part of the design.
+  - Controllers use AppDbContext directly. There is no service or repository
+    layer. A controller loads what the domain needs (nearby bookings, the visit
+    count), calls the domain method and saves.
+  - Errors are typed exceptions. BusinessRuleException becomes 422,
+    NotFoundException 404, and Postgres unique, foreign-key and exclusion
+    violations plus concurrency conflicts become 409. One GlobalExceptionHandler
+    turns them all into ProblemDetails.
+
+  Data and correctness
+  - Overlapping bookings are checked twice. The domain checks first, then a
+    Postgres EXCLUDE USING gist constraint with the 15-minute buffer backs it
+    up. That second check is what makes simultaneous bookings safe.
+  - Two orders can't overwrite each other. Order uses optimistic concurrency on
+    Postgres xmin, and SaveOrderAsync always marks the order row as modified so
+    that changes to its lines are checked too.
+  - Prices and discounts are fixed when set. The price is copied into
+    OrderItem.UnitPrice. The discount is decided once, when the order is opened,
+    and stored. Subtotal and total are stored too, not computed on read.
+  - Time is stored as Kyiv wall-clock time (timestamp without time zone) for one
+    assumed time zone. "Now" comes from an injected TimeProvider. Overnight
+    opening hours are handled on both the server and the client.
+  - RestaurantId is copied onto reservations and orders so filters and reports
+    need fewer joins. Every foreign key is Restrict, so deleting something still
+    referenced returns 409.
+
+  Operations and frontend
+  - Migrations run in a separate --migrate-only step. The seed is a plain SQL
+    script that generates rows inside the database (300k reservations in about
+    30 seconds) and is repeatable thanks to setseed. Each environment has its
+    own database, and the API refuses to start without a connection string.
+  - The web client's TypeScript types are generated from the OpenAPI spec, so a
+    breaking API change fails npm run build. The browser only calls /api on its
+    own origin through a proxy, so the API needs no CORS.
+
+  What could be done differently
+
+  Correctness gaps (worth fixing)
+  1. Reservation has no concurrency token, only Order does.
+     OrdersController.Create reads the reservation without tracking, checks that
+     it is Confirmed and inserts an order. At the same moment, Cancel can check
+     that no order exists and save Cancelled. Both succeed, leaving a cancelled
+     reservation with an open order. Confirm and Cancel racing each other is
+     simply last-write-wins. Adding the same xmin token to Reservation, and
+     saving the reservation row when an order is opened, would fix it.
+  2. The "has an order" rule lives in the controller (EnsureNoOrderAsync), not
+     in the domain. It's the only reservation lifecycle rule the domain tests
+     can't cover, and it's part of why the race above exists.
+  3. Loyalty counts can be inflated. POST /reservations/{id}/complete (a visit
+     with no order) counts toward the 5 visits for the discount. Counting closed
+     orders instead would make the discount harder to game.
+  4. Opening an order uses the calendar day. Rule 6 compares the calendar date
+     of StartsAt. For a restaurant open past midnight, a 00:30 booking belongs
+     to the previous evening's opening (that's how the UI's openingDayOf treats
+     it), but staff can't open its order until after midnight. This is a small
+     mismatch between the frontend and backend models.
+
+  Design trade-offs to reconsider
+  5. Wall-clock timestamps. They're simple, but daylight-saving transitions make
+  some times ambiguous or nonexistent: a booking that spans the October change
+  lasts an hour longer in real time. They also rule out a second time zone.
+  Storing timestamptz and converting at the edges is the more durable choice.
+  6. Business rules are written twice. web/src/lib/reservationRules.ts,
+  orderRules.ts and time.ts copy the server's constants and logic: the 30-day
+  window, duration limits and opening-hours maths. That gives good UX but will
+  drift. A small /meta/rules endpoint, or generating the constants from the API,
+  would reduce the copying.
+  7. There's no application layer. LoadActiveBookingsNearAsync is duplicated in
+  ReservationsController and AvailabilityController, and controllers coordinate
+  several queries plus domain calls. Thin handlers or services would make that
+  coordination testable, and the controllers would only deal with HTTP.
+  8. Paging uses offset plus COUNT(*). That's fine at 300k rows, but keyset
+  paging on (starts_at, id) scales better for deep pages.
+  9. Deleting a reservation removes it from history. Soft delete, or allowing
+  deletion only for Created reservations, would keep the audit trail.
+
+  Missing for anything beyond a study project
+  10. There's no authentication or authorization at all, and Swagger "Try it
+  out" is open in Staging. Even a simple role split (manager vs. waiter) would
+  matter here.
+  11. API tests are silently skipped when Postgres isn't running. With no CI
+  configured (there's no .github/), a green dotnet test can mean those tests
+  never ran. Testcontainers, or failing instead of skipping in CI, would fix
+  that.
+  12. Other gaps: no health endpoints, no rate limiting, one opening-hours pair
+  for every day (no weekly schedule or holidays), and the seed SQL is coupled by
+  hand to the EF schema.
+
+  Separately, the untracked file • DECISIONS.md is empty, and its name starts
+  with a bullet character, which is awkward in shells and links. If that's where
+  you want this, I can write these decisions as short decision records into a
+  properly named DECISIONS.md. I can also fix item 1, which is the most concrete
+  bug.
+
+✻ Worked for 1m 2s · done 4:09 PM
+
+※ recap: I reviewed your restaurant reservations project and listed its key decisions and possible improvements. Next step is your call: I can write them into a DECISIONS.md file, or fix the race where a reservation can be cancelled while an order is being opened for it. (turn off recaps in /config)

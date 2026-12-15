@@ -1,0 +1,695 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @"2026-12-14-NEED FIX .txt"                                                   
+  Opening an order uses the calendar day. Rule 6 compares the calendar date     
+       of StartsAt. For a restaurant open past midnight, a 00:30 booking        
+  belongs                                                                       
+       to the previous evening's opening (that's how the UI's openingDayOf      
+  treats                                                                        
+       it), but staff can't open its order until after midnight. This is a      
+  small                                                                         
+       mismatch between the frontend and backend models.                        
+  ⎿  Read 2026-12-14-NEED FIX .txt (122 lines)
+
+  Searched for 4 patterns, read 8 files (ctrl+o to expand)
+
+● I'm adding a business-day helper on Restaurant so rule 6 compares opening days
+  instead of calendar dates. First I'm checking whether the web UI has its own
+  copy of that check.
+
+  Searched for 1 pattern, read 3 files (ctrl+o to expand)
+
+● The frontend mirrors the calendar-day rule too, so I'll change both sides
+  together. Next I'm checking how the UI gets a restaurant's opening hours.
+
+  Searched for 2 patterns, read 2 files (ctrl+o to expand)
+
+● Both sides use the calendar date, so I'm unifying them under an "opening day"
+  rule that matches how openingDayOf handles bookings, and then rule 6 will
+  compare those opening days. · summary
+
+● Update(src\Reservations.Domain\Entities\Restaurant.cs)
+  ⎿  Added 15 lines
+      49          return false;
+      50      }
+      51 
+      52 +    /// <summary>                                              
+      53 +    /// The opening day a moment belongs to. For a restaurant t
+         +hat closes after midnight (but not around the                  
+      54 +    /// clock), the small hours before closing belong to the ev
+         +ening before: with 18:00–02:00, 01:00 on the 11th              
+      55 +    /// is the 10th's opening. Every other moment, closed hours
+         + included, belongs to its own calendar date.                   
+      56 +    /// The web client's <c>openingDayOf</c> uses the same rule
+         +.                                                              
+      57 +    /// </summary>                                             
+      58 +    public DateOnly OpeningDayOf(DateTime moment)              
+      59 +    {                                                          
+      60 +        var date = DateOnly.FromDateTime(moment);              
+      61 +        var aroundTheClock = OpeningDuration >= TimeSpan.FromDa
+         +ys(1);                                                         
+      62 +        return ClosesAfterMidnight && !aroundTheClock && TimeOn
+         +ly.FromDateTime(moment) < CloseTime                            
+      63 +            ? date.AddDays(-1)                                 
+      64 +            : date;                                            
+      65 +    }                                                          
+      66 +                                                               
+      67      private Restaurant() { } // EF Core
+      68 
+      69      public static Restaurant Create(string name, string address
+          , TimeOnly openTime, TimeOnly closeTime)
+
+● Update(src\Reservations.Domain\Rules\OrderRules.cs)
+  ⎿  Added 10 lines, removed 5 lines
+      17      public const decimal LoyaltyDiscountPercent = 10.00m;
+      18 
+      19      /// <summary>
+      20 -    /// Rule 6: an order can be opened only for a Confirmed res
+         -ervation, and only on the day the reservation                  
+      21 -    /// starts (Europe/Kyiv, from <paramref name="clock"/>).   
+      20 +    /// Rule 6: an order can be opened only for a Confirmed res
+         +ervation, and only on the restaurant's opening day             
+      21 +    /// the reservation starts in (Europe/Kyiv, from <paramref 
+         +name="clock"/>). Days are opening days, not calendar           
+      22 +    /// days (see <see cref="Restaurant.OpeningDayOf"/>): at a 
+         +restaurant open 18:00–02:00, a 00:30 booking on the            
+      23 +    /// 11th belongs to the 10th's evening, so its order can be
+         + opened from 00:00 on the 10th until 02:00 on the 11th.        
+      24      /// </summary>
+      23 -    public static void EnsureReservationCanBeServed(Reservation
+         - reservation, TimeProvider clock)                              
+      25 +    /// <param name="reservation">The reservation being served.
+         +</param>                                                       
+      26 +    /// <param name="restaurant">The reservation's restaurant, 
+         +for its opening hours.</param>                                 
+      27 +    /// <param name="clock">Source of "now".</param>           
+      28 +    public static void EnsureReservationCanBeServed(Reservation
+         + reservation, Restaurant restaurant, TimeProvider clock)       
+      29      {
+      30          if (reservation.Status != ReservationStatus.Confirmed)
+      31              throw new BusinessRuleException(
+      32                  $"An order can be opened only for a Confirmed r
+          eservation; this one is {reservation.Status}.");
+      33 
+      29 -        var today = DateOnly.FromDateTime(ChainTime.Now(clock))
+         -;                                                              
+      30 -        var visitDay = DateOnly.FromDateTime(reservation.Starts
+         -At);                                                           
+      34 +        var today = restaurant.OpeningDayOf(ChainTime.Now(clock
+         +));                                                            
+      35 +        var visitDay = restaurant.OpeningDayOf(reservation.Star
+         +tsAt);                                                         
+      36          if (today != visitDay)
+      37              throw new BusinessRuleException(
+      38                  $"An order can be opened only on the day of the
+           reservation ({visitDay:yyyy-MM-dd}); today is {today:yyyy-MM-d
+          d}.");
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 4 lines, removed 2 lines
+      47      /// The reservation is marked as having an order: save it t
+          ogether with the new order.
+      48      /// </summary>
+      49      /// <param name="reservation">The reservation being served.
+          </param>
+      50 +    /// <param name="restaurant">The reservation's restaurant; 
+         +its opening hours decide which day is "today".</param>         
+      51      /// <param name="waiter">The employee serving it.</param>
+      52      /// <param name="completedVisits">The customer's visits at 
+          the reservation's restaurant that were completed by
+      53      /// closing their order (see <see cref="OrderRules.LoyaltyV
+          isitsOf"/>).</param>
+      54      /// <param name="clock">Source of "now".</param>
+      54 -    public static Order Create(Reservation reservation, Employe
+         -e waiter, int completedVisits, TimeProvider clock)             
+      55 +    public static Order Create(                                
+      56 +        Reservation reservation, Restaurant restaurant, Employe
+         +e waiter, int completedVisits, TimeProvider clock)             
+      57      {
+      56 -        OrderRules.EnsureReservationCanBeServed(reservation, cl
+         -ock);                                                          
+      58 +        OrderRules.EnsureReservationCanBeServed(reservation, re
+         +staurant, clock);                                              
+      59          OrderRules.EnsureWaiterCanServe(waiter, reservation.Res
+          taurantId);
+      60 
+      61          var order = new Order
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Couldn't edit file
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 1 line, removed 1 line
+      45          var completedVisits = await db.Reservations
+      46              .CountAsync(OrderRules.LoyaltyVisitsOf(reservation.
+          CustomerId, reservation.RestaurantId), ct);
+      47 
+      48 -        var order = Order.Create(reservation, waiter, completed
+         -Visits, clock);                                                
+      48 +        var order = Order.Create(reservation, restaurant, waite
+         +r, completedVisits, clock);                                    
+      49          db.Orders.Add(order);
+      50          // Order.Create set reservation.HasOrder, so the reserv
+          ation row is updated in the same transaction and its
+      51          // xmin is checked: if it was cancelled, edited or othe
+          rwise changed since it was read, nothing is saved and
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 2 lines, removed 1 line
+      17      /// <summary>Opens an order for a reservation, served by a 
+          waiter.</summary>
+      18      /// <remarks>
+      19      /// Returns 422 when a business rule is broken: the reserva
+          tion must be Confirmed, today must be the day of
+      20 -    /// the reservation, the employee must be a waiter (not a m
+         -anager) of the reservation's restaurant, and the               
+      20 +    /// the reservation (the restaurant's opening day: past mid
+         +night, until closing, still counts as the evening              
+      21 +    /// before), the employee must be a waiter (not a manager) 
+         +of the reservation's restaurant, and the                       
+      22      /// reservation may not already have an order (409 if a con
+          current request opened one first, or changed the
+      23      /// reservation, e.g. cancelled it, while the order was bei
+          ng opened).
+      24      /// A customer with 5 or more visits at this restaurant com
+          pleted by closing an order gets a 10% discount,
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 1 line
+      39          // Tracked, so its xmin is checked when the order is sa
+          ved (see below).
+      40          var reservation = await db.Reservations.FirstOrDefaultA
+          sync(r => r.Id == reservationId, ct)
+      41                            ?? throw new NotFoundException(nameof
+          (Reservation), reservationId);
+      42 +        var restaurant = await db.Restaurants.AsNoTracking().Fi
+         +rstAsync(r => r.Id == reservation.RestaurantId, ct);           
+      43          var waiterId = request.WaiterId!.Value;
+      44          var waiter = await db.Employees.AsNoTracking().FirstOrD
+          efaultAsync(e => e.Id == waiterId, ct)
+      45                       ?? throw new NotFoundException(nameof(Empl
+          oyee), waiterId);
+
+● Now I'm updating the test call sites to the new Order.Create signature.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Bash(cd "C:/Programs/study/Restaurant Chain
+      Reservations.API/tests/Reservations.Domain.Tests" && grep -L "using static
+      Reservations.Domain.Tests.ReservationTestData"…)
+  ⎿  OrderCloseTests.cs:2
+     OrderCreateTests.cs:9
+     OrderItemTests.cs:1
+     … +22 lines (ctrl+o to expand)
+  ⎿  Updated tests\Reservations.Domain.Tests\OrderCloseTests.cs +2 -2
+      23          var reservation = Book(Tomorrow(19), clock: clock).With
+          Id(42);
+      24          reservation.Confirm(clock);
+      25          clock.SetUtcNow(clock.GetUtcNow().AddDays(1));
+      26 -        var order = Order.Create(reservation, Waiter(7), comple
+         -tedVisits: 0, clock);                                          
+      26 +        var order = Order.Create(reservation, AlwaysOpen(), Wai
+         +ter(7), completedVisits: 0, clock);                            
+      27          return new Visit(order, reservation, clock);
+      28      }
+      29 
+     ...
+      125 
+      126          Assert.False(reservation.HasOrder);
+      127          Assert.Equal(ReservationStatus.Confirmed, reservation.
+           Status);
+      128 -        var again = Order.Create(reservation, Waiter(8), compl
+          -etedVisits: 0, clock);                                        
+      128 +        var again = Order.Create(reservation, AlwaysOpen(), Wa
+          +iter(8), completedVisits: 0, clock);                          
+      129          Assert.Equal(OrderStatus.Open, again.Status);
+      130      }
+      131 
+  ⎿  Updated tests\Reservations.Domain.Tests\OrderCreateTests.cs +8 -8
+      33      {
+      34          var (reservation, clock) = ConfirmedVisitToday();
+      35 
+      36 -        var order = Order.Create(reservation, Waiter(), complet
+         -edVisits: 0, clock);                                           
+      36 +        var order = Order.Create(reservation, AlwaysOpen(), Wai
+         +ter(), completedVisits: 0, clock);                             
+      37 
+      38          Assert.Equal(OrderStatus.Open, order.Status);
+      39          Assert.Equal(42, order.ReservationId);
+     ...
+      54      {
+      55          var (reservation, clock) = ConfirmedVisitToday(nowHour)
+          ;
+      56 
+      57 -        var order = Order.Create(reservation, Waiter(), 0, cloc
+         -k);                                                            
+      57 +        var order = Order.Create(reservation, AlwaysOpen(), Wai
+         +ter(), 0, clock);                                              
+      58 
+      59          Assert.Equal(OrderStatus.Open, order.Status);
+      60      }
+     ...
+      64      {
+      65          var (reservation, clock) = ConfirmedVisitToday(nowHour:
+           -1); // 23:00 the day before
+      66 
+      67 -        var ex = Assert.Throws<BusinessRuleException>(() => Ord
+         -er.Create(reservation, Waiter(), 0, clock));                   
+      67 +        var ex = Assert.Throws<BusinessRuleException>(() => Ord
+         +er.Create(reservation, AlwaysOpen(), Waiter(), 0, clock));     
+      68          Assert.Contains("day of the reservation", ex.Message);
+      69      }
+      70 
+     ...
+      73      {
+      74          var (reservation, clock) = ConfirmedVisitToday(nowHour:
+           24); // 00:00 the day after
+      75 
+      76 -        var ex = Assert.Throws<BusinessRuleException>(() => Ord
+         -er.Create(reservation, Waiter(), 0, clock));                   
+      76 +        var ex = Assert.Throws<BusinessRuleException>(() => Ord
+         +er.Create(reservation, AlwaysOpen(), Waiter(), 0, clock));     
+      77          Assert.Contains("day of the reservation", ex.Message);
+      78      }
+      79 
+     ...
+      87          var (reservation, clock) = ConfirmedVisitToday();
+      88          reservation.WithStatus(status);
+      89 
+      90 -        var ex = Assert.Throws<BusinessRuleException>(() => Ord
+         -er.Create(reservation, Waiter(), 0, clock));                   
+      90 +        var ex = Assert.Throws<BusinessRuleException>(() => Ord
+         +er.Create(reservation, AlwaysOpen(), Waiter(), 0, clock));     
+      91          Assert.Contains(status.ToString(), ex.Message);
+      92      }
+      93 
+     … +24 lines (ctrl+o to expand)
+  ⎿  Updated tests\Reservations.Domain.Tests\OrderItemTests.cs +1 -1
+      22          reservation.Confirm(clock);
+      23          clock.SetUtcNow(clock.GetUtcNow().AddDays(1)); // tomor
+          row at 12:00, the visit day
+      24          var waiter = Employee.Create("Olena Koval", RestaurantI
+          d, EmployeePosition.Waiter).WithId(7);
+      25 -        return Order.Create(reservation, waiter, completedVisit
+         -s, clock);                                                     
+      25 +        return Order.Create(reservation, AlwaysOpen(), waiter, 
+         +completedVisits, clock);                                       
+      26      }
+      27 
+      28      private static MenuItem Dish(int id, decimal price, int res
+          taurantId = RestaurantId, bool isAvailable = true) =>
+  ⎿  Updated tests\Reservations.Domain.Tests\ReservationWithOrderTests.cs
+     +2 -2
+      25          var reservation = Book(Tomorrow(19), clock: clock).With
+          Id(42);
+      26          reservation.Confirm(clock);
+      27          clock.SetUtcNow(clock.GetUtcNow().AddDays(1));
+      28 -        var order = Order.Create(reservation, Waiter(), complet
+         -edVisits: 0, clock);                                           
+      28 +        var order = Order.Create(reservation, AlwaysOpen(), Wai
+         +ter(), completedVisits: 0, clock);                             
+      29          return (reservation, order, clock);
+      30      }
+      31 
+     ...
+      51                  reservation.Complete();
+      52                  break;
+      53              case Action.OpenAnotherOrder:
+      54 -                Order.Create(reservation, Waiter(), completedVi
+         -sits: 0, clock);                                               
+      54 +                Order.Create(reservation, AlwaysOpen(), Waiter(
+         +), completedVisits: 0, clock);                                 
+      55                  break;
+      56          }
+      57      }
+  ⎿  (files that changed while this command ran, by the command or by 
+     another process; a convenience view, not a review or audit of the 
+     command)
+
+● Update(tests\Reservations.Api.Tests\ReservationConcurrencyTests.cs)
+  ⎿  Added 2 lines, removed 1 line
+      50          using var scope = api.Services.CreateScope();
+      51          var stale = scope.ServiceProvider.GetRequiredService<Ap
+          pDbContext>();
+      52          var reservation = await stale.Reservations.FirstAsync(r
+           => r.Id == booking.ReservationId, Ct);
+      53 +        var restaurant = await stale.Restaurants.AsNoTracking()
+         +.FirstAsync(r => r.Id == reservation.RestaurantId, Ct);        
+      54          var waiter = await stale.Employees.AsNoTracking().First
+          Async(e => e.Id == waiterId, Ct);
+      54 -        var order = Order.Create(reservation, waiter, completed
+         -Visits: 0, api.Clock);                                         
+      55 +        var order = Order.Create(reservation, restaurant, waite
+         +r, completedVisits: 0, api.Clock);                             
+      56 
+      57          // ...then the reservation is cancelled...
+      58          await PostAsync(client, $"/reservations/{booking.Reserv
+          ationId}/cancel");
+
+● Now I'm adding tests for the after-midnight case and for OpeningDayOf itself.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Update(tests\Reservations.Domain.Tests\RestaurantTests.cs)
+  ⎿  Added 23 lines
+      66              Restaurant.Create("Name", address, new TimeOnly(10,
+           0), new TimeOnly(22, 0)));
+      67      }
+      68 
+      69 +    [Theory]                                                   
+      70 +    // Overnight 18:00–02:00: the small hours before closing be
+         +long to the evening before.                                    
+      71 +    [InlineData("18:00", "02:00", "2026-12-11T00:00", "2026-12-
+         +10")]                                                          
+      72 +    [InlineData("18:00", "02:00", "2026-12-11T01:59", "2026-12-
+         +10")]                                                          
+      73 +    [InlineData("18:00", "02:00", "2026-12-11T02:00", "2026-12-
+         +11")] // closed: a new day                                     
+      74 +    [InlineData("18:00", "02:00", "2026-12-11T10:00", "2026-12-
+         +11")]                                                          
+      75 +    [InlineData("18:00", "02:00", "2026-12-10T23:59", "2026-12-
+         +10")]                                                          
+      76 +    [InlineData("18:00", "02:00", "2027-01-01T00:30", "2026-12-
+         +31")]                                                          
+      77 +    // Closing at midnight, daytime hours and around the clock:
+         + always the calendar date.                                     
+      78 +    [InlineData("12:00", "00:00", "2026-12-11T00:00", "2026-12-
+         +11")]                                                          
+      79 +    [InlineData("10:00", "22:00", "2026-12-11T01:00", "2026-12-
+         +11")]                                                          
+      80 +    [InlineData("10:00", "22:00", "2026-12-11T23:00", "2026-12-
+         +11")]                                                          
+      81 +    [InlineData("09:00", "09:00", "2026-12-11T01:00", "2026-12-
+         +11")]                                                          
+      82 +    public void OpeningDayOf_AssignsAfterMidnightHoursToTheEven
+         +ingBefore(                                                     
+      83 +        string open, string close, string moment, string expect
+         +ed)                                                            
+      84 +    {                                                          
+      85 +        var restaurant = Create(open, close);                  
+      86 +                                                               
+      87 +        var day = restaurant.OpeningDayOf(DateTime.Parse(moment
+         +, CultureInfo.InvariantCulture));                              
+      88 +                                                               
+      89 +        Assert.Equal(DateOnly.Parse(expected, CultureInfo.Invar
+         +iantCulture), day);                                            
+      90 +    }                                                          
+      91 +                                                               
+      92      [Fact]
+      93      public void Update_TrimsTextAndReplacesHours()
+      94      {
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(tests\Reservations.Domain.Tests\OrderCreateTests.cs)
+  ⎿  Added 31 lines
+       77          Assert.Contains("day of the reservation", ex.Message);
+       78      }
+       79 
+       80 +    /// <summary>                                             
+       81 +    /// A restaurant open 18:00–02:00 and a Confirmed 00:30 bo
+          +oking on the 11th: it belongs to the evening that             
+       82 +    /// opens on the 10th, so its order can be opened on that 
+          +opening day (until closing at 02:00 on the 11th).             
+       83 +    /// </summary>                                            
+       84      [Theory]
+       85 +    [InlineData("2026-06-10T17:00", true)]  // the opening day
+          +, before opening                                              
+       86 +    [InlineData("2026-06-10T23:50", true)]  // the evening bef
+          +ore midnight: refused when calendar days were compared        
+       87 +    [InlineData("2026-06-11T00:30", true)]                    
+       88 +    [InlineData("2026-06-11T01:59", true)]                    
+       89 +    [InlineData("2026-06-11T02:00", false)] // closed: the eve
+          +ning is over                                                  
+       90 +    [InlineData("2026-06-11T12:00", false)]                   
+       91 +    [InlineData("2026-06-09T23:00", false)]                   
+       92 +    public void Create_AfterMidnightBookingAtAnOvernightRestau
+          +rant_UsesTheOpeningDay(string now, bool allowed)              
+       93 +    {                                                         
+       94 +        var restaurant = Restaurant(18, 2);                   
+       95 +        var reservation = Book(Tomorrow(0, 30), restaurant, du
+          +ration: TimeSpan.FromHours(1)).WithId(42);                    
+       96 +        reservation.Confirm(Clock());                         
+       97 +        var clock = new FakeTimeProvider(new DateTimeOffset(  
+       98 +            DateTime.Parse(now, System.Globalization.CultureIn
+          +fo.InvariantCulture), TimeSpan.FromHours(3))); // Kyiv summer 
+       99 +                                                              
+      100 +        if (allowed)                                          
+      101 +        {                                                     
+      102 +            Assert.Equal(OrderStatus.Open, Order.Create(reserv
+          +ation, restaurant, Waiter(), 0, clock).Status);               
+      103 +        }                                                     
+      104 +        else                                                  
+      105 +        {                                                     
+      106 +            var ex = Assert.Throws<BusinessRuleException>(() =
+          +> Order.Create(reservation, restaurant, Waiter(), 0, clock)); 
+      107 +            Assert.Contains("day of the reservation (2026-06-1
+          +0)", ex.Message);                                             
+      108 +        }                                                     
+      109 +    }                                                         
+      110 +                                                              
+      111 +    [Theory]                                                  
+      112      [InlineData(ReservationStatus.Created)]
+      113      [InlineData(ReservationStatus.Completed)]
+      114      [InlineData(ReservationStatus.Cancelled)]
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The domain side builds, and all 239 domain tests pass. Next is the web mirror:
+  openOrderBlocker will take the restaurant's hours.
+
+  Ran 1 shell command (ctrl+o to expand)
+● Now the frontend rule and its reason text:
+
+● Update(web\src\lib\reservationRules.ts)
+  ⎿  Added 21 lines, removed 7 lines
+       64  }
+       65 
+       66  /**
+       67 + * The opening day a moment belongs to, the same rule as the A
+          +PI's `Restaurant.OpeningDayOf`: at a restaurant               
+       68 + * that closes after midnight, the small hours before closing 
+          +count as the evening before. Without the hours                
+       69 + * (the restaurant isn't loaded yet), the calendar date; the s
+          +erver still has the final say.                                
+       70 + */                                                           
+       71 +export function openingDateOf(moment: LocalDateTime, hours: Op
+          +eningHours | undefined): IsoDate {                            
+       72 +  return hours ? openingDayOf(moment, hours).date : datePart(m
+          +oment);                                                       
+       73 +}                                                             
+       74 +                                                              
+       75 +/**                                                           
+       76   * Why an order can't be opened right now, or null when it can
+            (rule 6):
+       77   * - `hasOrder`: the reservation already has one.
+       78   * - `final`: the reservation is Completed, Cancelled or NoSho
+           w.
+       79   * - `notConfirmed`: it is still Created and must be confirmed
+            first.
+       71 - * - `beforeDay` / `afterDay`: today (Kyiv) is not the calenda
+          -r day the reservation starts on.                              
+       80 + * - `beforeDay` / `afterDay`: today (Kyiv) is not the restaur
+          +ant's opening day the reservation starts in                   
+       81 + *   (see {@link openingDateOf}).                             
+       82   */
+       83  export type OpenOrderBlocker = 'hasOrder' | 'final' | 'notConf
+           irmed' | 'beforeDay' | 'afterDay';
+       84 
+       75 -export function openOrderBlocker(r: ReservationFacts, now: Loc
+          -alDateTime): OpenOrderBlocker | null {                        
+       85 +export function openOrderBlocker(                             
+       86 +  r: ReservationFacts,                                        
+       87 +  now: LocalDateTime,                                         
+       88 +  hours?: OpeningHours,                                       
+       89 +): OpenOrderBlocker | null {                                  
+       90    if (r.orderId !== null) return 'hasOrder';
+       91    if (r.status === 'Created') return 'notConfirmed';
+       92    if (r.status !== 'Confirmed') return 'final';
+       79 -  const today = datePart(now);                                
+       80 -  const day = datePart(r.startsAt);                           
+       93 +  const today = openingDateOf(now, hours);                    
+       94 +  const day = openingDateOf(r.startsAt, hours);               
+       95    if (today < day) return 'beforeDay';
+       96    if (today > day) return 'afterDay';
+       97    return null;
+       98  }
+       99 
+       86 -/** Whether an order can be opened now: Confirmed, today (Kyiv
+          -) is its day, and no order yet. */                            
+       87 -export function canOpenOrder(r: ReservationFacts, now: LocalDa
+          -teTime): boolean {                                            
+       88 -  return openOrderBlocker(r, now) === null;                   
+      100 +/** Whether an order can be opened now: Confirmed, today (Kyiv
+          +) is its opening day, and no order yet. */                    
+      101 +export function canOpenOrder(r: ReservationFacts, now: LocalDa
+          +teTime, hours?: OpeningHours): boolean {                      
+      102 +  return openOrderBlocker(r, now, hours) === null;            
+      103  }
+
+● Update(web\src\lib\reservationRules.ts)
+  ⎿  Added 8 lines, removed 1 line
+      11   * "Before the start" means Kyiv now < startsAt; at exactly sta
+          rtsAt the reservation has started.
+      12   */
+      13  import type { ReservationStatus } from '../api/reservations';
+      14 -import { compareLocalDateTimes, datePart, type LocalDateTime } 
+         -from './time';                                                 
+      14 +import {                                                       
+      15 +  compareLocalDateTimes,                                       
+      16 +  datePart,                                                    
+      17 +  openingDayOf,                                                
+      18 +  type IsoDate,                                                
+      19 +  type LocalDateTime,                                          
+      20 +  type OpeningHours,                                           
+      21 +} from './time';                                               
+      22 
+      23  export type ReservationFacts = {
+      24    status: ReservationStatus;
+
+● Update(web\src\lib\reservationRules.ts)
+  ⎿  Added 2 lines, removed 1 line
+       6   * - Cancel: Created or Confirmed, before the start, without an
+           order.
+       7   * - No-show: Created or Confirmed, at or after the start, with
+          out an order.
+       8   * - Edit (table, start, duration, guests): Created or Confirme
+          d, before the start, without an order.
+       9 - * - Open an order: Confirmed, on the reservation's own Kyiv da
+         -y (before or after the start), without an order.               
+       9 + * - Open an order: Confirmed, on the reservation's opening day
+         + (before or after the start), without an order.                
+      10 + *   Past midnight, until closing, still counts as the evening 
+         +before.                                                        
+      11   *
+      12   * "Before the start" means Kyiv now < startsAt; at exactly sta
+          rtsAt the reservation has started.
+      13   */
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now OpenOrder reads the restaurant (already cached by the card page) and
+  passes its hours:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python here, so I'll make the edits directly.
+
+● Update(web\src\features\order\OpenOrder.tsx)
+  ⎿  Added 2 lines, removed 1 line
+      1  import { useState } from 'react';
+      2  import { Button, Group, Modal, Stack, Text } from '@mantine/core
+         ';
+      3 -import { useMutation, useQueryClient } from '@tanstack/react-que
+        -ry';                                                            
+      3 +import { useMutation, useQuery, useQueryClient } from '@tanstack
+        +/react-query';                                                  
+      4  import { openOrder } from '../../api/orders';
+      5 +import { getRestaurant } from '../../api/restaurants';          
+      6  import type { Reservation } from '../../api/reservations';
+      7  import { queryKeys } from '../../api/queryKeys';
+      8  import { isApiError } from '../../api/errors';
+
+● Update(web\src\features\order\OpenOrder.tsx)
+  ⎿  Added 2 lines, removed 2 lines
+       7  import { queryKeys } from '../../api/queryKeys';
+       8  import { isApiError } from '../../api/errors';
+       9  import { notifyError, notifySuccess } from '../../components/no
+          tifyError';
+      10 -import { openOrderBlocker, type OpenOrderBlocker } from '../../
+         -lib/reservationRules';                                         
+      11 -import { datePart, formatDate } from '../../lib/time';         
+      10 +import { openingDateOf, openOrderBlocker, type OpenOrderBlocker
+         + } from '../../lib/reservationRules';                          
+      11 +import { datePart, formatDate, type OpeningHours } from '../../
+         +lib/time';                                                     
+      12  import { useKyivNow } from '../../lib/useKyivNow';
+      13  import { statusLabel } from '../reservations/StatusBadge';
+      14  import { WaiterSelect } from './WaiterSelect';
+
+● Update(web\src\features\order\OpenOrder.tsx)
+  ⎿  Added 14 lines, removed 3 lines
+      16  const CONFLICT_MESSAGE =
+      17    'An order was just opened for this reservation elsewhere. The
+           reservation has been reloaded.';
+      18 
+      19 -/** Why "Open order" is disabled, in words the admin can act on
+         -. */                                                           
+      20 -export function openOrderReason(blocker: Exclude<OpenOrderBlock
+         -er, 'hasOrder'>, r: Reservation): string {                     
+      21 -  const day = formatDate(datePart(r.startsAt));                
+      19 +/**                                                            
+      20 + * Why "Open order" is disabled, in words the admin can act on.
+         + The day is the restaurant's opening day, so a                 
+      21 + * booking past midnight at a late-closing restaurant names the
+         + evening it belongs to.                                        
+      22 + */                                                            
+      23 +export function openOrderReason(                               
+      24 +  blocker: Exclude<OpenOrderBlocker, 'hasOrder'>,              
+      25 +  r: Reservation,                                              
+      26 +  hours?: OpeningHours,                                        
+      27 +): string {                                                    
+      28 +  const openingDate = openingDateOf(r.startsAt, hours);        
+      29 +  const day =                                                  
+      30 +    openingDate === datePart(r.startsAt)                       
+      31 +      ? formatDate(openingDate)                                
+      32 +      : `${formatDate(openingDate)} (an after-midnight booking 
+         +belongs to the evening before)`;                               
+      33    switch (blocker) {
+      34      case 'notConfirmed':
+      35        return 'Confirm the reservation first: an order can be op
+          ened only for a Confirmed reservation.';
+
+● Update(web\src\features\order\OpenOrder.tsx)
+  ⎿  Added 6 lines
+      49  export function OpenOrder({ reservation }: { reservation: Reser
+          vation }) {
+      50    const now = useKyivNow();
+      51    const queryClient = useQueryClient();
+      52 +  // Usually already loaded by the reservation card; its hours 
+         +decide which opening day "now" is.                             
+      53 +  const restaurant = useQuery({                                
+      54 +    queryKey: queryKeys.restaurant(reservation.restaurantId),  
+      55 +    queryFn: ({ signal }) => getRestaurant(reservation.restaura
+         +ntId, signal),                                                 
+      56 +  });                                                          
+      57 +  const hours = restaurant.data;                               
+      58    const [asking, setAsking] = useState(false);
+      59    const [waiterId, setWaiterId] = useState<number | null>(null)
+          ;
+      60    const [waiterError, setWaiterError] = useState<string | undef
+          ined>();
+
+● Update(web\src\features\order\OpenOrder.tsx)
+  ⎿  Added 1 line, removed 1 line
+      90      },
+      91    });
+      92 
+      93 -  const blocker = openOrderBlocker(reservation, now);          
+      93 +  const blocker = openOrderBlocker(reservation, now, hours);   
+      94    if (blocker === 'hasOrder') return null;
+      95    const busy = mutation.isPending;
+      96 
+
+● Update(web\src\features\order\OpenOrder.tsx)
+  ⎿  Added 1 line, removed 1 line
+      120        </Group>
+      121        {blocker !== null && (
+      122          <Text size="sm" c="orange.8" id="open-order-reason" da
+           ta-testid="open-order-reason">
+      123 -          {openOrderReason(blocker, reservation)}             
+      123 +          {openOrderReason(blocker, reservation, hours)}      
+      124          </Text>
+      125        )}
+      126 
+
+● Now I'm replacing the old web test that pinned the calendar-day behaviour:
+
+∷ API Error: Connection lost mid-response. The response above may be 
+  incomplete.
+
+❯ /export                                                                       
+  ⎿  Export cancelled

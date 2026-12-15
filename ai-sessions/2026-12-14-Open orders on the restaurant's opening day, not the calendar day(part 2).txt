@@ -1,0 +1,155 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯  @"2026-12-14-NEED FIX .txt"                                                  
+    Opening an order uses the calendar day. Rule 6 compares the calendar date   
+         of StartsAt. For a restaurant open past midnight, a 00:30 booking      
+  belongs                                                                       
+         to the previous evening's opening (that's how the UI's openingDayOf    
+  treats                                                                        
+         it), but staff can't open its order until after midnight. This is a    
+  small                                                                         
+         mismatch between the frontend and backend models.                      
+  ⎿  Read 2026-12-14-NEED FIX .txt (122 lines)
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● A previous session already left this fix mostly written but uncommitted. I'll
+  check that it's complete and that it builds and passes tests.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The code fix is done, but the web tests don't yet cover overnight restaurants
+  and one doc comment still has the wrong opening time on the 10th. I'll correct
+  both, then run the builds and tests. · summary
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && sed -i 's|///
+      11th belongs to the 10th'"'"'s evening, so its order can be opened from
+      00:00 on the 1…)
+  ⎿  23:    /// 11th belongs to the 10th's evening, so its order can be ope
+     ned from 02:00 on the 10th until 02:00 on the 11th.
+     import { describe, expect, it } from 'vitest';
+     … +28 lines (ctrl+o to expand)
+  ⎿  Updated src\Reservations.Domain\Rules\OrderRules.cs +1 -1
+      20      /// Rule 6: an order can be opened only for a Confirmed res
+          ervation, and only on the restaurant's opening day
+      21      /// the reservation starts in (Europe/Kyiv, from <paramref
+          name="clock"/>). Days are opening days, not calendar
+      22      /// days (see <see cref="Restaurant.OpeningDayOf"/>): at a 
+          restaurant open 18:00–02:00, a 00:30 booking on the
+      23 -    /// 11th belongs to the 10th's evening, so its order can be
+         - opened from 00:00 on the 10th until 02:00 on the 11th.        
+      23 +    /// 11th belongs to the 10th's evening, so its order can be
+         + opened from 02:00 on the 10th until 02:00 on the 11th.        
+      24      /// </summary>
+      25      /// <param name="reservation">The reservation being served.
+          </param>
+      26      /// <param name="restaurant">The reservation's restaurant, 
+          for its opening hours.</param>
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(web\src\lib\reservationRules.test.ts)
+  ⎿  Added 19 lines, removed 1 line
+      192      expect(canOpenOrder(r, moments[moment])).toBe(blocker ===
+           null);
+      193    });
+      194 
+      195 -  it('uses the calendar day of the start, so an after-midnight
+          - start opens on its own date', () => {                        
+      195 +  it.each([                                                   
+      196 +    ['2026-12-09T23:00:00', 'beforeDay'],                     
+      197 +    ['2026-12-10T01:59:00', 'beforeDay'], // still the 9th's o
+          +pening                                                        
+      198 +    ['2026-12-10T17:00:00', null],                            
+      199 +    ['2026-12-10T23:50:00', null], // refused when calendar da
+          +ys were compared                                              
+      200 +    ['2026-12-11T00:30:00', null],                            
+      201 +    ['2026-12-11T01:59:00', null],                            
+      202 +    ['2026-12-11T02:00:00', 'afterDay'], // closed: the evenin
+          +g is over                                                     
+      203 +  ] as const)(                                                
+      204 +    'at an 18:00–02:00 restaurant, a 00:30 start on the 11th o
+          +pens on the 10th: now %s → %s',                               
+      205 +    (now, blocker) => {                                       
+      206 +      const hours = { openTime: '18:00:00', closeTime: '02:00:
+          +00', closesAfterMidnight: true };                             
+      207 +      const r = { status: 'Confirmed' as const, startsAt: '202
+          +6-12-11T00:30:00', orderId: null };                           
+      208 +                                                              
+      209 +      expect(openOrderBlocker(r, now, hours)).toBe(blocker);  
+      210 +    },                                                        
+      211 +  );                                                          
+      212 +                                                              
+      213 +  it('without the restaurant hours, uses the calendar day of t
+          +he start', () => {                                            
+      214      const r = { status: 'Confirmed' as const, startsAt: '2026-
+           12-11T01:00:00', orderId: null };
+      215 
+      216      expect(openOrderBlocker(r, '2026-12-10T23:30:00')).toBe('b
+           eforeDay');
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I fixed item 4. The backend and the web UI now agree that a 00:30 booking at a
+  restaurant open 18:00–02:00 belongs to the previous evening, so staff can
+  open its order that evening. Before, they had to wait until after midnight.
+
+  What I found: an earlier session had already written most of this fix and left
+  it uncommitted:
+  - Restaurant.OpeningDayOf in src/Reservations.Domain/Entities/Restaurant.cs
+    works out which opening day a moment belongs to. The hours after midnight
+    and before closing count as the evening before; every other moment uses its
+    own calendar date.
+  - Rule 6 in OrderRules.EnsureReservationCanBeServed now compares opening days
+    instead of calendar dates. Order.Create takes the restaurant as an extra
+    argument, and OrdersController loads it.
+  - On the web side, openOrderBlocker and canOpenOrder take the restaurant's
+    hours. OpenOrder.tsx loads the restaurant and shows a hint when a booking
+    after midnight belongs to the previous evening.
+  - New domain tests cover OpeningDayOf and an overnight booking, and the
+    existing tests were updated for the new argument.
+
+  What I added:
+  - A wrong doc comment in OrderRules.cs: it said the order can be opened "from
+    00:00 on the 10th". It's actually from 02:00, because 00:00–02:00 on the
+    10th still belongs to the 9th's evening. I corrected it.
+  - Web tests: the web code had no tests for overnight restaurants. I added
+    cases to web/src/lib/reservationRules.test.ts that match the C# test,
+    including the moments at either end of the allowed window.
+
+  Results:
+  - .NET domain tests: 239 passed.
+  - Web: npm run build passed, and all 392 tests passed.
+  - The 20 API tests were skipped because Postgres isn't running, so they did
+    not run. Opening an order through the API, the controller change included,
+    is still untested.
+
+  If you start Postgres I'll run the API tests. I haven't committed anything;
+  the two "NEED FIX" notes and DECISIONS.md are untracked and would stay out of
+  the commit.
+
+  Want me to commit this fix to the web-ui-phase-8 branch, as the earlier fixes
+  were?
+
+✻ Churned for 1m 6s · done 9:12 PM
+
+※ recap: You asked me to fix the review item where orders for after-midnight bookings could only be opened by calendar date; that fix is done and its tests pass. Next, say whether I should commit it to the web-ui-phase-8 branch. (turn off recaps in /config)
+
+❯ commit                                                                        
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I committed the fix to web-ui-phase-8 as c9b82ab ("Open orders on the
+  restaurant's opening day, not the calendar day"). It holds all 13 changed
+  files, including the new web tests. I didn't push it.
+
+  I left your untracked files out of the commit: the two NEED FIX notes,
+  DECISIONS.md and the three ai-sessions/ logs.
+
+  The 20 API tests still haven't run, because they were skipped without
+  Postgres. Start Postgres if you want me to run them.
+
+✻ Sautéed for 10s · done 9:27 PM

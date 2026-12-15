@@ -1,0 +1,96 @@
+ ▐▛███▛█   Claude Code v2.1.347
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ based on project in folder write DECISIONS.md: key decisions (what you chose, 
+  what the options were, why)                                                   
+
+  Read 2 files, ran 5 shell commands (ctrl+o to expand)
+
+● I've read the plans, PRDs, commit history, the review notes from 12-14 and the
+  core domain code. I'm writing DECISIONS.md now.
+
+● Write(DECISIONS.md)
+  ⎿  Wrote 227 lines to DECISIONS.md
+      1 # Key decisions
+      2 
+      3 This file records the main decisions in the project. For each one
+         it gives what was chosen, the other options, and why. The full d
+        esign is in [PLAN.md](PLAN.md) and the PRDs in [prd/](prd). The p
+        hased plans are in [plans/](plans), and the AI session logs in [a
+        i-sessions/](ai-sessions) show the discussions behind these choic
+        es.
+      4 
+      5 ---
+     … +222 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Update(DECISIONS.md)
+  ⎿  Added 1 line, removed 1 line
+      20 
+      21  | Area | Chosen | Alternatives | Why |
+      22  |---|---|---|---|
+      23 -| Components | Mantine (core, dates, notifications, modals) | M
+         -UI, plain CSS | A complete component set with good date pickers
+         - and no design work needed |                                   
+      23 +| Components | Mantine (core, dates, notifications) | MUI, plai
+         +n CSS | A complete component set with good date pickers and no 
+         +design work needed |                                           
+      24  | Server state | TanStack Query | Redux, hand-written `useEffec
+          t` fetching | Caching, invalidation and in-flight state come bu
+          ilt in. Every order change returns the full order, which is wri
+          tten straight into the cache with no refetch |
+      25  | UI state | The URL (restaurant, day, status, page) | A global
+           store | Reloading and sharing links keep the view, and the bro
+          wser's back button works |
+      26  | API access | The browser calls only the relative `/api` path.
+           Vite proxies it in development, and an nginx `web` container p
+          roxies it in Compose | Enabling CORS on the API | The API needs
+           no CORS, and both run on one origin |
+
+● I wrote DECISIONS.md in the project root. It has 20 decisions, and each one
+  says what was chosen, what the other options were, why, and the trade-off
+  where there is one.
+
+  To write it, I went through PLAN.md, both PRDs and plans, the commit history,
+  your review notes from 12-14 and the domain code. I also checked the main
+  claims against the code: the exclusion constraint, xmin on both entities,
+  HasOrder, OpeningDayOf, the test setup and the CI triggers.
+
+  How it's organised:
+  - Frontend (first, because the task requires it): why React + TypeScript +
+    Vite over Blazor, Razor Pages, Angular or Vue. A table of the supporting
+    choices follows: Mantine, TanStack Query, the URL holding the view state,
+    the /api proxy instead of CORS, the UI-only rules module, error handling by
+    status, tests and scope.
+  - Backend architecture: the three projects, rules on the entities, controllers
+    rather than Minimal APIs, and exceptions turned into ProblemDetails (400,
+    404, 409, 422).
+  - Data and correctness:
+    - double booking blocked by a check in code plus the exclusion constraint
+    - xmin concurrency on orders and reservations
+    - HasOrder moved into the domain
+    - Kyiv wall-clock time from TimeProvider
+    - opening day instead of calendar day
+    - money rounding
+    - price, discount and totals fixed when set
+    - the loyalty discount counting only visits whose order was closed
+    - how a reservation becomes Completed
+    - smaller model choices
+  - Seeding and operations: the SQL seed script versus the C# alternatives, the
+    three environments with migrations as a separate step, the Docker Compose
+    layout, and the testing approach (real PostgreSQL with Testcontainers,
+    failing in CI instead of skipping).
+
+  The four weak points from your 12-14 review are now fixed in recent commits,
+  so the file records them as decisions with the earlier approach listed as the
+  alternative.
+
+  The file isn't committed. Your two NEED FIX notes are still untracked in the
+  project root.
+
+✻ Worked for 1m 22s · done 12:28 AM
+
+※ recap: I wrote DECISIONS.md, which records 20 key project decisions with the options considered and why each was chosen, starting with the frontend. Next, you can review it and commit it along with the untracked session logs. (turn off recaps in /config)

@@ -1,0 +1,839 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @"2026-12-14-NEED FIX .txt" The "has an order" rule lives in the controller   
+  (EnsureNoOrderAsync), not                                                     
+       in the domain. It's the only reservation lifecycle rule the domain tests 
+       can't cover, and it's part of why the race above exists.                 
+  ⎿  Read 2026-12-14-NEED FIX .txt (122 lines)
+
+● I'll look at how the rule is enforced today, and what the latest commit
+  changed.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Item 1 (the race) is already fixed in the last commit, so this is only about
+  moving the rule into the domain. Reading the relevant code:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The race is fixed from the last commit, so the rule itself moves into the
+  domain next; I'm checking how orders are deleted and closed, and how the seed
+  and tests build reservations first. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I'm giving Reservation a persisted HasOrder flag that only Order can change,
+  so Update, Cancel, MarkNoShow and Complete refuse once an order exists, which
+  also drops the IsModified workaround. Checking tools and remaining usages
+  next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The seed gives every Completed reservation a closed order, so it will need a
+  matching has_order update. Now the tests that touch this:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the domain change in Reservation:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Python isn't installed here, so I'll make the edits with the Edit tool.
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 2 lines
+      15  /// Created | Confirmed → NoShow (at or after the start),
+      16  /// Confirmed → Completed.
+      17  /// Completed, Cancelled and NoShow are final.
+      18 +/// Once an order is open (<see cref="HasOrder"/>), the reserva
+         +tion is settled through the order: it can no longer            
+      19 +/// be edited, cancelled, marked as a no-show or completed by h
+         +and; closing the order completes it.                           
+      20  /// </remarks>
+      21  public class Reservation
+      22  {
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 6 lines
+      29      public int GuestCount { get; private set; }
+      30      public ReservationStatus Status { get; private set; }
+      31 
+      32 +    /// <summary>                                              
+      33 +    /// An order has been opened for this reservation and not d
+         +eleted. Only <see cref="Order"/> sets and clears it,           
+      34 +    /// so the reservation row changes in the same save as the 
+         +order.                                                         
+      35 +    /// </summary>                                             
+      36 +    public bool HasOrder { get; private set; }                 
+      37 +                                                               
+      38      public DateTime EndsAt => StartsAt + Duration;
+      39 
+      40      /// <summary>Created and Confirmed reservations occupy thei
+          r table; the others don't.</summary>
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 1 line, removed 1 line
+      78 
+      79      /// <summary>
+      80      /// Changes the time, duration, table or guest count. Allow
+          ed only while the reservation is Created or
+      81 -    /// Confirmed and has not started; the new table must belon
+         -g to the same restaurant. Rules 1–4 are checked                
+      81 +    /// Confirmed, has not started and has no order; the new ta
+         +ble must belong to the same restaurant. Rules 1–4 are checked  
+      82      /// again, and the reservation's own current slot is ignore
+          d in the overlap check. The status is kept.
+      83      /// </summary>
+      84      /// <param name="table">The new (or same) table.</param>
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 1 line
+       94          DateTime startsAt, TimeSpan duration, int guestCount,
+       95          IEnumerable<Reservation> tableBookings, TimeProvider c
+           lock)
+       96      {
+       97 +        EnsureNoOrder("edit");                                
+       98          if (!IsActive)
+       99              throw new BusinessRuleException(
+      100                  $"Only a Created or Confirmed reservation can 
+           be edited; this one is {Status}.");
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 2 lines, removed 1 line
+      121          Status = ReservationStatus.Confirmed;
+      122      }
+      123 
+      124 -    /// <summary>Created | Confirmed → Cancelled, only before 
+          -the start. Frees the table.</summary>                         
+      124 +    /// <summary>Created | Confirmed → Cancelled, only before 
+          +the start and without an order. Frees the table.</summary>    
+      125      public void Cancel(TimeProvider clock)
+      126      {
+      127 +        EnsureNoOrder("cancel");                              
+      128          EnsureStatus("cancel", ReservationStatus.Created, Rese
+           rvationStatus.Confirmed);
+      129          EnsureNotStarted("cancel", ChainTime.Now(clock));
+      130          Status = ReservationStatus.Cancelled;
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 2 lines, removed 1 line
+      130          Status = ReservationStatus.Cancelled;
+      131      }
+      132 
+      133 -    /// <summary>Created | Confirmed → NoShow, only at or afte
+          -r the start. Frees the table.</summary>                       
+      133 +    /// <summary>Created | Confirmed → NoShow, only at or afte
+          +r the start and without an order. Frees the table.</summary>  
+      134      public void MarkNoShow(TimeProvider clock)
+      135      {
+      136 +        EnsureNoOrder("mark as no-show");                     
+      137          EnsureStatus("mark as no-show", ReservationStatus.Crea
+           ted, ReservationStatus.Confirmed);
+      138          var now = ChainTime.Now(clock);
+      139          if (now < StartsAt)
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 30 lines, removed 1 line
+      142          Status = ReservationStatus.NoShow;
+      143      }
+      144 
+      145 -    /// <summary>Confirmed → Completed. Used by hand for a vis
+          -it without an order, and when an order is closed.</summary>   
+      145 +    /// <summary>                                             
+      146 +    /// Confirmed → Completed by hand, for a visit without an 
+          +order. A reservation with an order is completed by            
+      147 +    /// closing the order.                                    
+      148 +    /// </summary>                                            
+      149      public void Complete()
+      150      {
+      151 +        EnsureNoOrder("complete");                            
+      152 +        CompleteVisit();                                      
+      153 +    }                                                         
+      154 +                                                              
+      155 +    /// <summary>Records that an order was opened for this res
+          +ervation. Called by <see cref="Order.Create"/>.</summary>     
+      156 +    internal void OrderOpened()                               
+      157 +    {                                                         
+      158 +        if (HasOrder)                                         
+      159 +            throw new BusinessRuleException($"Reservation {Id}
+          + already has an order.");                                     
+      160 +        HasOrder = true;                                      
+      161 +    }                                                         
+      162 +                                                              
+      163 +    /// <summary>Records that the reservation's open order was
+          + deleted. Called by <see cref="Order.Delete"/>.</summary>     
+      164 +    internal void OrderDeleted() => HasOrder = false;         
+      165 +                                                              
+      166 +    /// <summary>Confirmed → Completed when the reservation's 
+          +order is closed. Called by <see cref="Order.Close"/>.</summary
+          +>                                                             
+      167 +    internal void OrderClosed() => CompleteVisit();           
+      168 +                                                              
+      169 +    private void CompleteVisit()                              
+      170 +    {                                                         
+      171          EnsureStatus("complete", ReservationStatus.Confirmed);
+      172          Status = ReservationStatus.Completed;
+      173      }
+      174 
+      175 +    private void EnsureNoOrder(string action)                 
+      176 +    {                                                         
+      177 +        if (HasOrder)                                         
+      178 +            throw new BusinessRuleException($"Cannot {action} 
+          +reservation {Id}: it already has an order.");                 
+      179 +    }                                                         
+      180 +                                                              
+      181      private static void EnsureSlotIsValid(
+      182          Table table, Restaurant restaurant, DateTime start, Ti
+           meSpan duration, int guestCount,
+      183          IEnumerable<Reservation> tableBookings, TimeProvider c
+           lock)
+
+● Fixing the over-long doc line, then the Order side:
+
+● Update(src\Reservations.Domain\Entities\Reservation.cs)
+  ⎿  Added 2 lines, removed 2 lines
+      78 
+      79      /// <summary>
+      80      /// Changes the time, duration, table or guest count. Allow
+          ed only while the reservation is Created or
+      81 -    /// Confirmed, has not started and has no order; the new ta
+         -ble must belong to the same restaurant. Rules 1–4 are checked  
+      82 -    /// again, and the reservation's own current slot is ignore
+         -d in the overlap check. The status is kept.                    
+      81 +    /// Confirmed, has not started and has no order; the new ta
+         +ble must belong to the same restaurant. Rules 1–4              
+      82 +    /// are checked again, and the reservation's own current sl
+         +ot is ignored in the overlap check. The status is kept.        
+      83      /// </summary>
+      84      /// <param name="table">The new (or same) table.</param>
+      85      /// <param name="restaurant">The reservation's restaurant, 
+          for its opening hours.</param>
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 3 lines, removed 2 lines
+      42      private Order() { } // EF Core
+      43 
+      44      /// <summary>
+      45 -    /// Opens an order for a reservation after checking rule 6 
+         -(the reservation is Confirmed, today is its day,               
+      46 -    /// and the waiter is a waiter of its restaurant) and setti
+         -ng the discount from rule 10.                                  
+      45 +    /// Opens an order for a reservation after checking rule 6 
+         +(the reservation is Confirmed and has no order yet,            
+      46 +    /// today is its day, and the waiter is a waiter of its res
+         +taurant) and setting the discount from rule 10.                
+      47 +    /// The reservation is marked as having an order: save it t
+         +ogether with the new order.                                    
+      48      /// </summary>
+      49      /// <param name="reservation">The reservation being served.
+          </param>
+      50      /// <param name="waiter">The employee serving it.</param>
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 1 line
+      66              CreatedAt = TruncateToMicroseconds(ChainTime.Now(cl
+          ock)),
+      67          };
+      68          order.RecalculateTotals();
+      69 +        reservation.OrderOpened();                             
+      70          return order;
+      71      }
+      72 
+
+● Update(src\Reservations.Domain\Entities\Order.cs)  ⎿  Added 2 lines, removed 5 lines
+      137      public void Close(Reservation reservation, TimeProvider cl
+           ock)
+      138      {
+      139          EnsureOpen();
+      140 -        if (reservation.Id != ReservationId)                  
+      141 -            throw new ArgumentException(                      
+      142 -                $"Reservation {reservation.Id} is not the rese
+          -rvation of order {Id} ({ReservationId}).",                    
+      143 -                nameof(reservation));                         
+      140 +        EnsureIsOrderOf(reservation);                         
+      141          if (_items.Count == 0)
+      142              throw new BusinessRuleException($"Order {Id} has n
+           o dishes and can't be closed.");
+      143 
+      147 -        reservation.Complete();                               
+      144 +        reservation.OrderClosed();                            
+      145          Status = OrderStatus.Closed;
+      146          ClosedAt = TruncateToMicroseconds(ChainTime.Now(clock)
+           );
+      147      }
+
+● Update(src\Reservations.Domain\Entities\Order.cs)
+  ⎿  Added 20 lines, removed 2 lines
+      146          ClosedAt = TruncateToMicroseconds(ChainTime.Now(clock)
+           );
+      147      }
+      148 
+      149 -    /// <summary>Rule 9: only an open order can be deleted; a 
+          -closed order is part of the history.</summary>                
+      150 -    public void EnsureCanBeDeleted() => EnsureOpen();         
+      149 +    /// <summary>                                             
+      150 +    /// Prepares the order for deletion. Rule 9: only an open 
+          +order can be deleted; a closed order is part of the           
+      151 +    /// history. The reservation stays Confirmed and no longer
+          + has an order, so it can again be edited, cancelled           
+      152 +    /// or given a new order: save it together with the deleti
+          +on.                                                           
+      153 +    /// </summary>                                            
+      154 +    /// <param name="reservation">The order's reservation.</pa
+          +ram>                                                          
+      155 +    public void Delete(Reservation reservation)               
+      156 +    {                                                         
+      157 +        EnsureOpen();                                         
+      158 +        EnsureIsOrderOf(reservation);                         
+      159 +        reservation.OrderDeleted();                           
+      160 +    }                                                         
+      161 
+      162 +    private void EnsureIsOrderOf(Reservation reservation)     
+      163 +    {                                                         
+      164 +        if (reservation.Id != ReservationId)                  
+      165 +            throw new ArgumentException(                      
+      166 +                $"Reservation {reservation.Id} is not the rese
+          +rvation of order {Id} ({ReservationId}).",                    
+      167 +                nameof(reservation));                         
+      168 +    }                                                         
+      169 +                                                              
+      170      private OrderItem FindItem(int itemId) =>
+      171          _items.FirstOrDefault(i => i.Id == itemId) ?? throw ne
+           w NotFoundException(nameof(OrderItem), itemId);
+      172 
+
+● Now the controllers. ReservationsController drops EnsureNoOrderAsync, and
+  OrdersController drops its own existing-order query and the forced IsModified:
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Removed 2 lines
+      152      public async Task<ReservationResponse> Update(int id, Upda
+           teReservationRequest request, CancellationToken ct)
+      153      {
+      154          var reservation = await Find(id, ct);
+      155 -        await EnsureNoOrderAsync(id, "edit", ct);             
+      156 -                                                              
+      155          var table = await db.Tables.AsNoTracking().FirstOrDefa
+           ultAsync(t => t.Id == request.TableId, ct)
+      156                      ?? throw new NotFoundException(nameof(Tabl
+           e), request.TableId!.Value);
+      157          var restaurant = await db.Restaurants.AsNoTracking().F
+           irstAsync(r => r.Id == reservation.RestaurantId, ct);
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line, removed 1 line
+      204      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      205      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      206      public Task<ReservationResponse> Cancel(int id, Cancellati
+           onToken ct) =>
+      207 -        Transition(id, r => r.Cancel(clock), ct, orderBlocks: 
+          -"cancel");                                                    
+      207 +        Transition(id, r => r.Cancel(clock), ct);             
+      208 
+      209      /// <summary>Marks a Created or Confirmed reservation as a
+            no-show. Allowed only at or after the start and without an or
+           der; frees the table.</summary>
+      210      /// <param name="id">Reservation id.</param>
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 1 line, removed 1 line
+      215      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      216      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      217      public Task<ReservationResponse> MarkNoShow(int id, Cancel
+           lationToken ct) =>
+      218 -        Transition(id, r => r.MarkNoShow(clock), ct, orderBloc
+          -ks: "mark as no-show");                                       
+      218 +        Transition(id, r => r.MarkNoShow(clock), ct);         
+      219 
+      220      /// <summary>Marks a Confirmed reservation that has no ord
+           er as completed (a visit without an order).</summary>
+      221      /// <remarks>A reservation with an order is completed by c
+           losing the order; here it returns 422.</remarks>
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Added 2 lines, removed 6 lines
+      227      [ProducesResponseType<ProblemDetails>(StatusCodes.Status40
+           9Conflict)]
+      228      [ProducesResponseType<ProblemDetails>(StatusCodes.Status42
+           2UnprocessableEntity)]
+      229      public Task<ReservationResponse> Complete(int id, Cancella
+           tionToken ct) =>
+      230 -        Transition(id, r => r.Complete(), ct, orderBlocks: "co
+          -mplete");                                                     
+      230 +        Transition(id, r => r.Complete(), ct);                
+      231 
+      232      /// <param name="id">Reservation id.</param>
+      233      /// <param name="change">The domain transition.</param>
+      234      /// <param name="ct">Cancellation token.</param>
+      235 -    /// <param name="orderBlocks">When set, the action's name:
+          - it is refused if the reservation has an order.</param>       
+      236 -    private async Task<ReservationResponse> Transition(       
+      237 -        int id, Action<Reservation> change, CancellationToken 
+          -ct, string? orderBlocks = null)                               
+      235 +    private async Task<ReservationResponse> Transition(int id,
+          + Action<Reservation> change, CancellationToken ct)            
+      236      {
+      237          var reservation = await Find(id, ct);
+      240 -        if (orderBlocks is not null)                          
+      241 -            await EnsureNoOrderAsync(id, orderBlocks, ct);    
+      238          change(reservation);
+      239          await db.SaveChangesAsync(ct);
+      240          return await ToResponseAsync(reservation, ct);
+
+● Update(src\Reservations.Api\Controllers\ReservationsController.cs)
+  ⎿  Removed 15 lines
+      257          return ReservationResponse.From(reservation, extra.Cus
+           tomerName, extra.TableNumber, extra.OrderId);
+      258      }
+      259 
+      260 -    /// <summary>                                             
+      261 -    /// Once an order is open, the reservation is settled thro
+          -ugh the order: it can no longer be edited,                    
+      262 -    /// cancelled, marked as a no-show or completed by hand (c
+          -losing the order completes it).                               
+      263 -    /// </summary>                                            
+      264 -    private async Task EnsureNoOrderAsync(int reservationId, s
+          -tring action, CancellationToken ct)                           
+      265 -    {                                                         
+      266 -        var orderId = await db.Orders                         
+      267 -            .Where(o => o.ReservationId == reservationId)     
+      268 -            .Select(o => (int?)o.Id)                          
+      269 -            .FirstOrDefaultAsync(ct);                         
+      270 -        if (orderId is not null)                              
+      271 -            throw new BusinessRuleException(                  
+      272 -                $"Cannot {action} reservation {reservationId}:
+          - it already has order {orderId}.");                           
+      273 -    }                                                         
+      274 -                                                              
+      260      private async Task<Reservation> Find(int id, CancellationT
+           oken ct) =>
+      261          await db.Reservations.FirstOrDefaultAsync(r => r.Id ==
+            id, ct)
+      262          ?? throw new NotFoundException(nameof(Reservation), id
+           );
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Removed 7 lines
+      42          var waiter = await db.Employees.AsNoTracking().FirstOrD
+          efaultAsync(e => e.Id == waiterId, ct)
+      43                       ?? throw new NotFoundException(nameof(Empl
+          oyee), waiterId);
+      44 
+      45 -        var existingOrderId = await db.Orders                  
+      46 -            .Where(o => o.ReservationId == reservationId)      
+      47 -            .Select(o => (int?)o.Id)                           
+      48 -            .FirstOrDefaultAsync(ct);                          
+      49 -        if (existingOrderId is not null)                       
+      50 -            throw new BusinessRuleException($"Reservation {rese
+         -rvationId} already has order {existingOrderId}.");             
+      51 -                                                               
+      45          var completedVisits = await db.Reservations
+      46              .CountAsync(OrderRules.LoyaltyVisitsOf(reservation.
+          CustomerId, reservation.RestaurantId), ct);
+      47 
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 4 lines, removed 5 lines
+      47 
+      48          var order = Order.Create(reservation, waiter, completed
+          Visits, clock);
+      49          db.Orders.Add(order);
+      50 -        // The order was allowed because the reservation is Con
+         -firmed. Updating the reservation row in the same               
+      51 -        // transaction checks its xmin: if it was cancelled, ed
+         -ited or otherwise changed since it was read, nothing           
+      52 -        // is saved and the request fails with 409. It also bum
+         -ps xmin, so a cancel that read the reservation                 
+      53 -        // before this order existed fails with 409 instead of 
+         -cancelling a reservation that now has an order.                
+      54 -        db.Entry(reservation).Property(r => r.Status).IsModifie
+         -d = true;                                                      
+      50 +        // Order.Create set reservation.HasOrder, so the reserv
+         +ation row is updated in the same transaction and its           
+      51 +        // xmin is checked: if it was cancelled, edited or othe
+         +rwise changed since it was read, nothing is saved and          
+      52 +        // the request fails with 409. It also bumps xmin, so a
+         + cancel that read the reservation before this order            
+      53 +        // existed fails with 409 instead of cancelling a reser
+         +vation that now has an order.                                  
+      54          await db.SaveChangesAsync(ct);
+      55 
+      56          return CreatedAtRoute(nameof(GetOrder), new { id = orde
+          r.Id }, await ToResponseAsync(order, ct));
+
+● Order deletion now has to load the reservation, so the flag is cleared in the
+  same save:
+
+● Update(src\Reservations.Api\Controllers\OrdersController.cs)
+  ⎿  Added 5 lines, removed 2 lines
+      197      public async Task<IActionResult> Delete(int id, Cancellati
+           onToken ct)
+      198      {
+      199          var order = await FindForUpdateAsync(id, ct);
+      200 -        order.EnsureCanBeDeleted();                           
+      201 -        // Every FK is Restrict, so the lines are deleted expl
+          -icitly. The order's DELETE is checked against xmin.           
+      200 +        var reservation = await db.Reservations.FirstOrDefault
+          +Async(r => r.Id == order.ReservationId, ct)                   
+      201 +                          ?? throw new NotFoundException(nameo
+          +f(Reservation), order.ReservationId);                         
+      202 +        order.Delete(reservation);                            
+      203 +        // Every FK is Restrict, so the lines are deleted expl
+          +icitly. The order's DELETE and the reservation's              
+      204 +        // UPDATE (it no longer has an order) are both checked
+          + against xmin, in one transaction.                            
+      205          db.OrderItems.RemoveRange(order.Items);
+      206          db.Orders.Remove(order);
+      207          await db.SaveChangesAsync(ct);
+
+● Updating the configuration comment, then generating the migration:
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(src\Reservations.Infrastructure\Persistence\Configurations\ReservationC
+        onfiguration.cs)
+  ⎿  Added 3 lines, removed 3 lines
+      14          builder.HasKey(r => r.Id);
+      15 
+      16          // Optimistic concurrency on PostgreSQL's system column
+           xmin, which changes on every row update. Status
+      17 -        // changes, edits and deletes are checked against it, a
+         -nd opening an order updates the reservation row in             
+      18 -        // the same save (OrdersController.Create), so a cancel
+         - racing an order being opened fails with 409                   
+      19 -        // instead of leaving a cancelled reservation with an o
+         -pen order.                                                     
+      17 +        // changes, edits and deletes are checked against it. O
+         +pening or deleting an order sets or clears HasOrder,           
+      18 +        // so the reservation row is updated in the same save a
+         +s the order: a cancel racing an order being opened             
+      19 +        // fails with 409 instead of leaving a cancelled reserv
+         +ation with an open order.                                      
+      20          builder.Property<uint>(ConcurrencyToken)
+      21              .HasColumnName("xmin")
+      22              .HasColumnType("xid")
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Source builds. Updating the existing tests:
+
+  Read 2 files (ctrl+o to expand)
+
+● Update(tests\Reservations.Domain.Tests\OrderCloseTests.cs)
+  ⎿  Added 28 lines, removed 3 lines
+      117      }
+      118 
+      119      [Fact]
+      120 -    public void EnsureCanBeDeleted_OpenOrder_IsAllowed()      
+      120 +    public void Delete_OpenOrder_FreesTheReservationForANewOrd
+          +er()                                                          
+      121      {
+      122 -        var (order, _, _) = OpenOrder();                      
+      122 +        var (order, reservation, clock) = OpenOrder();        
+      123 
+      124 -        order.EnsureCanBeDeleted();                           
+      124 +        order.Delete(reservation);                            
+      125 +                                                              
+      126 +        Assert.False(reservation.HasOrder);                   
+      127 +        Assert.Equal(ReservationStatus.Confirmed, reservation.
+          +Status);                                                      
+      128 +        var again = Order.Create(reservation, Waiter(8), compl
+          +etedVisits: 0, clock);                                        
+      129 +        Assert.Equal(OrderStatus.Open, again.Status);         
+      130      }
+      131 
+      132 +    [Fact]                                                    
+      133 +    public void Close_CompletesTheReservation_ThatCanNoLongerB
+          +eCompletedByHand()                                            
+      134 +    {                                                         
+      135 +        var visit = ClosedOrder();                            
+      136 +                                                              
+      137 +        Assert.True(visit.Reservation.HasOrder);              
+      138 +        Assert.Throws<BusinessRuleException>(() => visit.Reser
+          +vation.Complete());                                           
+      139 +    }                                                         
+      140 +                                                              
+      141 +    [Fact]                                                    
+      142 +    public void DeleteOrClose_WithAnotherReservation_IsRejecte
+          +d()                                                           
+      143 +    {                                                         
+      144 +        var (order, _, clock) = OpenOrder();                  
+      145 +        var other = Book(Tomorrow(19), clock: Clock()).WithId(
+          +43);                                                          
+      146 +                                                              
+      147 +        Assert.Throws<ArgumentException>(() => order.Delete(ot
+          +her));                                                        
+      148 +        Assert.Throws<ArgumentException>(() => order.Close(oth
+          +er, clock));                                                  
+      149 +        Assert.False(other.HasOrder);                         
+      150 +    }                                                         
+      151 +                                                              
+      152      // Rule 9: every mutating method fails on a Closed order a
+           nd leaves it unchanged.
+      153 
+      154      public static TheoryData<string, Action<Visit>> Mutations
+           => new()
+
+● Update(tests\Reservations.Domain.Tests\OrderCloseTests.cs)
+  ⎿  Added 1 line, removed 1 line
+      158          { "change a line's quantity", v => v.Order.ChangeItemQ
+           uantity(11, 5) },
+      159          { "remove a line", v => v.Order.RemoveItem(11) },
+      160          { "change the waiter", v => v.Order.ChangeWaiter(Waite
+           r(8)) },
+      161 -        { "delete the order", v => v.Order.EnsureCanBeDeleted(
+          -) },                                                          
+      161 +        { "delete the order", v => v.Order.Delete(v.Reservatio
+          +n) },                                                         
+      162          { "close it again", v => v.Order.Close(v.Reservation,
+           v.Clock) },
+      163      };
+      164 
+
+● Update(tests\Reservations.Api.Tests\ReservationConcurrencyTests.cs)
+  ⎿  Added 2 lines, removed 2 lines
+      56          // ...then the reservation is cancelled...
+      57          await PostAsync(client, $"/reservations/{booking.Reserv
+          ationId}/cancel");
+      58 
+      59 -        // ...so saving the order (with the reservation row, as
+         - the controller does) must fail.                               
+      59 +        // ...so saving the order must fail: Order.Create marke
+         +d the reservation as having an order, so its row is            
+      60 +        // updated in the same save and the stale xmin is caugh
+         +t.                                                             
+      61          stale.Orders.Add(order);
+      61 -        stale.Entry(reservation).Property(r => r.Status).IsModi
+         -fied = true;                                                   
+      62          await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+          () => stale.SaveChangesAsync(Ct));
+      63 
+      64          Assert.Equal("Cancelled", await StatusAsync(client, boo
+          king.ReservationId));
+
+● Now the tests this change is for: the rule, covered in the domain.
+
+● Write(tests\Reservations.Domain.Tests\ReservationWithOrderTests.cs)
+  ⎿  Wrote 99 lines to
+     tests\Reservations.Domain.Tests\ReservationWithOrderTests.cs
+       1 using Microsoft.Extensions.Time.Testing;
+       2 using Reservations.Domain.Entities;
+       3 using Reservations.Domain.Exceptions;
+       4 using static Reservations.Domain.Tests.ReservationTestData;
+       5 
+       6 namespace Reservations.Domain.Tests;
+       7 
+       8 /// <summary>
+       9 /// Once an order is open, the reservation is settled through th
+         e order: it can't be edited, cancelled, marked as
+     … +90 lines (ctrl+o to expand)
+
+● Now the migration. It adds the column and backfills it from existing orders:
+
+● Bash(cd "C:/Programs/study/Restaurant Chain Reservations.API" && dotnet ef
+      migrations add ReservationHasOrder -p src/Reservations.Infrastructure -s
+      src/Reservations.…)  ⎿  Build started...
+     Build succeeded.
+     The Entity Framework tools version '10.0.7' is older than that of the
+     … +5 lines (ctrl+o to expand)
+  ⎿  Created src\Reservations.Infrastructure\Persistence\Migrations\2026121
+     4145708_ReservationHasOrder.cs +29
+       1 +using Microsoft.EntityFrameworkCore.Migrations;                
+       2 +                                                               
+       3 +#nullable disable                                              
+       4 +                                                               
+       5 +namespace Reservations.Infrastructure.Persistence.Migrations   
+       6 +{                                                              
+       7 +    /// <inheritdoc />                                         
+       8 +    public partial class ReservationHasOrder : Migration       
+       9 +    {                                                          
+      10 +        /// <inheritdoc />                                     
+      11 +        protected override void Up(MigrationBuilder migrationBu
+         +ilder)                                                         
+      12 +        {                                                      
+      13 +            migrationBuilder.AddColumn<bool>(                  
+      14 +                name: "has_order",                             
+      15 +                table: "reservations",                         
+      16 +                type: "boolean",                               
+      17 +                nullable: false,                               
+      18 +                defaultValue: false);                          
+      19 +        }                                                      
+      20 +                                                               
+      21 +        /// <inheritdoc />                                     
+      22 +        protected override void Down(MigrationBuilder migration
+         +Builder)                                                       
+      23 +        {                                                      
+      24 +            migrationBuilder.DropColumn(                       
+      25 +                name: "has_order",                             
+      26 +                table: "reservations");                        
+      27 +        }                                                      
+      28 +    }                                                          
+      29 +}                                                              
+  ⎿  Updated src\Reservations.Infrastructure\Persistence\Migrations\AppDbCo
+     ntextModelSnapshot.cs +4
+      263                          .HasColumnType("integer")
+      264                          .HasColumnName("guest_count");
+      265 
+      266 +                    b.Property<bool>("HasOrder")              
+      267 +                        .HasColumnType("boolean")             
+      268 +                        .HasColumnName("has_order");          
+      269 +                                                              
+      270                      b.Property<int>("RestaurantId")
+      271                          .HasColumnType("integer")
+      272                          .HasColumnName("restaurant_id");
+  ⎿  … +1 file changed
+     src\Reservations.Infrastructure\Persistence\Migrations\20261214145708_
+     ReservationHasOrder.Designer.cs
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(src\Reservations.Infrastructure\Persistence\Migrations\20261214145708_R
+        eservationHasOrder.cs)
+  ⎿  Added 5 lines
+      16                  type: "boolean",
+      17                  nullable: false,
+      18                  defaultValue: false);
+      19 +                                                               
+      20 +            // Existing data: a reservation has an order exactl
+         +y when an order row points at it.                              
+      21 +            migrationBuilder.Sql(                              
+      22 +                "UPDATE reservations r SET has_order = true " +
+      23 +                "WHERE EXISTS (SELECT 1 FROM orders o WHERE o.r
+         +eservation_id = r.id);");                                      
+      24          }
+      25 
+      26          /// <inheritdoc />
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(scripts\seed.sql)
+  ⎿  Added 5 lines
+      243  JOIN orders ord ON ord.reservation_id = i.reservation_id
+      244  ORDER BY ord.id, i.menu_item_id;
+      245 
+      246 +-- The domain's Reservation.HasOrder: set for every reservatio
+          +n an order points at.                                         
+      247 +UPDATE reservations res SET has_order = true                  
+      248 +FROM orders ord                                               
+      249 +WHERE ord.reservation_id = res.id;                            
+      250 +                                                              
+      251  -- Checks: any failure raises, so nothing is committed -------
+           ----------------------------------------------
+      252 
+      253  DO $$
+
+● Update(scripts\seed.sql)
+  ⎿  Added 6 lines
+      277      WHERE (res.status = 'Completed') <> (o.id IS NOT NULL);
+      278      IF bad > 0 THEN RAISE EXCEPTION '% reservations break the 
+           one-Closed-order-per-Completed rule', bad; END IF;
+      279 
+      280 +    -- has_order is true exactly for the reservations that hav
+          +e an order.                                                   
+      281 +    SELECT count(*) INTO bad                                  
+      282 +    FROM reservations res                                     
+      283 +    WHERE res.has_order <> EXISTS (SELECT 1 FROM orders o WHER
+          +E o.reservation_id = res.id);                                 
+      284 +    IF bad > 0 THEN RAISE EXCEPTION '% reservations have a has
+          +_order flag that does not match their orders', bad; END IF;   
+      285 +                                                              
+      286      -- Every order's total equals its line sum minus the disco
+           unt, rounded to kopecks.
+      287      SELECT count(*) INTO bad
+      288      FROM orders o
+
+● Running the full test suite. The API tests need Postgres, so I'll check
+  whether they actually ran or were skipped:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● All 222 domain tests pass, but the 20 API tests were skipped since Postgres
+  isn't running, so I'm starting the project's db container now. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 242 tests pass with Postgres running, including the race test that no
+  longer needs the forced IsModified. I'm now running the edited seed SQL
+  against a throwaway database to confirm it works and its new check passes. 
+  · summary
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● The seed passes its checks: exactly the 235,809 Completed reservations with
+  orders have has_order = true. Cleaning up the scratch database and stopping
+  the container I started:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The "has an order" rule now lives in the domain, and every test passes: 222
+  domain tests and 20 API tests, with the API tests run against real Postgres.
+  Nothing is committed yet.
+
+  How it works now
+  - Reservation has a new saved field, HasOrder. Only Order can change it,
+    through methods hidden from the rest of the code (internal):
+    - Order.Create sets it.
+    - The new Order.Delete(reservation) clears it. It replaces
+      EnsureCanBeDeleted().
+    - Order.Close completes the reservation through its own internal path.
+  - Update, Cancel, MarkNoShow and Complete check HasOrder themselves, and so
+    does Order.Create (no second order). The EnsureNoOrderAsync helper and the
+    orderBlocks parameter are gone from ReservationsController, and the
+    duplicate order lookup is gone from OrdersController.Create.
+
+  What it fixes
+  - Domain tests can cover the rule. The new ReservationWithOrderTests.cs checks
+    that every blocked action is refused while an order is open and allowed
+    again after it is deleted. OrderCloseTests.cs also checks deleting an order,
+    and passing the wrong reservation to delete or close.
+  - The race fix no longer needs a workaround. The last commit forced EF to save
+    the reservation row with IsModified = true. Opening an order now really
+    changes that row (HasOrder), so EF saves it and checks its version on its
+    own. I removed the same workaround from ReservationConcurrencyTests, and the
+    race tests still pass.
+
+  Other files that changed
+  - New migration ReservationHasOrder: it adds the has_order column and sets it
+    for reservations that already have an order.
+  - scripts/seed.sql: it now sets has_order and checks that the flag matches the
+    orders. I ran it on a throwaway database: all its checks passed, and
+    exactly the 235,809 Completed reservations got the flag. I deleted that
+    database afterwards.
+  - Deleting an order now loads the reservation, so clearing the flag and
+    deleting the order are saved together.
+
+  Two small changes clients will see
+  - The 422 message no longer includes the order id. It was "…already has order
+    17", and now it's "…already has an order".
+  - For actions blocked by both an existing order and the wrong status, the
+    error is still the order one, as before.
+
+  To run the API tests I started your db Docker container, then stopped it
+  afterwards. The reservations_dev database wasn't touched, so it gets the new
+  column the next time the API runs its migrations.
+
+✻ Worked for 5m 2s · done 4:59 PM
+
+❯ commit                                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed the change as 4aa08a3 ("Move the 'has an order' rule into the
+  domain") on web-ui-phase-8. The commit contains the 12 files from this change:
+  the domain, controllers, migration, seed and tests.
+
+  I left out the two 2026-12-14-NEED FIX notes and the empty DECISIONS.md, so
+  they're still untracked. I haven't pushed anything.
+
+✻ Crunched for 9s · done 5:00 PM

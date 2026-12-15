@@ -1,0 +1,264 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   C:\Programs\study\Restaurant Chain Reservations.API
+
+
+❯ @"2026-12-14-NEED FIX .txt"                                                   
+  11. API tests are silently skipped when Postgres isn't running. With no CI    
+    configured (there's no .github/), a green dotnet test can mean those tests  
+    never ran. Testcontainers, or failing instead of skipping in CI, would fix  
+    that.                                                                       
+  ⎿  Read 2026-12-14-NEED FIX .txt (122 lines)
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Bash(cd "/c/Programs/study/Restaurant Chain Reservations.API" && dotnet add
+      tests/Reservations.Api.Tests package Testcontainers.PostgreSql 2>&1 | tail
+      -3 && grep -n…)
+  ⎿  info : PackageReference for package 'Testcontainers.PostgreSql' versio
+     n '4.17.0' added to file 'C:\Programs\study\Restaurant Chain Reservati
+     ons.API\tests\Reservations.Api.Tests\Reservations.Api.Tests.csproj'.
+     … +8 lines (ctrl+o to expand)
+  ⎿  Updated tests\Reservations.Api.Tests\Reservations.Api.Tests.csproj +1
+      10      <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing
+          " Version="10.0.5" />
+      11      <PackageReference Include="Microsoft.Extensions.TimeProvide
+          r.Testing" Version="10.5.0" />
+      12      <PackageReference Include="Microsoft.NET.Test.Sdk" Version=
+          "18.0.1" />
+      13 +    <PackageReference Include="Testcontainers.PostgreSql" Versi
+         +on="4.17.0" />                                                 
+      14      <PackageReference Include="xunit.v3" Version="3.2.2" />
+      15      <PackageReference Include="xunit.runner.visualstudio" Versi
+          on="3.1.5">
+      16        <PrivateAssets>all</PrivateAssets>
+
+● Write(tests\Reservations.Api.Tests\TestDatabaseServer.cs)
+  ⎿  Wrote 83 lines to tests\Reservations.Api.Tests\TestDatabaseServer.cs
+       1 using Npgsql;
+       2 using Testcontainers.PostgreSql;
+       3 
+       4 namespace Reservations.Api.Tests;
+       5 
+       6 /// <summary>
+       7 /// Finds the PostgreSQL server the API tests run against, once 
+         per test run. In order:
+       8 /// <list type="number">
+       9 /// <item><c>RESERVATIONS_TEST_DB</c>, an Npgsql connection stri
+     … +75 lines (~3 KB) (ctrl+o to expand)
+
+● Adding a shared database resolver (local Postgres → Testcontainers →
+  skip/fail); now wiring it into ApiFactory.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Python; using Edit instead.
+
+● Update(tests\Reservations.Api.Tests\ApiFactory.cs)
+  ⎿  Added 3 lines, removed 3 lines
+       9 
+      10  /// <summary>
+      11  /// Runs the real API in memory against a throwaway PostgreSQL 
+          database, created and migrated on start and
+      12 -/// dropped at the end. The server comes from <c>RESERVATIONS_T
+         -EST_DB</c> (an Npgsql connection string without                
+      13 -/// a database), by default the docker-compose <c>db</c> servic
+         -e on localhost:5432. When no server answers,                   
+      14 -/// the tests are skipped rather than failed.                  
+      12 +/// dropped at the end. <see cref="TestDatabaseServer"/> picks 
+         +the server: <c>RESERVATIONS_TEST_DB</c>, the                   
+      13 +/// docker-compose <c>db</c> service, or a Testcontainers conta
+         +iner. With none, the tests are skipped locally                 
+      14 +/// and fail in CI.                                            
+      15  /// The clock is fixed at <see cref="Now"/>, so bookings and or
+          ders can be made on a known day.
+      16  /// </summary>
+      17  public sealed class ApiFactory : WebApplicationFactory<Program>
+          , IAsyncLifetime
+
+● Update(tests\Reservations.Api.Tests\ApiFactory.cs)
+  ⎿  Added 1 line, removed 4 lines
+      19      /// <summary>2026-06-10 12:00 in Kyiv (UTC+3 in summer).</s
+          ummary>
+      20      public static readonly DateTimeOffset Now = new(2026, 6, 10
+          , 9, 0, 0, TimeSpan.Zero);
+      21 
+      22 -    private const string DefaultServer = "Host=localhost;Port=5
+         -432;Username=postgres;Password=postgres";                      
+      22 +    private string _serverConnectionString = "";               
+      23 
+      24 -    private readonly string _serverConnectionString =          
+      25 -        Environment.GetEnvironmentVariable("RESERVATIONS_TEST_D
+         -B") is { Length: > 0 } server ? server : DefaultServer;        
+      26 -                                                               
+      24      private readonly string _databaseName = $"reservations_test
+          _{Guid.NewGuid():N}";
+      25 
+      26      /// <summary>Why the database is unavailable, or null when 
+          the tests can run.</summary>
+
+● Update(tests\Reservations.Api.Tests\ApiFactory.cs)
+  ⎿  Added 9 lines, removed 9 lines
+      33 
+      34      public async ValueTask InitializeAsync()
+      35      {
+      36 -        try                                                    
+      36 +        var server = await TestDatabaseServer.GetAsync();      
+      37 +        if (server.ConnectionString is null)                   
+      38          {
+      38 -            await using var connection = new NpgsqlConnection( 
+      39 -                new NpgsqlConnectionStringBuilder(_serverConnec
+         -tionString) { Timeout = 3 }.ConnectionString);                 
+      40 -            await connection.OpenAsync();                      
+      41 -        }                                                      
+      42 -        catch (Exception ex) when (ex is NpgsqlException or Tim
+         -eoutException or System.Net.Sockets.SocketException)           
+      43 -        {                                                      
+      44 -            SkipReason = $"PostgreSQL is not reachable ({ex.Mes
+         -sage}). Start it with `docker compose up -d db` " +            
+      45 -                         "or set RESERVATIONS_TEST_DB.";       
+      39 +            if (TestDatabaseServer.IsRequired)                 
+      40 +                throw new InvalidOperationException(           
+      41 +                    $"{server.UnavailableReason} The API tests 
+         +must run here (CI or RESERVATIONS_TEST_REQUIRE_DB), " +        
+      42 +                    "so they fail instead of being skipped."); 
+      43 +            SkipReason = server.UnavailableReason;             
+      44              return;
+      45          }
+      46 
+      47 +        _serverConnectionString = server.ConnectionString;     
+      48 +                                                               
+      49          // Starting the host applies the migrations (Database:M
+          igrateOnStartup), which creates the database.
+      50          _ = Server;
+      51      }
+
+● Now running the tests. First check whether the compose database is up, so I
+  know which path gets exercised.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No compose database is running, so this run exercises the Testcontainers path:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 20 ran (0 skipped). Now the two paths with no database: skip locally, fail
+  in CI.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All three behaviours work. Now the README, and a CI workflow, since the
+  finding was also that there's no CI to enforce this.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The test container was cleaned up after the run. Writing the workflow and
+  README:
+
+● Write(.github\workflows\ci.yml)
+  ⎿  Wrote 35 lines to .github\workflows\ci.yml
+       1 name: CI
+       2 
+       3 on:
+       4   push:
+       5     branches: [main]
+       6   pull_request:
+       7 
+       8 jobs:
+       9   api:
+      10     runs-on: ubuntu-latest
+     … +25 lines (ctrl+o to expand)
+
+● Update(README.md)
+  ⎿  Added 7 lines, removed 1 line
+      57  dotnet run --project src/Reservations.Api      # Development; n
+          eeds Postgres on localhost:5432, e.g. `docker compose up db`
+      58  ```
+      59 
+      60 -The API tests (`tests/Reservations.Api.Tests`) run the API in m
+         -emory against a throwaway database, created and dropped on each
+         - run, on the Postgres server at localhost:5432 (`docker compose
+         - up -d db`). Set `RESERVATIONS_TEST_DB` to an Npgsql connection
+         - string without a database to use another server. When no serve
+         -r answers, these tests are skipped.                            
+      60 +The API tests (`tests/Reservations.Api.Tests`) run the API in m
+         +emory against a throwaway database, created and dropped on each
+         + run. They use the first Postgres server they find:            
+      61 
+      62 +1. `RESERVATIONS_TEST_DB`, an Npgsql connection string without 
+         +a database, when it is set;                                    
+      63 +2. the server at localhost:5432 (`docker compose up -d db`), wh
+         +en it answers;                                                 
+      64 +3. otherwise a `postgres:17` container that the tests start the
+         +mselves with [Testcontainers](https://dotnet.testcontainers.org
+         +/), when Docker is running. It is removed when the test run end
+         +s.                                                             
+      65 +                                                               
+      66 +With no server at all, these tests are skipped on your machine.
+         + They fail instead when `CI=true` (set by GitHub Actions and mo
+         +st CI systems) or `RESERVATIONS_TEST_REQUIRE_DB=true`, so a gre
+         +en CI run means they really ran. [.github/workflows/ci.yml](.gi
+         +thub/workflows/ci.yml) builds and tests the API and the web UI 
+         +on every push to `main` and every pull request.                
+      67 +                                                               
+      68  Add a migration:
+      69 
+      70  ```bash
+
+● Last check: the full solution, then the web steps the workflow runs.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I fixed item 11: the API tests no longer skip silently when they shouldn't.
+  Now when you run dotnet test, the tests use the first Postgres they find:
+
+  1. The server in RESERVATIONS_TEST_DB, if that variable is set.
+  2. The compose database on localhost:5432, if it's running.
+  3. Otherwise, they start their own postgres:17 container with Testcontainers.
+     It is removed when the test run ends.
+
+  If none of these is available, the tests still skip on your machine, but they
+  fail when CI=true (GitHub Actions sets this automatically) or
+  RESERVATIONS_TEST_REQUIRE_DB=true. So a green CI run means they actually ran.
+
+  Test results:
+  - With no compose database running, all 20 API tests ran against a
+    Testcontainers container. 0 were skipped, and the container was cleaned up
+    afterwards.
+  - I pointed RESERVATIONS_TEST_DB at a port with no server: all 20 skipped
+    without CI, and all failed with CI=true, with a message explaining why.
+  - The full solution passes: 239 domain tests and 20 API tests. The web UI
+    builds and its 392 tests pass.
+
+  Changes:
+  - tests/Reservations.Api.Tests/TestDatabaseServer.cs (new): picks the server
+    once per test run and decides whether a missing database means skip or fail.
+  - tests/Reservations.Api.Tests/ApiFactory.cs: now uses that new file instead
+    of always using localhost.
+  - Reservations.Api.Tests.csproj: adds the Testcontainers.PostgreSql 4.17.0
+    package.
+  - .github/workflows/ci.yml (new): builds and tests the API and the web UI on
+    pushes to main and on pull requests. I haven't run it on GitHub yet; its
+    first real run will be when you push.
+  - README.md: the test section now describes the new behaviour.
+
+  Nothing is committed yet.
+
+✻ Cooked for 2m 35s · done 9:40 PM
+
+❯ commit                                                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed the change as 74210d7 on web-ui-phase-8: "Run API tests against
+  Testcontainers and fail instead of skipping in CI". It contains only the 5
+  files from this fix: the CI workflow, the README, ApiFactory.cs, the new
+  TestDatabaseServer.cs and the test .csproj.
+
+  I left out your untracked files: the two NEED FIX notes, DECISIONS.md and the
+  ai-sessions/ transcripts. Nothing has been pushed. The new CI workflow will
+  first run when you push to main or open a pull request.
+
+✻ Brewed for 6s · done 9:42 PM
+
+※ recap: The goal was making the API tests run in CI instead of skipping when no database is available. That's fixed and committed as 74210d7 on web-ui-phase-8, but not pushed. Next, push the branch so the new CI workflow runs for the first time. (turn off recaps in /config)
