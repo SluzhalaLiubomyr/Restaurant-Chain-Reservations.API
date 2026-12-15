@@ -51,20 +51,6 @@ To run migrations at startup in Staging as well, set `Database__MigrateOnStartup
 
 ## Develop
 
-A setup script installs what you need and skips anything already there: the .NET 10+ SDK, Node.js 24+, Docker and the `dotnet-ef` tool. It then builds the solution, runs `npm ci` in `web/` and pulls `postgres:17`. Add the tests flag to run all the tests at the end:
-
-```powershell
-# Windows (uses winget)
-powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -RunTests
-```
-
-```bash
-# macOS (needs Homebrew) and Linux (apt, dnf, pacman or zypper; asks for sudo for system packages and Docker)
-bash scripts/setup.sh --run-tests
-```
-
-On macOS and Linux, .NET goes into `~/.dotnet` and Node.js is installed with nvm, and both are added to your shell profile, so open a new terminal afterwards. On Linux it also installs `tzdata`: the domain needs the `Europe/Kyiv` time zone, and minimal images don't have it.
-
 ```bash
 dotnet build
 dotnet test
@@ -78,6 +64,15 @@ The API tests (`tests/Reservations.Api.Tests`) run the API in memory against a t
 3. otherwise a `postgres:17` container that the tests start themselves with [Testcontainers](https://dotnet.testcontainers.org/), when Docker is running. It is removed when the test run ends.
 
 With no server at all, these tests are skipped on your machine. They fail instead when `CI=true` (set by GitHub Actions and most CI systems) or `RESERVATIONS_TEST_REQUIRE_DB=true`, so a green CI run means they really ran. [.github/workflows/ci.yml](.github/workflows/ci.yml) builds and tests the API and the web UI on every push to `main` and every pull request.
+
+To run every test with only Docker installed (no .NET or Node.js):
+
+```bash
+docker compose run --rm --build test-api    # .NET domain and API tests, against the compose `db`
+docker compose run --rm --build test-web    # web UI tests
+```
+
+These services are in the `test` profile, so `docker compose up` does not start them. Run them with the default Development settings only: the API tests create and drop a database on `db`.
 
 Add a migration:
 

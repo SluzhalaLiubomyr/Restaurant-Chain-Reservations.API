@@ -7,7 +7,6 @@
 .gitignore
 ai-sessions/
 prd/
-tests/
 *.md
 docker-compose*.yml
 Dockerfile

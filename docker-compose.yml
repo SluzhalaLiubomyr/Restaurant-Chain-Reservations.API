@@ -72,5 +72,30 @@ services:
       PGUSER: ${POSTGRES_USER:-postgres}
       PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
 
+  # Tests, with nothing but Docker installed. The `test` profile keeps them out of `docker compose up`:
+  #   docker compose run --rm --build test-api    # .NET domain and API tests
+  #   docker compose run --rm --build test-web    # web UI tests
+  # The API tests create and drop a throwaway database on `db`: run them with the default (Development)
+  # settings only, never with a Staging or Production env file.
+  test-api:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      RESERVATIONS_TEST_DB: "Host=db;Port=5432;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}"
+      # Fail instead of skipping if the database cannot be reached.
+      RESERVATIONS_TEST_REQUIRE_DB: "true"
+
+  test-web:
+    profiles: [test]
+    build:
+      context: ./web
+      target: build
+    command: ["npm", "test"]
+
 volumes:
   pgdata:
